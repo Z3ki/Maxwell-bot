@@ -15,4 +15,11 @@ public/bot/
 *.log
 dump.pm2
 .DS_Store
-.kilo/
+.kilo/node_modules/
+.kilo/package*.json
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
