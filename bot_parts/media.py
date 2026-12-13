@@ -18,6 +18,13 @@ from bot_parts._compat import (  # noqa: F401
     _read_response_limited,
 )
 
+
+def _transient_media_error(exc: BaseException) -> bool:
+    """True for a dropped fetch worth one retry. Size limits are not transient."""
+    if isinstance(exc, (ValueError, asyncio.CancelledError)):
+        return False
+    return isinstance(exc, (asyncio.TimeoutError, aiohttp.ClientError, OSError))
+
 class MediaMixin:
 
     def _message_carries_media(self, message) -> bool:
@@ -233,16 +240,46 @@ class MediaMixin:
         return _safe_int(max(1, min(max_mb, 25)) * 1024 * 1024, 1048576)
 
     @staticmethod
-    def _ffmpeg_input_argv(input_path) -> list[str]:
-        return [
+    def _ffmpeg_input_argv(input_path, *, loop: int | None = None) -> list[str]:
+        argv = [
             "ffmpeg",
             "-hide_banner",
             "-loglevel",
             "error",
             "-y",
-            "-i",
-            str(input_path),
         ]
+        # Before -i. ffmpeg 5.1's tile filter does not emit a partial grid,
+        # so a short GIF has to be repeated until 4x2 can fill.
+        if loop:
+            argv.extend(["-stream_loop", str(int(loop))])
+        argv.extend(["-i", str(input_path)])
+        return argv
+
+    async def _ffmpeg_jpeg(
+        self, input_path, output_path, *, vf: str, loop: int | None = None
+    ):
+        """Return (wrote_file, stderr), or None if the process timed out."""
+        cmd = [
+            *self._ffmpeg_input_argv(input_path, loop=loop),
+            "-vf",
+            vf,
+            "-frames:v",
+            "1",
+            str(output_path),
+        ]
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        try:
+            _stdout, stderr = await communicate_process(proc, timeout=30)
+        except asyncio.TimeoutError:
+            return None
+        ready = (
+            proc.returncode == 0
+            and output_path.is_file()
+            and output_path.stat().st_size > 0
+        )
+        return ready, stderr or b""
 
     @staticmethod
     def _media_item(
@@ -466,26 +503,42 @@ class MediaMixin:
                 input_path = tmp_path / f"input{suffix}"
                 output_path = tmp_path / "gif-sheet.jpg"
                 await asyncio.to_thread(input_path.write_bytes, blob)
-                cmd = [
-                    *self._ffmpeg_input_argv(input_path),
-                    "-vf",
-                    "fps=2,scale=320:-2:flags=lanczos,tile=4x2:padding=4:margin=4:color=white",
-                    "-frames:v",
-                    "1",
-                    str(output_path),
-                ]
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                # A full 4x2 sheet when the clip is long enough. ffmpeg 5.1
+                # exits 0 and writes nothing when the tile is short of 8
+                # frames, which is most Discord GIFs. Repeat the clip so the
+                # grid can fill, then one frame if it is a still.
+                sheet = await MediaMixin._ffmpeg_jpeg(
+                    self,
+                    input_path,
+                    output_path,
+                    vf="fps=2,scale=320:-2:flags=lanczos,tile=4x2:padding=4:margin=4:color=white",
+                    loop=7,
                 )
-                try:
-                    _stdout, stderr = await communicate_process(
-                        proc, timeout=30
-                    )
-                except asyncio.TimeoutError as _exc:
+                if sheet is None:
                     logger.warning("GIF normalization timed out")
                     return None
-                if proc.returncode != 0 or not output_path.exists():
-                    logger.warning("GIF normalization failed (return code %s)", proc.returncode)
+                ready, stderr = sheet
+                if not ready:
+                    still = await MediaMixin._ffmpeg_jpeg(
+                        self,
+                        input_path,
+                        output_path,
+                        vf="scale=320:-2:flags=lanczos",
+                    )
+                    if still is None:
+                        logger.warning("GIF normalization timed out")
+                        return None
+                    ready, stderr = still
+                if not ready:
+                    detail = (
+                        (stderr or b"")
+                        .decode("utf-8", "replace")
+                        .strip()
+                        .replace("\n", " ")[:180]
+                    )
+                    logger.warning(
+                        "GIF normalization failed (%s)", detail or "no output"
+                    )
                     return None
                 normalized = await asyncio.to_thread(output_path.read_bytes)
                 if len(normalized) > max_size:
@@ -845,60 +898,86 @@ class MediaMixin:
 
         Returns (final_url, mime, blob) or None. Each hop is re-checked with
         _is_safe_url so a public page cannot bounce us onto link-local metadata.
+        One retry covers a dropped connection whose exception text is empty.
         """
+        last_error = None
+        for attempt in range(2):
+            try:
+                return await MediaMixin._fetch_public_payload_once(self, url, max_size)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                last_error = e
+                if attempt == 0 and _transient_media_error(e):
+                    continue
+                logger.warning(
+                    "Failed to download embed media %s: %s: %s",
+                    url[:120],
+                    type(e).__name__,
+                    e,
+                )
+                return None
+        if last_error is not None:
+            logger.warning(
+                "Failed to download embed media %s: %s: %s",
+                url[:120],
+                type(last_error).__name__,
+                last_error,
+            )
+        return None
+
+    async def _fetch_public_payload_once(
+        self, url: str, max_size: int
+    ) -> tuple[str, str, bytes] | None:
         current = clean_media_url(url)
         refreshed_once = False
         redirects = 0
-        try:
-            session = await _get_shared_session()
-            while redirects <= self._MAX_MEDIA_REDIRECTS:
-                if not _is_safe_url(current):
-                    logger.warning(f"Skipping unsafe embed media URL: {current[:120]}")
-                    return None
-                async with session.get(
-                    current,
-                    timeout=aiohttp.ClientTimeout(total=20, connect=8),
-                    allow_redirects=False,
-                    headers={
-                        "User-Agent": _IMAGE_FETCH_UA,
-                        "Accept": "image/*,video/*,text/html;q=0.8,*/*;q=0.5",
-                    },
-                ) as resp:
-                    if resp.status in self._REDIRECT_STATUSES:
-                        loc = resp.headers.get("Location")
-                        if not loc:
-                            logger.warning(
-                                f"Skipping embed media {current[:120]}: "
-                                "redirect with no Location"
-                            )
-                            return None
-                        current = urljoin(current, loc)
-                        redirects += 1
-                        continue
-                    if resp.status in {403, 404} and not refreshed_once and discord_attachment_key(current):
-                        refreshed_once = True
-                        refreshed = await refresh_discord_media_url(self, _current_inbound.get(), current)
-                        if refreshed and refreshed != current:
-                            current = refreshed
-                            continue
-                    if resp.status != 200:
+        session = await _get_shared_session()
+        while redirects <= self._MAX_MEDIA_REDIRECTS:
+            if not _is_safe_url(current):
+                logger.warning(f"Skipping unsafe embed media URL: {current[:120]}")
+                return None
+            async with session.get(
+                current,
+                timeout=aiohttp.ClientTimeout(total=20, connect=8),
+                allow_redirects=False,
+                headers={
+                    "User-Agent": _IMAGE_FETCH_UA,
+                    "Accept": "image/*,video/*,text/html;q=0.8,*/*;q=0.5",
+                },
+            ) as resp:
+                if resp.status in self._REDIRECT_STATUSES:
+                    loc = resp.headers.get("Location")
+                    if not loc:
                         logger.warning(
-                            f"Skipping embed media {current[:120]}: HTTP {resp.status}"
+                            f"Skipping embed media {current[:120]}: "
+                            "redirect with no Location"
                         )
                         return None
-                    content_type = (
-                        (resp.headers.get("Content-Type") or "")
-                        .split(";", 1)[0]
-                        .strip()
-                        .lower()
+                    current = urljoin(current, loc)
+                    redirects += 1
+                    continue
+                if resp.status in {403, 404} and not refreshed_once and discord_attachment_key(current):
+                    refreshed_once = True
+                    refreshed = await refresh_discord_media_url(self, _current_inbound.get(), current)
+                    if refreshed and refreshed != current:
+                        current = refreshed
+                        continue
+                if resp.status != 200:
+                    logger.warning(
+                        f"Skipping embed media {current[:120]}: HTTP {resp.status}"
                     )
-                    blob = await _read_response_limited(resp, max_size)
-                    return current, content_type, blob
-            logger.warning(f"Skipping embed media {url[:120]}: too many redirects")
-            return None
-        except Exception as e:
-            logger.warning(f"Failed to download embed media {url[:120]}: {e}")
-            return None
+                    return None
+                content_type = (
+                    (resp.headers.get("Content-Type") or "")
+                    .split(";", 1)[0]
+                    .strip()
+                    .lower()
+                )
+                blob = await _read_response_limited(resp, max_size)
+                return current, content_type, blob
+        logger.warning(f"Skipping embed media {url[:120]}: too many redirects")
+        return None
 
     async def _download_embed_media(
         self, url: str, filename: str, max_size: int, message_id, *, _depth: int = 0
