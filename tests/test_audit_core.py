@@ -132,6 +132,61 @@ def test_process_timeout_reaps_real_child():
     asyncio.run(run())
 
 
+class _FinishedProcess:
+    def __init__(self, writer=None):
+        self.returncode = 0
+        self.writer = writer
+
+    async def communicate(self):
+        if self.writer:
+            self.writer()
+        return b"", b""
+
+    def kill(self):
+        self.returncode = -9
+
+    async def wait(self):
+        return self.returncode
+
+
+def test_short_gif_falls_back_to_a_still_when_the_tile_writes_nothing(monkeypatch):
+    from pathlib import Path
+
+    calls = []
+
+    async def fake_exec(*cmd, **_kwargs):
+        calls.append(cmd)
+        out = Path(cmd[-1])
+
+        def write():
+            joined = " ".join(str(part) for part in cmd)
+            if "tile=" not in joined:
+                out.write_bytes(b"\xff\xd8\xffstill")
+
+        return _FinishedProcess(writer=write)
+
+    async def run():
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+        owner = SimpleNamespace(_ffmpeg_input_argv=MaxwellBot._ffmpeg_input_argv)
+
+        async def jpeg(*args, **kwargs):
+            return await MaxwellBot._ffmpeg_jpeg(owner, *args, **kwargs)
+
+        owner._ffmpeg_jpeg = jpeg
+        return await MaxwellBot._normalize_gif(owner, b"GIF89a", "short.gif", 1024)
+
+    result = asyncio.run(run())
+    assert result is not None
+    blob, mime, name = result
+    assert blob.startswith(b"\xff\xd8")
+    assert mime == "image/jpeg"
+    assert name == "short-gif-sheet.jpg"
+    assert len(calls) == 2
+    assert calls[0][calls[0].index("-i") - 2] == "-stream_loop"
+    assert "tile=" in calls[0][calls[0].index("-vf") + 1]
+    assert "tile=" not in calls[1][calls[1].index("-vf") + 1]
+
+
 def test_process_success_preserves_output():
     async def run():
         proc = await asyncio.create_subprocess_exec(
