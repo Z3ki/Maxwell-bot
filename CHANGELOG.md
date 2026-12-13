@@ -7,6 +7,11 @@
 
 ## Unreleased
 
+## 0.1.17 — 2026-12-12
+
+- Turn a short GIF into a JPEG the model can see. The container's ffmpeg 5.1 exits 0 and writes no file when a 4x2 contact sheet is short of 8 frames, which dropped most Discord GIFs. Repeat the clip so the sheet can fill, then fall back to one frame.
+- Retry a public image download once when the connection drops, and log the exception type. A timeout no longer shows up as an empty error and a silent miss.
+- Accept common flag values for music autoplay.
 - Remove conversation watch. After a ping, Maxwell no longer keeps the room live for about a minute so unmentioned follow-ups can become a turn. Hard @ mentions, replies to Maxwell, and DMs still work; undirected messages stay suppressed.
 - Drop due reminders with a warning when their channel is now blocked or excluded by the guild channel allowlist. Share channel policy with schedules; DMs remain exempt from the allowlist, and existing owner checks are unchanged.
 
