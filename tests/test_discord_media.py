@@ -204,6 +204,93 @@ def test_cdn_404_refetches_the_source_and_retries_once(monkeypatch):
     asyncio.run(run())
 
 
+def test_empty_timeout_retries_embed_download_once(monkeypatch):
+    class Response:
+        headers = {"Content-Type": "image/png"}
+
+        def __init__(self, status):
+            self.status = status
+            self.content = self
+
+        async def iter_chunked(self, _size):
+            yield b"image"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.calls = 0
+
+        def get(self, url, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise TimeoutError()
+            return Response(200)
+
+    async def run():
+        owner = SimpleNamespace(
+            _MAX_MEDIA_REDIRECTS=3, _REDIRECT_STATUSES={301, 302, 307, 308}
+        )
+        session = Session()
+        monkeypatch.setattr(
+            bot_module, "_get_shared_session", AsyncMock(return_value=session)
+        )
+        result = await MaxwellBot._fetch_public_payload(
+            owner, "https://i.postimg.cc/rpxNb4V0/pic.png", 100
+        )
+        assert result == ("https://i.postimg.cc/rpxNb4V0/pic.png", "image/png", b"image")
+        assert session.calls == 2
+
+    asyncio.run(run())
+
+
+def test_oversized_embed_is_not_retried(monkeypatch):
+    class Response:
+        headers = {"Content-Type": "image/png", "Content-Length": "999999"}
+        status = 200
+        content = None
+
+        def __init__(self):
+            self.content = self
+
+        async def iter_chunked(self, _size):
+            yield b"x" * 50
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.calls = 0
+
+        def get(self, url, **_kwargs):
+            self.calls += 1
+            return Response()
+
+    async def run():
+        owner = SimpleNamespace(
+            _MAX_MEDIA_REDIRECTS=3, _REDIRECT_STATUSES={301, 302, 307, 308}
+        )
+        session = Session()
+        monkeypatch.setattr(
+            bot_module, "_get_shared_session", AsyncMock(return_value=session)
+        )
+        result = await MaxwellBot._fetch_public_payload(
+            owner, "https://i.postimg.cc/rpxNb4V0/pic.png", 10
+        )
+        assert result is None
+        assert session.calls == 1
+
+    asyncio.run(run())
+
+
 def test_history_timeout_keeps_the_rows_already_received(monkeypatch):
     import user_install as ui
 
