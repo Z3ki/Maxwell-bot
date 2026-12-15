@@ -119,7 +119,7 @@ async def settings_snapshot(bot, context, scope):
             snapshot["worker_model_source"] = "personal_chat" if status else "unavailable"
         else:
             worker_model = str(getattr(getattr(bot, "config", None), "AI_WORKER_MODEL", "") or "").strip()
-            incomplete = bool(getattr(getattr(bot, "config", None), "AI_WORKER_BASE_URL", "") and not worker_model)
+            incomplete = False
             snapshot["worker_model"] = "unavailable" if incomplete else worker_model or default_model
             snapshot["worker_model_source"] = "unavailable" if incomplete else "operator_worker" if worker_model else "primary"
         return snapshot

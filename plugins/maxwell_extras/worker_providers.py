@@ -25,8 +25,8 @@ async def select_worker_provider(bot, user_id, inherited=None):
     config = getattr(bot, "config", None)
     model = getattr(config, "AI_WORKER_MODEL", "").strip()
     endpoint = getattr(config, "AI_WORKER_BASE_URL", "").strip()
-    if endpoint and not model:
-        raise ValueError("AI_WORKER_MODEL is required with AI_WORKER_BASE_URL")
+    # No dedicated worker model (even with a stray worker URL): use the main
+    # model, URL and key rather than refusing to start workers.
     if not model:
         return getattr(bot, "ai_provider", None), False
     # A new endpoint must never receive the primary provider's secret implicitly.
@@ -49,16 +49,18 @@ async def select_worker_provider(bot, user_id, inherited=None):
                     "AI_WORKER_FALLBACK_API_KEY must be set for a different fallback endpoint"
                 )
             fallback_key = key
-        if (normalize_base_url(fallback_url), fallback_model) == (
+        if (normalize_base_url(fallback_url), fallback_model) != (
             normalize_base_url(worker_url), model
         ):
-            raise ValueError("Worker fallback must differ from the primary worker route")
-        fallback = {
-            "fallback_base_url": fallback_url,
-            "fallback_model": fallback_model,
-            "fallback_api_key": fallback_key,
-            "fallback_disable_reasoning": True,
-        }
+            fallback = {
+                "fallback_base_url": fallback_url,
+                "fallback_model": fallback_model,
+                "fallback_api_key": fallback_key,
+                "fallback_disable_reasoning": True,
+            }
+        # An identical fallback is pointless (e.g. after the worker and main
+        # models were pointed at the same route): ignore it and let the main
+        # model routes below serve as the fallback instead of refusing workers.
     for prefix in ("AI_FALLBACK", "AI"):
         if fallback:
             break
