@@ -269,12 +269,42 @@ def test_operator_auth_failure_routes_with_only_selected_credentials(tmp_path, u
     asyncio.run(run())
 
 
-def test_partial_operator_config_refuses_workers_without_breaking_chat(tmp_path):
-    bot, msg, _, tool = setup(tmp_path)
-    bot.config.AI_WORKER_BASE_URL = "http://localhost:1234/v1"
-    assert "no task started" in asyncio.run(tool.run(msg, tasks=TASKS))
-    bot._generate_response.assert_not_awaited()
-    assert tool._active == 0
+def test_worker_without_model_uses_main_provider(tmp_path):
+    bot, _, _, _ = setup(tmp_path)
+    bot.config = SimpleNamespace(AI_WORKER_BASE_URL="http://localhost:1234/v1", AI_WORKER_MODEL="")
+
+    async def run():
+        provider, owned = await select_worker_provider(bot, "123")
+        assert provider is bot.ai_provider
+        assert not owned
+
+    asyncio.run(run())
+
+
+def test_identical_worker_fallback_is_ignored_and_main_route_is_fallback(tmp_path):
+    bot, _, _, _ = setup(tmp_path)
+    bot._make_chat_provider = openai_compat_provider
+    bot.config = SimpleNamespace(
+        AI_WORKER_BASE_URL="https://router.example/v1",
+        AI_WORKER_MODEL="same",
+        AI_WORKER_API_KEY="worker-key",
+        AI_WORKER_FALLBACK_BASE_URL="https://router.example/v1",
+        AI_WORKER_FALLBACK_MODEL="same",
+        AI_BASE_URL="https://main.example/v1",
+        AI_MODEL="main",
+        AI_API_KEY="main-key",
+    )
+
+    async def run():
+        provider, owned = await select_worker_provider(bot, "123")
+        try:
+            assert owned
+            assert provider.fallback.model == "main"
+            assert provider.fallback.api_key == "main-key"
+        finally:
+            await provider.close()
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("outcome", ["success", "error", "cancel", "timeout"])
