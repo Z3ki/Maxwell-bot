@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#141216" />
+    <meta name="theme-color" content="#101014" />
     <meta name="color-scheme" content="dark" />
     <title>Maxwell · Dashboard</title>
-    <link rel="icon" type="image/svg+xml" href="/assets/maxwell.svg" />
+    <link rel="icon" type="image/svg+xml" href="mark.svg" />
     <link rel="stylesheet" href="dashboard.css" />
     <script src="dashboard.js" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="./"><img src="/assets/maxwell.svg" alt="" width="34" height="34" /><span>maxwell<span class="dot">.</span></span><span class="tag">Dashboard</span></a>
+      <a class="brand" href="./"><img src="mark.svg" alt="" width="34" height="34" /><span>maxwell<span class="dot">.</span></span><span class="tag">Dashboard</span></a>
       <div id="account" hidden>
         <span id="plan-pill" class="pill">Free</span>
         <span id="username"></span>
@@ -23,20 +23,20 @@
     </header>
 
     <main>
+      <noscript>Enable JavaScript to open the dashboard, or use <code>/config</code> in Discord.</noscript>
       <section id="login" class="welcome welcome-split" hidden>
         <div class="welcome-copy">
-          <img class="welcome-cat" src="/assets/maxwell.svg" alt="" width="88" height="88" />
           <p class="eyebrow">Sign in</p>
-          <h1>Everything Maxwell<br />does for you.</h1>
-          <p class="lead">Reply settings, your own AI key, files that outlive the sandbox, your public web folder, scheduled wake-ups and the servers you run. One place.</p>
+          <h1>Your Maxwell dashboard</h1>
+          <p class="lead">Set how Maxwell replies, connect your AI provider or manage a server.</p>
           <div id="link-signin" class="signin-box" hidden>
-            <p class="signin-step"><span>1</span> In Discord, run <code>/dashboard</code> (or open <code>/config</code> → <strong>Web dashboard</strong>).</p>
-            <p class="signin-step"><span>2</span> Press <strong>Open dashboard</strong>. Maxwell's private link signs you in once.</p>
-            <p class="muted">The link expires after 15 minutes and is single use. Reloading this page signs you out, by design: your session lives only in this tab.</p>
+            <p class="signin-step"><span>1</span> Run <code>/dashboard</code> in Discord.</p>
+            <p class="signin-step"><span>2</span> Choose <strong>Open dashboard</strong> in Maxwell’s private reply.</p>
+            <p class="muted">Keep the link private. It works once and expires in 15 minutes. Reloading or closing this tab signs you out.</p>
           </div>
           <a id="signin" class="primary big" href="../api/dashboard/login" hidden>Continue with Discord</a>
           <p id="login-note" class="login-note" role="status"></p>
-          <p class="muted">Everything here is also available with <code>/config</code> in Discord.</p>
+          <p class="muted">Prefer to stay in Discord? Use <code>/config</code> for reply and server settings.</p>
         </div>
         <aside class="welcome-preview" aria-hidden="true">
           <p class="eyebrow">Preview</p>
@@ -56,7 +56,7 @@
         </aside>
       </section>
 
-      <div id="loading" class="welcome">
+      <div id="loading" class="welcome" hidden>
         <p class="eyebrow">Dashboard</p>
         <h1>Getting ready…</h1>
       </div>
@@ -98,7 +98,7 @@
                   <h2 id="plan-name">Free</h2>
                   <p id="plan-note" class="muted"></p>
                 </div>
-                <img id="plan-mark" class="plan-mark" src="/assets/maxwell.svg" alt="" width="68" height="68" />
+                <img id="plan-mark" class="plan-mark" src="mark.svg" alt="" width="68" height="68" />
               </div>
               <ul id="feature-list" class="feature-list"></ul>
             </section>
@@ -361,8 +361,8 @@
       </div>
     </main>
     <footer>
-      <nav aria-label="Site"><a href="/">Home</a><a href="/guide/">Guide</a><a href="/install/">Install</a><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a><a href="/contact/">Contact</a></nav>
-      <span class="footer-note">Reloading signs you out when you used a Discord link. <code>/config</code> is always there too.</span>
+      <nav aria-label="Site" id="site-links" hidden><a href="/">Home</a><a href="/guide/">Guide</a><a href="/install/">Install</a><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a><a href="/contact/">Contact</a></nav>
+      <span class="footer-note">Your dashboard is private. Don’t share sign-in links or API keys.</span>
     </footer>
   </body>
 </html>
