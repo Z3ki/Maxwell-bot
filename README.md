@@ -275,7 +275,9 @@ make check
 ```
 
 The standalone repository inspection tests use `/usr/bin/git` and `/usr/bin/rg`
-on Linux, matching the tools installed in the GitHub workspace image.
+on Linux, matching the GitHub workspace image. A locally installed
+`/usr/local/bin/rg` also works if the distro binary is absent. The inspector
+never searches the caller's `PATH` for tools.
 
 Use `make check PYTHON=.venv/bin/python` for a virtual environment, or `make test`
 for the regression suite without coverage. CI runs on Python 3.11 and 3.12. See
