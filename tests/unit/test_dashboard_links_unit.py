@@ -75,6 +75,7 @@ def test_link_config_comes_from_the_public_base_url(tmp_path, monkeypatch):
         and cfg.base_path == "/dev"
     )
     assert cfg.url == "https://maxwell.example.com/dev/dashboard/"
+    assert cfg.public_site == "https://maxwell.example.com/dev"
     # The bot and the API are separate processes; both must land on one key.
     assert DashboardConfig.from_env(tmp_path).key == cfg.key
     assert (tmp_path / "dashboard" / "session.key").is_file()

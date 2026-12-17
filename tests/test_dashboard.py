@@ -442,13 +442,44 @@ def test_static_dashboard_and_safe_disabled_setup(tmp_path, monkeypatch):
             assert "Continue with Discord" in page
             assert 'href="dashboard.css"' in page and 'src="dashboard.js"' in page
             assert "unsafe-inline" not in response.headers["Content-Security-Policy"]
-            assert (await client.get("/dashboard/dashboard.js")).status == 200
-            assert (await client.get("/dashboard/unknown.js")).status == 404
+            assert 'src="mark.svg"' in page
+            css = await (await client.get("/dashboard/dashboard.css")).text()
+            assert "/assets/" not in css
+            for filename, mime in (
+                ("dashboard.js", "text/javascript"),
+                ("mark.svg", "image/svg+xml"),
+                ("inter.woff2", "font/woff2"),
+                ("bricolage.woff2", "font/woff2"),
+                ("jetbrains-mono.woff2", "font/woff2"),
+            ):
+                asset = await client.get("/dashboard/" + filename)
+                assert asset.status == 200 and asset.content_type == mime
+                assert await asset.read()
+                if mime == "font/woff2":
+                    assert f'url("{filename}")' in css
+            for name in ("unknown.js", "site.css", "coin-cat.svg", "LICENSE.txt"):
+                assert (await client.get("/dashboard/" + name)).status == 404
             response = await client.get("/api/dashboard/session")
             assert await response.json() == {"configured": False, "user": None}
             assert (await client.get("/api/dashboard/login")).status == 503
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "base,expected",
+    [
+        ("https://public.example/dev/", "https://public.example/dev"),
+        ("", ""),
+        ("not a website", ""),
+        ("https://user:pass@example.org/", ""),
+        ("https://example.org/?query=private", ""),
+        ("https://example.org:invalid/", ""),
+    ],
+)
+def test_oauth_dashboard_links_only_to_valid_public_sites(monkeypatch, base, expected):
+    monkeypatch.setenv("MAXWELL_PUBLIC_BASE_URL", base)
+    assert CONFIG.public_site == expected
 
 
 def test_production_config_requires_dedicated_host_and_secure_cookie(monkeypatch):

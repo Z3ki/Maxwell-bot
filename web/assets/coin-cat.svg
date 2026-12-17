@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" shape-rendering="crispEdges">
+  <title>Coin Cat: a tiny tuxedo cat jumping for coins at sunset</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#6254a3"/>
+      <stop offset=".51" stop-color="#df83a1"/>
+      <stop offset="1" stop-color="#ffbd76"/>
+    </linearGradient>
+    <g id="coin">
+      <path fill="#984955" d="M2 0h5v2h2v7H7v2H2V9H0V2h2Z"/>
+      <path fill="#ffca40" d="M2 0h4v1h2v7H6v2H2V8H0V2h2Z"/>
+      <path fill="#fff2a6" d="M2 1h4v1H2zM1 2h1v5H1z"/>
+      <path fill="#dc7b31" d="M4 3h2v4H4z"/>
+    </g>
+    <path id="spark" fill="#fff2cb" d="M2 0h1v2h2v1H3v2H2V3H0V2h2Z"/>
+    <g id="platform">
+      <path fill="#211e45" d="M0 0h50v30H0z"/>
+      <path fill="#a84d68" d="M0 0h50v6h-4v2h-7V6h-6v6h-3V7h-9v2h-6V7h-5v3H7V6H0Z"/>
+      <path fill="#ffac5e" d="M0 0h50v3H39v2h-4V3H15v2H8V3H0Z"/>
+      <path fill="#56325d" d="M13 11h3v2h-3zM3 12h5v2H3zM41 13h4v2h-4zM20 10h4v2h-4zM33 17h4v2h-4z"/>
+    </g>
+    <g id="tower">
+      <path d="M0 16h3V3h4V0h1v3h5v13h4v48H0Z"/>
+      <path fill="#a56991" d="M5 8h2v2H5zM9 8h2v2H9zM5 12h2v2H5zM5 19h2v2H5zM9 23h2v2H9z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h280v80H0z"/>
+  <path fill="#ffdf97" d="M207 16h11v2h4v3h3v4h2v11h-2v4h-3v3h-4v2h-11v-2h-4v-3h-3v-4h-2V25h2v-4h3v-3h4Z"/>
+  <path fill="#f7a49d" d="M0 22h16v-4h17v2h8v3h12v2H0ZM182 34h26v-2h22v-3h11v2h6v3h13v2h-78ZM55 37h26v-3h12v3h10v2H55Z"/>
+  <path fill="#84538e" d="M0 51h25v-6h10v-4h7v-4h9v5h8v5h12v5h22v-5h8v-6h6v-6h10v5h7v5h12v4h9v5h17v-6h11v-5h7v-5h9v5h8v5h9v2h13v-5h16v-5h12v-5h8v6h12v4h13v45H0Z"/>
+  <g fill="#493568">
+    <use href="#tower" x="3" y="28"/>
+    <use href="#tower" x="21" y="41"/>
+    <use href="#tower" x="68" y="43"/>
+    <use href="#tower" x="87" y="52"/>
+    <use href="#tower" x="160" y="45"/>
+    <use href="#tower" x="202" y="51"/>
+    <use href="#tower" x="231" y="43"/>
+    <use href="#tower" x="263" y="23"/>
+    <path d="M0 52h57v6h54v-3h18v4h35v2h67V50h21v-5h28v35H0Z"/>
+  </g>
+  <use href="#platform" x="-15" y="63"/>
+  <use href="#platform" x="35" y="63"/>
+  <use href="#platform" x="85" y="63"/>
+  <use href="#platform" x="171" y="54"/>
+  <use href="#platform" x="221" y="54"/>
+  <use href="#platform" x="271" y="54"/>
+  <use href="#coin" x="139" y="22"/>
+  <use href="#coin" x="159" y="16"/>
+  <use href="#coin" x="179" y="22"/>
+  <use href="#spark" x="42" y="10"/>
+  <use href="#spark" x="88" y="20"/>
+  <use href="#spark" x="134" y="12"/>
+  <use href="#spark" x="244" y="14"/>
+  <path fill="#ffeecc" d="M19 10h1v1h-1zM61 13h2v2h-2zM214 6h1v1h-1zM171 9h1v1h-1zM111 17h2v2h-2zM193 24h1v1h-1zM265 18h2v2h-2zM49 28h1v1h-1zM80 8h1v1h-1z"/>
+  <g transform="translate(97 27) scale(1.55)">
+    <path fill="#1b1830" d="M1 7h2v3h3V8h5V1h2v2h2v1h4V3h2V1h2v11h-2v2h-4v2h-4v-1h-3v2H7v1H4v-3h2v-3H3v-1H1Z"/>
+    <path fill="#fff4de" d="M15 11h4v1h3v1h-4v3h-3zM3 16h3v2H3zM18 14h4v2h-4z"/>
+    <path fill="#ffcf49" d="M15 7h2v2h-2zM21 7h2v2h-2z"/>
+    <path fill="#ef99ad" d="M18 10h2v1h-2z"/>
+  </g>
+  <path fill="#fff1cc" d="M88 46h8v1h-8zM84 51h7v1h-7zM94 56h5v1h-5z"/>
+</svg>

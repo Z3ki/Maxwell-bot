@@ -1,27 +1,25 @@
-/* Maxwell dashboard. Same tuxedo palette as the public site: fur for the page,
-   chest for the type, one gold eye for focus and Premium. No wash, no glow.
-   Stricter CSP than the marketing site: no inline styles, so every state the
-   JS toggles needs a class here. Fonts come from /assets/fonts ('self'). */
+/* Dashboard assets are relative to the isolated /dashboard/ route.
+   Keep styles here rather than inline to respect its stricter CSP. */
 
-@font-face { font-family: "Bricolage"; src: url("/assets/fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/assets/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("/assets/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Bricolage"; src: url("bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
 :root {
   color-scheme: dark;
-  --paper: #141216;
-  --paper-2: #1c1a1f;
-  --card: #1c1a1f;
-  --ink: #f4f0ea;
-  --ink-2: #d9d3ca;
-  --muted: #a79f96;
-  --line: #342f38;
-  --line-2: #463f4b;
-  --gold: #f4b63f;
-  --gold-deep: #e0a428;
+  --paper: #101014;
+  --paper-2: #19191f;
+  --card: #19191f;
+  --ink: #faf7ed;
+  --ink-2: #d4d2d9;
+  --muted: #aaa8b4;
+  --line: #303039;
+  --line-2: #50505a;
+  --gold: #ffcb54;
+  --gold-deep: #fdb83d;
   --gold-soft: #3a2e16;
-  --gold-ink: #f0c36a;
-  --solid: #f4f0ea;
+  --gold-ink: #ffdb86;
+  --solid: #faf7ed;
   --on-ink: #141215;
   --danger: #f0a89e;
   --danger-soft: #3a2420;
@@ -80,8 +78,8 @@ strong { color: var(--ink); font-weight: 650; }
   backdrop-filter: blur(12px);
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 750 1.15rem/1 var(--display); color: var(--ink); letter-spacing: -.03em; }
-.brand img { width: 28px; height: 28px; border-radius: 50%; }
-.brand .dot { color: var(--ink); }
+.brand img { width: 32px; height: 32px; }
+.brand .dot { color: var(--gold); }
 .tag {
   margin-left: 2px; font: 550 .78rem/1 var(--sans); letter-spacing: 0; text-transform: none;
   color: var(--muted);
@@ -115,7 +113,7 @@ main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 36px 20px 48px; 
   display: block; height: 3px; margin-top: 12px; border-radius: 2px;
   background: linear-gradient(90deg, var(--gold) 9%, var(--line) 9%);
 }
-.welcome-cat { width: 56px; height: 56px; border-radius: 50%; margin: 0 0 20px; }
+.welcome .eyebrow { font: 650 .8rem/1.4 var(--mono); color: var(--gold); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 14px; }
 .eyebrow {
   display: block; margin: 0 0 8px;
   font: 550 .85rem/1.3 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted);
@@ -129,8 +127,8 @@ h2 { font-size: 1.2rem; line-height: 1.25; margin: 0 0 6px; font-weight: 650; }
 h3 { font-size: 1rem; margin: 20px 0 6px; font-weight: 650; }
 p { color: var(--muted); margin: 6px 0 16px; }
 .signin-box {
-  border: 1px solid var(--line); border-radius: var(--radius); background: transparent;
-  padding: 18px 18px 4px; margin: 0 0 20px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+  padding: 20px 20px 4px; margin: 0 0 20px;
 }
 .signin-step { color: var(--ink); position: relative; padding-left: 36px; min-height: 24px; margin: 0 0 14px; }
 .signin-step span {
@@ -209,8 +207,8 @@ details[open] summary { color: var(--ink); margin-bottom: 14px; }
   border-radius: 8px; padding: 9px 14px; display: inline-flex; align-items: center; justify-content: center;
   gap: 8px; font-size: .86rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
 }
-.primary { background: var(--solid); color: var(--on-ink); border-color: var(--solid); }
-.primary:hover { background: #e6e0d6; border-color: #e6e0d6; }
+.primary { background: var(--gold); color: var(--on-ink); border-color: var(--gold); }
+.primary:hover { background: var(--gold-ink); border-color: var(--gold-ink); }
 .primary.big { font-size: .95rem; padding: 12px 18px; }
 .secondary { background: transparent; color: var(--ink); border-color: var(--line-2); }
 .secondary:hover { border-color: var(--ink-2); background: rgba(255, 255, 255, .05); }
@@ -360,7 +358,9 @@ footer code { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255,
   #server-list { max-height: 200px; }
 }
 @media (max-width: 620px) {
-  .topbar { height: 56px; padding: 0 14px; }
+  .topbar { height: 56px; padding: 0 14px; gap: 8px; }
+  #account { gap: 8px; }
+  .brand { gap: 5px; }
   .tag, #username { display: none; }
   main { padding: 22px 14px 48px; }
   h1 { font-size: 1.7rem; }

@@ -35,6 +35,18 @@ from site_backend import RateLimiter
 
 logger = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "dashboard"
+# Serve exactly the dashboard's own files, including on a dedicated origin
+# or behind a stripped /dev prefix. Never expose the whole public web tree.
+_ASSETS = WEB_DIR.parent / "assets"
+DASHBOARD_FILES = {
+    "index.html": (WEB_DIR / "index.html", "text/html"),
+    "dashboard.css": (WEB_DIR / "dashboard.css", "text/css"),
+    "dashboard.js": (WEB_DIR / "dashboard.js", "text/javascript"),
+    "mark.svg": (_ASSETS / "mark.svg", "image/svg+xml"),
+    "inter.woff2": (_ASSETS / "fonts" / "inter.woff2", "font/woff2"),
+    "bricolage.woff2": (_ASSETS / "fonts" / "bricolage.woff2", "font/woff2"),
+    "jetbrains-mono.woff2": (_ASSETS / "fonts" / "jetbrains-mono.woff2", "font/woff2"),
+}
 API = "https://discord.com/api/v10"
 
 
@@ -342,15 +354,12 @@ class Dashboard:
             # the page's relative asset URLs only work with the trailing slash.
             return web.HTTPFound("dashboard/" + (f"?{request.query_string}" if request.query_string else ""))
         name = request.match_info.get("asset", "index.html")
-        if name not in {"index.html", "dashboard.js", "dashboard.css"}:
+        if name not in DASHBOARD_FILES:
             raise web.HTTPNotFound(text="Page not found.")
+        path, content_type = DASHBOARD_FILES[name]
         return web.Response(
-            body=await asyncio.to_thread((WEB_DIR / name).read_bytes),
-            content_type={
-                "index.html": "text/html",
-                "dashboard.js": "text/javascript",
-                "dashboard.css": "text/css",
-            }[name],
+            body=await asyncio.to_thread(path.read_bytes),
+            content_type=content_type,
         )
 
     async def login(self, request, session):
@@ -429,6 +438,7 @@ class Dashboard:
             {
                 "configured": True,
                 "mode": self.config.mode,
+                "public_site": self.config.public_site,
                 "user": session["user"] if session else None,
                 "csrf": session["csrf"] if session else None,
             }

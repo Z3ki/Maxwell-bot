@@ -949,18 +949,23 @@ async def _cdp_session(
 
     async def send(method: str, params: dict | None = None) -> Any:
         nonlocal msg_id
-        async with cdp_lock:
-            msg_id += 1
-            payload: dict[str, Any] = {"id": msg_id, "method": method}
-            if params:
-                payload["params"] = params
-            if session_id:
-                payload["sessionId"] = session_id
-            loop = asyncio.get_running_loop()
-            fut: asyncio.Future = loop.create_future()
-            pending[msg_id] = fut
-            await ws.send_str(json.dumps(payload))
+        msg_id += 1
+        command_id = msg_id
+        payload: dict[str, Any] = {"id": command_id, "method": method}
+        if params:
+            payload["params"] = params
+        if session_id:
+            payload["sessionId"] = session_id
+        fut = asyncio.get_running_loop().create_future()
+        pending[command_id] = fut
+        try:
+            # Serialize writes, not responses: Page.navigate may wait for
+            # Fetch.continueRequest or Fetch.failRequest on this same socket.
+            async with cdp_lock:
+                await ws.send_str(json.dumps(payload))
             return await asyncio.wait_for(fut, timeout=20)
+        finally:
+            pending.pop(command_id, None)
 
     async def gate(request_id: str, req_url: str) -> None:
         allowed = _probe_request_allowed(req_url, url)
@@ -1158,6 +1163,12 @@ async def _cdp_session(
         reader_task.cancel()
         with suppress(asyncio.CancelledError, Exception):
             await reader_task
+        # The reader can no longer resolve pending interception requests.
+        outstanding = tuple(gate_tasks)
+        for task in outstanding:
+            task.cancel()
+        if outstanding:
+            await asyncio.gather(*outstanding, return_exceptions=True)
 
     out: dict[str, Any] = {
         "title": title,
