@@ -131,6 +131,53 @@ def test_auth_csrf_isolation_logout_and_shared_personal_settings(tmp_path, monke
     asyncio.run(run())
 
 
+def test_personal_put_does_not_restore_deleted_preferences(tmp_path, monkeypatch):
+    async def run():
+        async with setup(tmp_path, monkeypatch) as (dashboard, client, headers):
+            dashboard.preferences.delete_personal("100")
+            path = dashboard.preferences.path
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["users"]["100"]["deleted_at"] = 1e12
+            path.write_text(json.dumps(data), encoding="utf-8")
+            response = await client.put(
+                "/api/dashboard/personal",
+                json={"defaults": {"visibility": "private"}, "personality": "restored"},
+                headers=headers,
+            )
+            assert response.status == 400
+            saved = json.loads(path.read_text(encoding="utf-8"))["users"]["100"]
+            assert saved.get("personality") != "restored"
+
+    asyncio.run(run())
+
+
+def test_stale_dashboard_upload_does_not_restore_deleted_files(tmp_path, monkeypatch):
+    async def run():
+        async with setup(tmp_path, monkeypatch) as (dashboard, client, headers):
+            monkeypatch.setattr(
+                type(dashboard.panels.storage()), "quota", lambda self, uid: 1024
+            )
+            dashboard.preferences.delete_personal("100")
+            path = dashboard.preferences.path
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["users"]["100"]["deleted_at"] = 1e12
+            path.write_text(json.dumps(data), encoding="utf-8")
+            response = await client.post(
+                "/api/dashboard/files/upload?path=restored.txt",
+                data=b"nope",
+                headers=headers,
+            )
+            assert response.status == 400
+            listing = await (
+                await client.get("/api/dashboard/files", headers=headers)
+            ).json()
+            assert all(
+                row.get("path") != "restored.txt" for row in listing.get("entries", [])
+            )
+
+    asyncio.run(run())
+
+
 def test_oauth_is_browser_bound_single_use_and_rotates_session(tmp_path, monkeypatch):
     async def run():
         async with setup(tmp_path, monkeypatch) as (dashboard, client, headers):
@@ -395,13 +442,44 @@ def test_static_dashboard_and_safe_disabled_setup(tmp_path, monkeypatch):
             assert "Continue with Discord" in page
             assert 'href="dashboard.css"' in page and 'src="dashboard.js"' in page
             assert "unsafe-inline" not in response.headers["Content-Security-Policy"]
-            assert (await client.get("/dashboard/dashboard.js")).status == 200
-            assert (await client.get("/dashboard/unknown.js")).status == 404
+            assert 'src="mark.svg"' in page
+            css = await (await client.get("/dashboard/dashboard.css")).text()
+            assert "/assets/" not in css
+            for filename, mime in (
+                ("dashboard.js", "text/javascript"),
+                ("mark.svg", "image/svg+xml"),
+                ("inter.woff2", "font/woff2"),
+                ("bricolage.woff2", "font/woff2"),
+                ("jetbrains-mono.woff2", "font/woff2"),
+            ):
+                asset = await client.get("/dashboard/" + filename)
+                assert asset.status == 200 and asset.content_type == mime
+                assert await asset.read()
+                if mime == "font/woff2":
+                    assert f'url("{filename}")' in css
+            for name in ("unknown.js", "site.css", "coin-cat.svg", "LICENSE.txt"):
+                assert (await client.get("/dashboard/" + name)).status == 404
             response = await client.get("/api/dashboard/session")
             assert await response.json() == {"configured": False, "user": None}
             assert (await client.get("/api/dashboard/login")).status == 503
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "base,expected",
+    [
+        ("https://public.example/dev/", "https://public.example/dev"),
+        ("", ""),
+        ("not a website", ""),
+        ("https://user:pass@example.org/", ""),
+        ("https://example.org/?query=private", ""),
+        ("https://example.org:invalid/", ""),
+    ],
+)
+def test_oauth_dashboard_links_only_to_valid_public_sites(monkeypatch, base, expected):
+    monkeypatch.setenv("MAXWELL_PUBLIC_BASE_URL", base)
+    assert CONFIG.public_site == expected
 
 
 def test_production_config_requires_dedicated_host_and_secure_cookie(monkeypatch):
