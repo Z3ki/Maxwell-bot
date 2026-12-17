@@ -3,8 +3,12 @@
 ## Unreleased — limited standby candidate
 
 - Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is not implemented; review and explicit activation approval required. See `docs/STANDBY.md`.
+- Export sparse primary controls with shared defaults. Include the primary blacklist in standby's ignore list and fail closed on missing or malformed input. See `docs/STANDBY.md` for the required blacklist file.
 
 ## Unreleased
+
+- Bring the upstream runtime and privacy fixes to dev (#156). Block ignored authors before admission and recheck permissions at delivery. Enforce the actual media type on downloads and reject music links with explicit ports.
+- Require private Discord confirmation to finish GitHub authorization. Keep site data and secrets isolated on slug reuse, respect deletion and history choices for quoted identities, and bound recurring schedule checks.
 
 ## 0.1.17 — 2026-12-12
 
