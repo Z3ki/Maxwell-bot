@@ -182,8 +182,13 @@ def test_hostile_project_modules_and_environment_cannot_run(tmp_path):
     config.write_text(f"[core]\nfsmonitor = touch {marker}\n", encoding="utf-8")
     rg_config = tmp_path / "ripgrep-config"
     rg_config.write_text(f"--pre=touch {marker}\n", encoding="utf-8")
+    # A local tool with the right name must never become the verifier.
+    local_rg = worktree / "rg"
+    local_rg.write_text("#!/bin/sh\nexit 17\n", encoding="utf-8")
+    local_rg.chmod(0o700)
     environment = dict(os.environ)
     environment.update(
+        PATH=str(worktree),
         PYTHONPATH=str(worktree),
         GIT_CONFIG_GLOBAL=str(config),
         GIT_CONFIG_SYSTEM=str(config),
