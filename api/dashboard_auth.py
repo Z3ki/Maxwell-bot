@@ -83,6 +83,20 @@ class DashboardConfig:
         return self.origin + self.base_path + "/dashboard/"
 
     @property
+    def public_site(self) -> str:
+        """A public link target, never the OAuth host or an unvalidated URL."""
+        if self.link_mode:
+            return self.origin + self.base_path
+        public = os.getenv("MAXWELL_PUBLIC_BASE_URL", "").strip().rstrip("/")
+        try:
+            parsed = urlsplit(public)
+            if _valid_origin(parsed, allow_path=True) and parsed.port != 0:
+                return public
+        except ValueError:
+            pass
+        return ""
+
+    @property
     def secure(self):
         return self.origin.startswith("https://")
 
