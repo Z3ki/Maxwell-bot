@@ -146,7 +146,18 @@ def test_help_browses_topics_and_returns_only_the_selected_section():
     assert "/image" not in command_help_text(topic="personal")
 
 
-def test_help_interaction_uses_selected_topic():
+def test_help_getting_started_separates_quick_actions_and_running_tasks():
+    lines = command_help_text(topic="start").splitlines()
+    assert any("Ask Maxwell replies directly" in line for line in lines)
+    assert any("Rewrite / Translate opens a form" in line for line in lines)
+    assert any(line.startswith("`/cancel`") for line in lines)
+    assert any(line.startswith("`/tasks`") for line in lines)
+    assert "/dashboard" not in command_help_text()
+    assert "/dashboard" not in command_help_text(topic="server", dashboard=True)
+
+
+@pytest.mark.parametrize("dashboard", [False, True])
+def test_help_interaction_uses_selected_topic(dashboard):
     sent = []
 
     class Response:
@@ -164,11 +175,15 @@ def test_help_interaction_uses_selected_topic():
         response=Response(),
     )
     assert asyncio.run(
-        handle_discovery_interaction(SimpleNamespace(_control={}), interaction)
+        handle_discovery_interaction(
+            SimpleNamespace(_control={}, _dashboard_links=object() if dashboard else None),
+            interaction,
+        )
     )
     assert sent and sent[0][1] is True
     assert "/config" in sent[0][0]
     assert "My AI provider" in sent[0][0]
+    assert ("/dashboard" in sent[0][0]) is dashboard
     assert "/personality" not in sent[0][0]
     assert "/image" not in sent[0][0]
 

@@ -60,8 +60,10 @@ _HELP_TOPICS = {
         "Getting started",
         [
             "`/maxwell prompt:<your question>` — brief plain-text answers by default.",
-            "Message → Apps → Ask Maxwell — enter a request and choose the same actions as /maxwell. Rewrite / Translate opens the same form; Summarize, Explain, and Fact-check run immediately.",
-            "`/cancel` — stop your running request in this interaction context.",
+            "Message → Apps → Ask Maxwell replies directly to the selected message.",
+            "Summarize, Explain, and Fact-check run immediately. Rewrite / Translate opens a form.",
+            "`/tasks` — privately review or cancel a background job.",
+            "`/cancel` — stop your running request in this channel.",
             "`/help` — browse this list by topic.",
             "`/usage` — check your current message allowance.",
         ],
@@ -92,7 +94,7 @@ _HELP_TOPICS = {
 }
 
 
-def command_help_text(*, topic: str | None = None) -> str:
+def command_help_text(*, topic: str | None = None, dashboard: bool = False) -> str:
     normalized = str(topic or "").strip().lower()
     if normalized in _HELP_TOPICS:
         heading, rows = _HELP_TOPICS[normalized]
@@ -105,9 +107,11 @@ def command_help_text(*, topic: str | None = None) -> str:
             "**Server:** `/config` exposes channel, capability, moderation, progress, and ticket settings to authorized server managers.",
             "**Application owner:** `/config` exposes redacted diagnostics and fixed global controls only to configured application owners.",
             "Use `/maxwell` for requests, tools, memory, creative work, reminders, jobs, and voice features.",
-            "Use `/cancel` to stop your active request in the current interaction context.",
+            "Use `/tasks` to review background jobs or `/cancel` to stop your active request here.",
             "Use `/help topic:<category>` to see one set of commands.",
         ]
+    if dashboard and normalized in {"", "start", "personal"}:
+        lines.append("`/dashboard` — open your web settings with a private sign-in link.")
     return "\n".join(lines)
 
 
@@ -166,7 +170,10 @@ async def handle_discovery_interaction(bot: Any, interaction: Any) -> bool:
         return False
     if name == "help":
         options = dict(ui._option_pairs(data.get("options")))
-        text = command_help_text(topic=options.get("topic"))
+        text = command_help_text(
+            topic=options.get("topic"),
+            dashboard=getattr(bot, "_dashboard_links", None) is not None,
+        )
         from privacy import policy_urls
         links = policy_urls(getattr(bot, "config", None))
         text = "Privacy: `/config → Privacy` manages optional history and deletion. Requests still use AI providers.\n" + " · ".join(f"[{key.title()}]({url})" for key, url in links.items()) + "\n\n" + text

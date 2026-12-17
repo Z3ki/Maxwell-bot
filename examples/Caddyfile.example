@@ -43,7 +43,7 @@ maxwell.example.com {
 	# Copy web/ contents into /var/www/maxwell. Expose only the landing and
 	# policy/support pages and their assets here; operator controls stay on the
 	# separate API origin. Do not expose the entire web/ directory.
-	@public_pages path / /index.html /terms /terms/* /privacy /privacy/* /guide /guide/* /contact /contact/* /assets/*
+	@public_pages path / /index.html /install /install/* /terms /terms/* /privacy /privacy/* /guide /guide/* /contact /contact/* /assets/*
 	handle @public_pages {
 		root * /var/www/maxwell
 		file_server

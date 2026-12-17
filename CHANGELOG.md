@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+- Refresh the public site with copyable examples and a searchable command guide. Existing Caddy installations should allow `/install` and `/install/*` as shown in the example. The dashboard now serves its own fonts and icon and clears discarded drafts when switching views.
+- Fix the browser checker timing out while waiting for its own network gate. Correct `/help` for message actions, background tasks and configured dashboards. Support a local Linux ripgrep install without searching the caller's PATH.
 - Bring the upstream runtime and privacy fixes to dev (#156). Block ignored authors before admission and recheck permissions at delivery. Enforce the actual media type on downloads and reject music links with explicit ports.
 - Require private Discord confirmation to finish GitHub authorization. Keep site data and secrets isolated on slug reuse, respect deletion and history choices for quoted identities, and bound recurring schedule checks.
 
