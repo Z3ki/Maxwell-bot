@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Refresh the public site with copyable examples and a searchable command guide. Existing Caddy installations should allow `/install` and `/install/*` as shown in the example. The dashboard now serves its own fonts and icon and clears discarded drafts when switching views.
+- Fix the browser checker timing out while waiting for its own network gate. Correct `/help` for message actions, background tasks and configured dashboards. Support a local Linux ripgrep install without searching the caller's PATH.
+
 ## 0.1.17 — 2026-12-12
 
 - Turn a short GIF into a JPEG the model can see. The container's ffmpeg 5.1 exits 0 and writes no file when a 4x2 contact sheet is short of 8 frames, which dropped most Discord GIFs. Repeat the clip so the sheet can fill, then fall back to one frame.

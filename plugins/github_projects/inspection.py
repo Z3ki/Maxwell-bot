@@ -218,8 +218,11 @@ INSPECTION_SCRIPT = dedent(
             return render(git(*status_arguments)) or branch[0] or head[0]
         status_code = render(git(*status_arguments), "status")
         check_code = render(git(*(diff_arguments + ["--check", "--"])), "diff-check")
+        # The workspace image uses the distro package; local development
+        # images may install ripgrep in /usr/local. Never search caller PATH.
+        rg = "/usr/bin/rg" if Path("/usr/bin/rg").is_file() else "/usr/local/bin/rg"
         scan = command(
-            ["/usr/bin/rg", "--no-config", "--no-follow", "-n", "--hidden",
+            [rg, "--no-config", "--no-follow", "-n", "--hidden",
              "-g", "!.git", "-g", "!node_modules", "-g", "!vendor", "-e",
              r"(TODO|FIXME|NotImplementedError|raise NotImplemented|pass\s*(#.*)?$|placeholder)",
              "--", "."], worktree, env,

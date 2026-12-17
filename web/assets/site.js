@@ -1,164 +1,188 @@
 "use strict";
-// Loaded in <head> without defer so the js class lands before first paint.
-// Everything below is garnish. If this file never loads, the site still reads fine;
-// that is the whole point, and the last version forgot it.
-document.documentElement.classList.add("js");
 
+// Without JavaScript, the header, first example, full command list and guides
+// stay readable. Only show interactive controls after wiring them up.
 (() => {
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
   function header() {
     const bar = document.querySelector(".site-header");
-    if (!bar) return;
-    const onScroll = () => bar.classList.toggle("scrolled", window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-
-    const toggle = bar.querySelector(".menu-toggle");
-    const nav = bar.querySelector(".site-nav");
+    const toggle = bar?.querySelector(".menu-toggle");
+    const nav = bar?.querySelector(".site-nav");
     if (!toggle || !nav) return;
-    const setOpen = (open) => {
+
+    function setOpen(open) {
       bar.classList.toggle("open", open);
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-    };
-    toggle.addEventListener("click", () => setOpen(!bar.classList.contains("open")));
-    nav.addEventListener("click", (event) => { if (event.target.closest("a")) setOpen(false); });
+    }
+
+    toggle.addEventListener("click", () => {
+      const open = !bar.classList.contains("open");
+      setOpen(open);
+      // The links come before the toggle in the desktop reading order.
+      if (open) nav.querySelector("a")?.focus({ preventScroll: true });
+    });
+    nav.addEventListener("click", (event) => {
+      if (event.target.closest("a")) setOpen(false);
+    });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !bar.classList.contains("open")) return;
       setOpen(false);
       toggle.focus();
     });
-    document.addEventListener("click", (event) => {
+    const closeOutside = (event) => {
       if (bar.classList.contains("open") && !bar.contains(event.target)) setOpen(false);
-    });
-    // Rotating a phone to landscape should not leave a ghost menu pinned open.
-    window.matchMedia("(min-width: 921px)").addEventListener("change", (event) => { if (event.matches) setOpen(false); });
+    };
+    document.addEventListener("click", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    window.matchMedia("(min-width: 961px)").addEventListener("change", () => setOpen(false));
   }
 
-  function demoTabs() {
-    document.querySelectorAll("[role=tablist]").forEach((list) => {
-      const tabs = Array.from(list.querySelectorAll("[role=tab]"));
-      if (!tabs.length) return;
-      let touched = false;
-      let timer = 0;
+  function copyButton(button) {
+    const status = document.getElementById(button.dataset.copyStatus || "copy-status");
+    const initial = Array.from(status.childNodes);
+    const label = button.textContent;
+    let revision = 0;
+    let timer;
 
-      const select = (tab, focus) => {
-        tabs.forEach((other) => {
-          const on = other === tab;
-          other.setAttribute("aria-selected", on ? "true" : "false");
-          other.tabIndex = on ? 0 : -1;
-          const panel = document.getElementById(other.getAttribute("aria-controls"));
-          if (!panel) return;
-          panel.hidden = !on;
-          panel.classList.remove("play");
-          if (on) {
-            void panel.offsetWidth; // restart the CSS animation; yes, really, this is the API
-            panel.classList.add("play");
-          }
-        });
-        if (focus) tab.focus();
-      };
-      const stop = () => { touched = true; window.clearInterval(timer); };
+    function reset() {
+      window.clearTimeout(timer);
+      button.textContent = label;
+      status.replaceChildren(...initial);
+    }
 
-      tabs.forEach((tab, index) => {
-        tab.addEventListener("click", () => { stop(); select(tab, false); });
-        tab.addEventListener("keydown", (event) => {
-          const moves = { ArrowRight: 1, ArrowLeft: -1, Home: -index, End: tabs.length - 1 - index };
-          if (!(event.key in moves)) return;
-          event.preventDefault();
-          stop();
-          select(tabs[(index + moves[event.key] + tabs.length) % tabs.length], true);
-        });
-      });
-
-      const current = tabs.find((tab) => tab.getAttribute("aria-selected") === "true") || tabs[0];
-      select(current, false);
-
-      // Gentle auto-advance while the demo is on screen and nobody has touched it.
-      const frame = list.closest("[data-autoplay]");
-      if (!frame || reduceMotion.matches || !("IntersectionObserver" in window)) return;
-      const advance = () => {
-        const index = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-        select(tabs[(index + 1) % tabs.length], false);
-      };
-      frame.addEventListener("pointerenter", () => window.clearInterval(timer));
-      frame.addEventListener("focusin", stop);
-      new IntersectionObserver((entries) => {
-        window.clearInterval(timer);
-        if (!touched && entries[0].isIntersecting) timer = window.setInterval(advance, 7000);
-      }, { threshold: 0.5 }).observe(frame);
-      frame.addEventListener("pointerleave", () => {
-        window.clearInterval(timer);
-        if (!touched) timer = window.setInterval(advance, 7000);
-      });
-    });
-  }
-
-  function copyButtons() {
-    document.querySelectorAll("[data-copy-target]").forEach((button) => {
-      const command = document.getElementById(button.dataset.copyTarget);
-      const status = document.getElementById(button.dataset.copyStatus || "copy-status");
-      if (!command) return;
-      const say = (text) => { if (status) status.textContent = text; };
-      button.addEventListener("click", async () => {
-        const label = button.textContent;
-        try {
-          if (!navigator.clipboard || !window.isSecureContext) throw new Error("no clipboard");
-          await navigator.clipboard.writeText(command.textContent.trim());
-          button.textContent = "Copied";
-          say("Copied. Read the script first, then paste it into a terminal.");
-        } catch {
+    button.addEventListener("click", async () => {
+      const target = document.getElementById(button.dataset.copyTarget);
+      if (!target) return;
+      const attempt = ++revision;
+      reset();
+      try {
+        await navigator.clipboard.writeText(target.textContent.trim());
+        if (revision !== attempt) return;
+        button.textContent = "Copied";
+        status.textContent = button.dataset.copySuccess || "Copied. Read the script before running it.";
+      } catch {
+        if (revision !== attempt) return;
+        const selection = window.getSelection();
+        if (selection) {
           const range = document.createRange();
-          range.selectNodeContents(command);
-          const selection = window.getSelection();
+          range.selectNodeContents(target);
           selection.removeAllRanges();
           selection.addRange(range);
-          say("Selected. Use your device's copy action.");
         }
-        window.setTimeout(() => { button.textContent = label; }, 1800);
+        status.textContent = "Copy the selected text manually.";
+      }
+      timer = window.setTimeout(reset, 3500);
+    });
+
+    return (id) => {
+      // Don't announce the previous example if a clipboard request resolves late.
+      revision++;
+      reset();
+      button.dataset.copyTarget = id;
+    };
+  }
+
+  function examples() {
+    const demo = document.querySelector(".demo");
+    if (!demo) return;
+    const tabs = Array.from(demo.querySelectorAll("[role=tab]"));
+    const setCopyTarget = copyButton(demo.querySelector("[data-copy-target]"));
+
+    function select(tab) {
+      for (const other of tabs) {
+        const selected = other === tab;
+        other.setAttribute("aria-selected", String(selected));
+        other.tabIndex = selected ? 0 : -1;
+        const panel = document.getElementById(other.getAttribute("aria-controls"));
+        panel.hidden = !selected;
+        if (selected) setCopyTarget(panel.querySelector('[id^="prompt-"]').id);
+      }
+    }
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => select(tab));
+      tab.addEventListener("keydown", (event) => {
+        const next = {
+          ArrowRight: (index + 1) % tabs.length,
+          ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        select(tabs[next]);
+        tabs[next].focus();
       });
     });
+  }
+
+  function commandSearch() {
+    const search = document.querySelector(".command-search");
+    if (!search) return;
+    const input = document.getElementById("command-query");
+    const count = document.getElementById("command-count");
+    const empty = document.querySelector(".no-commands");
+    const commands = Array.from(document.querySelectorAll("#commands li"), (row) => ({
+      row,
+      text: (row.textContent + " " + row.dataset.keywords).toLowerCase(),
+    }));
+
+    function filter() {
+      const terms = input.value.trim().toLowerCase().split(/\s+/);
+      let matches = 0;
+      for (const { row, text } of commands) {
+        row.hidden = !terms.every((term) => text.includes(term));
+        if (!row.hidden) matches++;
+      }
+      empty.hidden = matches !== 0;
+      count.textContent = matches === 1 ? "1 command" : matches + " commands";
+    }
+
+    input.addEventListener("input", filter);
+    empty.querySelector("button").addEventListener("click", () => {
+      input.value = "";
+      filter();
+      input.focus();
+    });
+    filter();
+    search.hidden = false;
   }
 
   function toc() {
     const box = document.querySelector(".toc");
     if (!box) return;
     const narrow = window.matchMedia("(max-width: 900px)");
-    const summary = box.querySelector("summary");
-    // On wide screens the list is a sidebar and should never fold shut.
-    if (summary) summary.addEventListener("click", (event) => { if (!narrow.matches) event.preventDefault(); });
     const sync = () => { box.open = !narrow.matches; };
     sync();
     narrow.addEventListener("change", sync);
 
     const links = Array.from(box.querySelectorAll('a[href^="#"]'));
-    links.forEach((link) => link.addEventListener("click", () => { if (narrow.matches) box.open = false; }));
-    const targets = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1)))).filter(Boolean);
-    if (!targets.length || !("IntersectionObserver" in window)) return;
+    links.forEach((link) => link.addEventListener("click", () => {
+      if (narrow.matches) box.open = false;
+    }));
+    const sections = links.map((link) => document.getElementById(link.hash.slice(1))).filter(Boolean);
+    if (!sections.length || !("IntersectionObserver" in window)) return;
 
-    const mark = (id) => links.forEach((link) => {
-      if (link.hash.slice(1) === id) link.setAttribute("aria-current", "true");
-      else link.removeAttribute("aria-current");
-    });
-    const visible = new Set();
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => { if (entry.isIntersecting) visible.add(entry.target); else visible.delete(entry.target); });
-      const first = targets.find((target) => visible.has(target));
-      if (first) { mark(first.id); return; }
-      // Between headings: keep whichever one we last scrolled past.
-      const passed = targets.filter((target) => target.getBoundingClientRect().top < 120);
-      mark((passed[passed.length - 1] || targets[0]).id);
-    }, { rootMargin: "-80px 0px -55% 0px" });
-    targets.forEach((target) => observer.observe(target));
+    const observer = new IntersectionObserver(() => {
+      const passed = sections.filter((section) => section.getBoundingClientRect().top <= 136);
+      const current = passed.at(-1) || sections[0];
+      for (const link of links) {
+        if (link.hash.slice(1) === current.id) link.setAttribute("aria-current", "true");
+        else link.removeAttribute("aria-current");
+      }
+    }, { rootMargin: "-136px 0px 0px" });
+    sections.forEach((section) => observer.observe(section));
   }
 
   function start() {
     header();
-    demoTabs();
-    copyButtons();
+    examples();
+    commandSearch();
+    document.querySelectorAll(".codeblock [data-copy-target]").forEach(copyButton);
     toc();
+    document.documentElement.classList.add("js");
   }
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();

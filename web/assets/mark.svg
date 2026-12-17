@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Maxwell</title>
+  <path fill="#15141b" stroke="#f9f3df" stroke-width="3.5" stroke-linejoin="round" d="M5 34 6 9Q6 5 10 7L24 16Q32 14 40 16L54 7Q58 5 58 9L59 34Q64 55 32 58Q0 55 5 34Z"/>
+  <path fill="#efa2a5" d="M10 14 18 19 10 23ZM54 14 46 19 54 23Z"/>
+  <g fill="#ffca4d">
+    <ellipse cx="20" cy="33" rx="6" ry="7"/>
+    <ellipse cx="44" cy="33" rx="6" ry="7"/>
+  </g>
+  <path stroke="#15141b" stroke-width="3" stroke-linecap="round" d="M21 30v6M45 30v6"/>
+  <path fill="#f9f3df" d="M15 51Q24 53 28 43Q32 39 36 43Q40 53 49 51Q33 63 15 51Z"/>
+  <path fill="#efa2a5" d="M28 42Q32 40 36 42L32 46Z"/>
+</svg>
