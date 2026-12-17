@@ -817,6 +817,7 @@ async def _probe_with_chromium(
             port = _free_loopback_port()
             proc = await asyncio.create_subprocess_exec(
                 binary,
+                headless,
                 *common_flags,
                 *_chromium_isolation_flags(url),
                 f"--remote-debugging-port={port}",
