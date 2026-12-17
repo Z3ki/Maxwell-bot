@@ -78,7 +78,9 @@ def _field(text: str, index: int) -> frozenset[int]:
     for part in text.split(","):
         if not part:
             raise CronError(f"empty list item in the {_LABELS[index]} field")
-        base, _, step_text = part.partition("/")
+        base, separator, step_text = part.partition("/")
+        if separator and not step_text:
+            raise CronError(f"missing step after '/' in the {_LABELS[index]} field")
         step = 1
         if step_text:
             if not step_text.isdigit() or int(step_text) < 1:
@@ -195,12 +197,63 @@ def upcoming(cron: Cron, after: datetime, tz: ZoneInfo, count: int) -> list[date
     return out
 
 
+def _spring_forward_utc(tz: ZoneInfo, year: int) -> datetime | None:
+    """First UTC noon in ``year`` whose local offset is larger than the previous day.
+
+    Spring-forward is the only DST move that can compress two cron fires
+    below the interval floor. Sampling noon avoids the missing local hour.
+    """
+    noon = datetime(year, 1, 1, 12, tzinfo=timezone.utc)
+    previous = noon.astimezone(tz).utcoffset()
+    for day in range(1, 366):
+        moment = noon + timedelta(days=day)
+        offset = moment.astimezone(tz).utcoffset()
+        if previous is not None and offset is not None and offset > previous:
+            return moment
+        previous = offset
+    return None
+
+
 def shortest_gap(cron: Cron, after: datetime, tz: ZoneInfo, samples: int = 60) -> timedelta | None:
-    """Smallest spacing between the next ``samples`` runs. None = fewer than two runs."""
-    runs = upcoming(cron, after, tz, samples)
-    if len(runs) < 2:
+    """Smallest spacing among nearby fires, including the next spring-forward.
+
+    Consecutive sampling alone can sit entirely before DST. Walking until a
+    one-minute gap (or the 8-year horizon) hangs CI for any cron that never
+    fires every minute. Probe spring-forward days directly instead.
+    """
+    prev = next_after(cron, after, tz)
+    if prev is None:
         return None
-    return min(b - a for a, b in zip(runs, runs[1:]))
+    gap: timedelta | None = None
+    moment = prev
+    for _ in range(max(1, samples)):
+        found = next_after(cron, moment, tz)
+        if found is None:
+            break
+        delta = found - moment
+        gap = delta if gap is None else min(gap, delta)
+        if gap <= timedelta(minutes=1):
+            return gap
+        moment = found
+
+    utc_after = after.astimezone(timezone.utc)
+    for year in range(utc_after.year, utc_after.year + 3):
+        skip = _spring_forward_utc(tz, year)
+        if skip is None or skip <= utc_after:
+            continue
+        moment = next_after(cron, skip - timedelta(hours=24), tz)
+        for _ in range(12):
+            if moment is None:
+                break
+            nxt = next_after(cron, moment, tz)
+            if nxt is None:
+                break
+            gap = nxt - moment if gap is None else min(gap, nxt - moment)
+            if gap <= timedelta(minutes=1):
+                return gap
+            moment = nxt
+    return gap
+
 
 
 _RELATIVE = re.compile(r"^\+?\s*(?:in\s+)?(\d{1,6})\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$")
@@ -213,7 +266,7 @@ def parse_at(text: str, tz: ZoneInfo, now: datetime) -> datetime:
     if match:
         amount, unit = int(match[1]), match[2][0]
         delta = {"m": timedelta(minutes=amount), "h": timedelta(hours=amount), "d": timedelta(days=amount)}[unit]
-        return (now + delta).astimezone(timezone.utc).replace(second=0, microsecond=0)
+        return (now + delta).astimezone(timezone.utc)
     try:
         moment = datetime.fromisoformat(str(text).strip().replace("Z", "+00:00"))
     except ValueError as exc:
@@ -229,7 +282,7 @@ def parse_at(text: str, tz: ZoneInfo, now: datetime) -> datetime:
         # reject a time that is only "past" in its first fold.
         first = aware.replace(fold=0).astimezone(timezone.utc)
         second = aware.replace(fold=1).astimezone(timezone.utc)
-        if second > first and first < now:
+        if second > first and first <= now:
             aware = aware.replace(fold=1)
         moment = aware
     return moment.astimezone(timezone.utc)

@@ -143,7 +143,7 @@ The personal-app `/maxwell` command and context-menu actions are available when 
 Private `/maxwell` replies, when selected, are sent only as ephemeral interaction follow-ups; `send_message` can answer privately, but cannot target another chat from a private request.
 `/maxwell` replies are public by default. Choose `visibility: Private` for one request, or open `/config` → **Reply visibility** → **Private** to save that choice. Explicit command options override saved preferences. Channel context offers 0, 10, 25, 50, 100, 250, 500, or 1,000 recent messages through the `context` option on `/maxwell` and `/config` → **More options** → **Channel context**. Maxwell must be able to read the channel, and very long histories are trimmed to fit the model. Your saved personality and language apply to your replies across channels, servers, and DMs, including ordinary messages, mentions, slash commands, and context-menu requests. They are isolated by Discord user ID and do not change Maxwell's shared identity or permissions. `/config` always opens privately, with a compact embed, marked current choices, reset controls, and a Close button.
 
-The public website includes `/guide/`, `/contact/`, `/terms/`, and `/privacy/` with shared styles and the Maxwell cat icon under `/assets/`. Copy the full `web/` contents when updating the website and update the public route allowlist as shown in `examples/Caddyfile.example`. The user dashboard is served by the API at `/dashboard/` on a dedicated hostname. Configure Discord OAuth and routing with [docs/DASHBOARD.md](docs/DASHBOARD.md). Keep generated sites, user settings and the authenticated operator API on separate origins; remove any previously deployed `admin/` static files.
+The public website includes `/install/`, `/guide/`, `/contact/`, `/terms/`, and `/privacy/` with shared styles and the Maxwell cat icon under `/assets/`. Copy the full `web/` contents when updating the website and update the public route allowlist as shown in `examples/Caddyfile.example`. The API serves `/dashboard/` and its own allowlisted assets. Use a private Discord link or a dedicated OAuth hostname as described in [docs/DASHBOARD.md](docs/DASHBOARD.md). Keep generated sites, user settings and the authenticated operator API on separate origins; remove any previously deployed `admin/` static files.
 
 Developer access is determined by configured Maxwell owner IDs. Diagnostics redact secret-like values, and maintenance refuses to edit secret controls.
 
@@ -275,12 +275,21 @@ make check
 ```
 
 The standalone repository inspection tests use `/usr/bin/git` and `/usr/bin/rg`
-on Linux, matching the tools installed in the GitHub workspace image.
+on Linux, matching the GitHub workspace image. A locally installed
+`/usr/local/bin/rg` also works if the distro binary is absent. The inspector
+never searches the caller's `PATH` for tools.
 
 Use `make check PYTHON=.venv/bin/python` for a virtual environment, or `make test`
 for the regression suite without coverage. CI runs on Python 3.11 and 3.12. See
 [the maintenance guide](docs/MAINTAINABILITY.md) for the coverage scope and
 optional integration tests.
+
+To preview the public pages locally, run `python -m http.server 8000 --bind 127.0.0.1 --directory web`
+and open [localhost:8000](http://localhost:8000/). The command finder and examples
+run in the browser without a bot token. This static preview does not run the
+dashboard API; use [the dashboard setup](docs/DASHBOARD.md) for sign-in.
+When updating Caddy, include both `/install` and `/install/*` so the main invite
+button works on an existing deployment.
 
 ## Security notes
 

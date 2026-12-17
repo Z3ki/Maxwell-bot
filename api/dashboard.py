@@ -35,6 +35,18 @@ from site_backend import RateLimiter
 
 logger = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "dashboard"
+# Serve exactly the dashboard's own files, including on a dedicated origin
+# or behind a stripped /dev prefix. Never expose the whole public web tree.
+_ASSETS = WEB_DIR.parent / "assets"
+DASHBOARD_FILES = {
+    "index.html": (WEB_DIR / "index.html", "text/html"),
+    "dashboard.css": (WEB_DIR / "dashboard.css", "text/css"),
+    "dashboard.js": (WEB_DIR / "dashboard.js", "text/javascript"),
+    "mark.svg": (_ASSETS / "mark.svg", "image/svg+xml"),
+    "inter.woff2": (_ASSETS / "fonts" / "inter.woff2", "font/woff2"),
+    "bricolage.woff2": (_ASSETS / "fonts" / "bricolage.woff2", "font/woff2"),
+    "jetbrains-mono.woff2": (_ASSETS / "fonts" / "jetbrains-mono.woff2", "font/woff2"),
+}
 API = "https://discord.com/api/v10"
 
 
@@ -316,6 +328,9 @@ class Dashboard:
         )
         return response
 
+    def request_started(self, request):
+        return request.get(_PRIVACY_STARTED, time.time())
+
     @staticmethod
     def response(value, status=200):
         return web.json_response(
@@ -339,15 +354,12 @@ class Dashboard:
             # the page's relative asset URLs only work with the trailing slash.
             return web.HTTPFound("dashboard/" + (f"?{request.query_string}" if request.query_string else ""))
         name = request.match_info.get("asset", "index.html")
-        if name not in {"index.html", "dashboard.js", "dashboard.css"}:
+        if name not in DASHBOARD_FILES:
             raise web.HTTPNotFound(text="Page not found.")
+        path, content_type = DASHBOARD_FILES[name]
         return web.Response(
-            body=await asyncio.to_thread((WEB_DIR / name).read_bytes),
-            content_type={
-                "index.html": "text/html",
-                "dashboard.js": "text/javascript",
-                "dashboard.css": "text/css",
-            }[name],
+            body=await asyncio.to_thread(path.read_bytes),
+            content_type=content_type,
         )
 
     async def login(self, request, session):
@@ -408,6 +420,7 @@ class Dashboard:
                 profile,
                 token["access_token"],
                 int(token["expires_in"]),
+                started_at=request[_PRIVACY_STARTED],
             )
             response = web.HTTPFound("/dashboard/")
             self.cookie(
@@ -425,6 +438,7 @@ class Dashboard:
             {
                 "configured": True,
                 "mode": self.config.mode,
+                "public_site": self.config.public_site,
                 "user": session["user"] if session else None,
                 "csrf": session["csrf"] if session else None,
             }
@@ -440,7 +454,7 @@ class Dashboard:
             raise web.HTTPTooManyRequests(text="Too many sign-ins. Try again in a minute.")
         body = await self.body(request)
         payload = await asyncio.to_thread(self.sessions.redeem_link, str(body.get("token", "")))
-        if not payload or not str(payload.get("user", {}).get("id", "")).isdigit():
+        if not payload or "issued_at" not in payload or not str(payload.get("user", {}).get("id", "")).isdigit():
             raise web.HTTPUnauthorized(
                 text="This sign-in link expired or was already used. Run /dashboard in Discord for a new one."
             )
@@ -450,7 +464,8 @@ class Dashboard:
             if str(row.get("id", "")).isdigit()
         ][:200]
         token = await asyncio.to_thread(
-            self.sessions.create, payload["user"], "", LINK_SESSION_TTL, guilds=guilds, mode="link"
+            self.sessions.create, payload["user"], "", LINK_SESSION_TTL,
+            started_at=payload["issued_at"], guilds=guilds, mode="link"
         )
         return self.response(
             {"token": token, "user": payload["user"], "expires_in": LINK_SESSION_TTL}
@@ -468,7 +483,11 @@ class Dashboard:
         if request.method == "PUT":
             defaults, personality = validate_personal(await self.body(request))
             await asyncio.to_thread(
-                self.preferences.update, user_id, defaults, personality
+                self.preferences.update,
+                user_id,
+                defaults,
+                personality,
+                started_at=request.get(_PRIVACY_STARTED, time.time()),
             )
             if defaults.get("tracking") == "off":
                 from conversation_memory import delete_author_content_file

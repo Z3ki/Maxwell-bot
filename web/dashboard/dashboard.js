@@ -3,7 +3,7 @@
 //   link:  /dashboard in Discord mints a one-time #t=<token>; we trade it for
 //          a bearer token that lives in this variable and nowhere else. The
 //          public site runs user JavaScript on the same origin, so cookies and
-//          web storage are off the table. Reload = sign in again. Deal with it.
+//          web storage are off the table. Reloading requires a new link.
 //   oauth: classic Discord login on a dedicated host, HttpOnly cookie + CSRF.
 const $ = (id) => document.getElementById(id);
 const BASE = (() => {
@@ -11,7 +11,7 @@ const BASE = (() => {
   return at > 0 ? location.pathname.slice(0, at) : "";
 })();
 
-let mode = "oauth",
+let mode = "off",
   bearer = "",
   csrf = "",
   user = null,
@@ -199,15 +199,26 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 
+// Reset discarded editors only after the destination loads. A canceled
+// navigation or failed request must leave the user's draft intact.
+function clearDrafts() {
+  closeEditor();
+  closeScheduleForm();
+  field(connectionForm, "api_key").value = "";
+  field(handleForm, "handle").value = files?.status?.handle || "";
+  checkpoint();
+}
+
 // ---------------------------------------------------------------- shell
 
 function showLogin(message = "") {
+  clearDrafts();
   $("loading").hidden = true;
   $("workspace").hidden = true;
   $("account").hidden = true;
   $("login").hidden = false;
   $("link-signin").hidden = mode !== "link";
-  $("signin").hidden = mode === "link";
+  $("signin").hidden = mode !== "oauth";
   $("login-note").textContent = message;
 }
 function heading(label, title, description) {
@@ -237,6 +248,7 @@ const LOADERS = {
 async function openView(name, initial = false) {
   if (!initial && !canNavigate()) return;
   await LOADERS[name]();
+  clearDrafts();
   view = name;
   selected = null;
   heading(...VIEWS[name]);
@@ -724,6 +736,8 @@ function openEditor(path, text, existing) {
 function closeEditor() {
   editing = null;
   $("editor").hidden = true;
+  $("editor-text").value = "";
+  $("editor-path").value = "";
   checkpoint("editor");
 }
 async function editFile(path) {
@@ -889,6 +903,7 @@ function openScheduleForm(row = null) {
 }
 function closeScheduleForm() {
   scheduleForm.hidden = true;
+  scheduleForm.reset();
   checkpoint(scheduleForm.id);
 }
 function editSchedule(row) {
@@ -932,26 +947,28 @@ scheduleForm.addEventListener("submit", (event) => {
 // ---------------------------------------------------------------- servers
 
 function renderServers() {
-  const query = $("server-search").value.toLowerCase();
+  const query = $("server-search").value.trim().toLowerCase();
+  const matches = servers.filter((server) => server.name.toLowerCase().includes(query));
   $("server-list").replaceChildren(
-    ...servers
-      .filter((server) => server.name.toLowerCase().includes(query))
-      .map((server) => {
-        const node = el("button", "nav");
-        node.type = "button";
-        node.classList.toggle("active", selected === server.id);
-        const text = el("div", "", server.name);
-        if (!server.installed) text.append(el("small", "", "Add Maxwell"));
-        node.append(text);
-        node.addEventListener("click", () => action(() => openServer(server), node));
-        return node;
-      }),
+    ...matches.map((server) => {
+      const node = el("button", "nav");
+      node.type = "button";
+      node.classList.toggle("active", selected === server.id);
+      const text = el("div", "", server.name);
+      if (!server.installed) text.append(el("small", "", "Add Maxwell"));
+      node.append(text);
+      node.addEventListener("click", () => action(() => openServer(server), node));
+      return node;
+    }),
   );
-  $("server-note").textContent = servers.length
-    ? ""
-    : mode === "link"
+  const note = $("server-note");
+  if (servers.length) {
+    note.textContent = matches.length ? "" : "No matching servers. Try another name.";
+  } else {
+    note.textContent = mode === "link"
       ? "No servers you manage were found where Maxwell is installed. Re-run /dashboard after joining one."
       : "No servers you manage were found. You can still configure your account.";
+  }
 }
 async function loadServers() {
   const data = await api("servers");
@@ -990,6 +1007,7 @@ async function openServer(server) {
   if (!canNavigate()) return;
   let data;
   if (server.installed) data = await api("servers/" + server.id);
+  clearDrafts();
   selected = server.id;
   heading("This server", server.name, "Manage where Maxwell replies and which tools are available.");
   highlight();
@@ -1074,6 +1092,7 @@ async function enter() {
 }
 
 async function start() {
+  $("loading").hidden = false;
   const fragment = new URLSearchParams(location.hash.slice(1));
   const link = fragment.get("t") || "";
   // Get the one-time token out of the address bar and history right away.
@@ -1083,9 +1102,16 @@ async function start() {
     if (!data.configured) {
       mode = "off";
       showLogin("The web dashboard is not enabled on this bot. Use /config in Discord.");
-      $("link-signin").hidden = true;
-      $("signin").hidden = true;
       return;
+    }
+    if (data.public_site) {
+      const links = $("site-links");
+      links.querySelectorAll("a").forEach((link) => {
+        link.href = data.public_site + link.getAttribute("href");
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      });
+      links.hidden = false;
     }
     mode = data.mode || "oauth";
     if (mode === "link") {
