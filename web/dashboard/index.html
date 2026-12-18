@@ -181,7 +181,7 @@
                 <input type="hidden" name="provider" id="provider" value="custom" />
                 <div class="fields">
                   <label>API key<input name="api_key" type="password" maxlength="512" autocomplete="off" placeholder="Paste your provider’s API key" /><small id="key-help">Your key is encrypted and never displayed here.</small></label>
-                  <label>Model<input name="model" maxlength="120" required placeholder="Model ID from your provider" /><small>Copy the model ID from your provider’s model list.</small></label>
+                  <label>Model<input name="model" maxlength="120" required placeholder="Model ID from your provider" /><small id="model-help">Copy the model ID from your provider’s model list.</small></label>
                 </div>
                 <label id="custom-endpoint" hidden>API base URL<input name="base_url" type="url" maxlength="300" placeholder="https://api.example.com/v1" /><small>Use a public HTTPS endpoint that supports OpenAI chat completions.</small></label>
                 <details id="connection-advanced">
@@ -209,7 +209,7 @@
                 <p class="muted" id="provider-help"></p>
               </form>
               <div id="remove-confirm" class="confirm" hidden>
-                <p>Remove your saved API key and return to Maxwell’s included AI?</p>
+                <p id="remove-confirm-text">Remove your saved API key and return to Maxwell’s included AI?</p>
                 <button id="confirm-remove" type="button" class="danger">Yes, remove connection</button>
                 <button id="cancel-remove" type="button" class="quiet">Keep connection</button>
               </div>

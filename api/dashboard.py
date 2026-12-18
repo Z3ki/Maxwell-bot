@@ -24,6 +24,7 @@ from plugins.maxwell_extras.byok import (
     effective_settings,
     make_request_provider,
     parse_model_support,
+    probe_connection,
 )
 from plugins.maxwell_extras.dashboard_settings import (
     read_json,
@@ -695,12 +696,7 @@ class Dashboard:
             SimpleNamespace(_make_chat_provider=openai_compat_provider), credential
         )
         try:
-            await asyncio.wait_for(
-                provider.generate_response(
-                    [{"role": "user", "content": "Reply with OK."}], max_tokens=16
-                ),
-                15,
-            )
+            await probe_connection(provider)
         except Exception:
             raise web.HTTPBadRequest(
                 text="Connection failed. Check the model, API key and provider credit."

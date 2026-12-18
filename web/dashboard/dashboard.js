@@ -450,6 +450,23 @@ function providerChanged() {
 function connectionApi() {
   return connectionScope === "worker" ? "worker-connection" : "connection";
 }
+function syncConnectionCopy() {
+  const worker = connectionScope === "worker";
+  $("remove-connection").textContent = worker ? "Remove subagent connection" : "Remove";
+  $("remove-confirm-text").textContent = worker
+    ? "Remove your saved subagent API key, model and settings? Subagents will go back to inheriting your chat connection or Maxwell’s included AI."
+    : "Remove your saved API key and return to Maxwell’s included AI?";
+  $("confirm-remove").textContent = worker ? "Yes, remove subagent connection" : "Yes, remove connection";
+  $("model-help").textContent = worker
+    ? "Copy the model ID from your provider’s model list. To stop using a separate subagent model, remove the subagent connection."
+    : "Copy the model ID from your provider’s model list.";
+  const model = field(connectionForm, "model");
+  model.setCustomValidity(
+    !model.value.trim() && worker && connection
+      ? "Remove the subagent connection below to inherit your chat model."
+      : "",
+  );
+}
 function fillConnection(data) {
   connection = data.connection;
   providers = data.providers;
@@ -469,7 +486,9 @@ function fillConnection(data) {
   $("remove-connection").hidden = !data.present;
   $("remove-connection").disabled = false;
   $("remove-confirm").hidden = true;
+  syncConnectionCopy();
 }
+field(connectionForm, "model").addEventListener("input", syncConnectionCopy);
 connectionForm.addEventListener("submit", (event) => {
   event.preventDefault();
   action(async () => {

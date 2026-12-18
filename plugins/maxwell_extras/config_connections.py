@@ -20,6 +20,7 @@ from .byok import (
     effective_settings,
     make_request_provider,
     parse_model_support,
+    probe_connection,
 )
 from .config_ui import _config_action, _send
 
@@ -255,16 +256,7 @@ class TestButton(discord.ui.Button):
                 await _send(interaction, "Connect the selected provider first.")
                 return
             provider = make_request_provider(self.panel.bot, credential)
-            # Saved output cap is used. A 16-token cap cuts off a model that
-            # thinks before it answers.
-            await asyncio.wait_for(
-                provider.generate_response(
-                    [{"role": "user", "content": "Reply with OK."}],
-                    timeout=20,
-                    disable_reasoning=True,
-                ),
-                timeout=45,
-            )
+            await probe_connection(provider)
         except ProviderAuthenticationError:
             notice = "Key rejected. Edit the connection and check your API key and account permissions."
         except ProviderUsageExhaustedError:

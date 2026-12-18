@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import os
@@ -636,11 +637,29 @@ def make_request_provider(bot: Any, credential: dict[str, Any]):
     return client
 
 
+async def probe_connection(provider: Any) -> None:
+    """Ask for a tiny answer without letting a reasoning model spend the budget.
+
+    A low max_tokens cap with reasoning left on makes thinking models return an
+    empty answer for the test request even though real replies work. Reasoning
+    is disabled for this probe and the saved output cap is left untouched.
+    """
+    await asyncio.wait_for(
+        provider.generate_response(
+            [{"role": "user", "content": "Reply with OK."}],
+            timeout=20,
+            disable_reasoning=True,
+        ),
+        timeout=45,
+    )
+
+
 __all__ = [
     "CredentialVault",
     "PROVIDERS",
     "VaultUnavailable",
     "effective_endpoint",
+    "probe_connection",
     "effective_settings",
     "format_generation",
     "format_modalities",
