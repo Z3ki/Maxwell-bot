@@ -56,6 +56,7 @@ def test_generated_image_can_be_edited_without_hosting(tmp_path, monkeypatch):
         image_bytes = buffer.getvalue()
         bot = SimpleNamespace(config=SimpleNamespace(
             AI_BASE_URL="https://image.example.invalid/v1",
+            GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
             MAXWELL_PUBLIC_BASE_URL="", MAXWELL_SITE_DIR=str(tmp_path),
         ))
         posted = []
@@ -115,6 +116,7 @@ def test_local_image_path_is_requester_scoped(tmp_path, monkeypatch):
         image_bytes = buffer.getvalue()
         bot = SimpleNamespace(config=SimpleNamespace(
             AI_BASE_URL="https://image.example.invalid/v1",
+            GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
             MAXWELL_PUBLIC_BASE_URL="",
             MAXWELL_SITE_DIR=str(tmp_path),
         ))
