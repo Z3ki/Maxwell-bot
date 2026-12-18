@@ -128,6 +128,58 @@ def test_generation_requires_a_prompt(tool_class):
     assert result.startswith("Error:")
 
 
+@pytest.mark.parametrize("tool_class", [ImageGeneratorTool, HDImageGeneratorTool])
+def test_blank_model_does_not_call_inherited_openrouter(monkeypatch, tool_class):
+    def post(*_args, **_kwargs):
+        raise AssertionError("blank image model must not call the inherited endpoint")
+
+    async def session():
+        return SimpleNamespace(post=post, get=post)
+
+    monkeypatch.setattr("plugins.images.impl._get_shared_session", session)
+    bot = SimpleNamespace(config=SimpleNamespace(
+        AI_BASE_URL="https://openrouter.ai/api/v1",
+        AI_API_KEY="sk-test",
+        GEMINI_IMAGE_BASE_URL="",
+        GEMINI_IMAGE_API_KEY="",
+        GEMINI_IMAGE_MODEL="",
+    ))
+    result = asyncio.run(tool_class(bot).execute(SimpleNamespace(), prompt="a red fox"))
+    assert result == "Error: image generation will not call OpenRouter"
+    assert tool_class(bot)._endpoint()[2] == ""
+
+
+@pytest.mark.parametrize("tool_class", [ImageGeneratorTool, HDImageGeneratorTool])
+@pytest.mark.parametrize("base_attr", ["AI_BASE_URL", "GEMINI_IMAGE_BASE_URL"])
+@pytest.mark.parametrize("model", [
+    "gemini-3.1-flash-image",
+    "google/gemini-3.1-flash-image",
+    "google/gemini-nano-banana-2",
+])
+def test_set_model_does_not_call_openrouter(monkeypatch, tool_class, base_attr, model):
+    def post(*_args, **_kwargs):
+        raise AssertionError("a set image model must not call OpenRouter")
+
+    async def session():
+        return SimpleNamespace(post=post, get=post)
+
+    monkeypatch.setattr("plugins.images.impl._get_shared_session", session)
+    config = {
+        "AI_BASE_URL": "https://example.invalid/v1",
+        "AI_API_KEY": "sk-test",
+        "GEMINI_IMAGE_BASE_URL": "",
+        "GEMINI_IMAGE_API_KEY": "",
+        "GEMINI_IMAGE_MODEL": model,
+    }
+    config[base_attr] = "https://openrouter.ai/api/v1"
+    result = asyncio.run(
+        tool_class(SimpleNamespace(config=SimpleNamespace(**config))).execute(
+            SimpleNamespace(), prompt="a red fox"
+        )
+    )
+    assert result == "Error: image generation will not call OpenRouter"
+
+
 def test_image_generator_ignores_input_images(tmp_path, monkeypatch):
     buffer = BytesIO()
     Image.new("RGB", (2, 2), "red").save(buffer, format="PNG")

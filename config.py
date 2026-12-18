@@ -445,8 +445,9 @@ class Config:
     GPT_IMAGE_API_KEY = os.getenv("GPT_IMAGE_API_KEY", "")
 
     # hd_image: Gemini image model on the OpenAI-compatible endpoint. Blank
-    # base/key inherit the primary chat endpoint (AI_*), which is where
-    # the image model lives anyway — one key, one host.
+    # base/key inherit the primary chat endpoint (AI_*). The model does not:
+    # a blank GEMINI_IMAGE_MODEL stays blank so image tools cannot silently
+    # call a paid default (Nano Banana) on whatever host chat uses.
     #
     # Generation goes through /chat/completions rather than
     # /images/generations because only the chat route accepts an input image
@@ -455,9 +456,7 @@ class Config:
     # as markdown data-URIs in message.content.
     GEMINI_IMAGE_BASE_URL = os.getenv("GEMINI_IMAGE_BASE_URL", "").strip()
     GEMINI_IMAGE_API_KEY = os.getenv("GEMINI_IMAGE_API_KEY", "").strip()
-    GEMINI_IMAGE_MODEL = (
-        os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-3.1-flash-image"
-    )
+    GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "").strip()
     # Input images are downscaled to this longest edge before upload. Payload
     # size dominates latency on this endpoint: a 629KB input took 89s where
     # the same edit with a 64KB input took 20s.

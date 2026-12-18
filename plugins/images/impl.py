@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import stat
 import threading
+from urllib.parse import urlparse
 
 from tooling import helpers as _helpers
 from tools import Tool
@@ -24,6 +25,12 @@ del _name
 _OWNED_IMAGE_PATHS: dict[str, str] = {}
 _OWNED_IMAGE_LOCK = threading.Lock()
 _MAX_OWNED_IMAGES = 2048
+
+
+def _image_url_bills_openrouter(url: str) -> bool:
+    """True when an image call would hit OpenRouter, model set or not."""
+    host = (urlparse(url).hostname or "").rstrip(".").lower()
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
 
 
 def _image_requester_id(message) -> str:
@@ -173,7 +180,7 @@ class HDImageGeneratorTool(Tool):
         key = getattr(cfg, "GEMINI_IMAGE_API_KEY", "") or getattr(
             cfg, "AI_API_KEY", ""
         )
-        model = getattr(cfg, "GEMINI_IMAGE_MODEL", "") or "gemini-3.1-flash-image"
+        model = str(getattr(cfg, "GEMINI_IMAGE_MODEL", "") or "").strip()
         url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
         return url, key, model
 
@@ -311,6 +318,10 @@ class HDImageGeneratorTool(Tool):
             return "Error: prompt parameter is required"
 
         api_url, api_key, model = self._endpoint()
+        if _image_url_bills_openrouter(api_url):
+            return "Error: image generation will not call OpenRouter"
+        if not model:
+            return "Error: image generation is not configured (no GEMINI_IMAGE_MODEL)"
         if not api_url or api_url == "/chat/completions":
             return "Error: image generation is not configured (no GEMINI_IMAGE_BASE_URL or AI_BASE_URL)"
 
