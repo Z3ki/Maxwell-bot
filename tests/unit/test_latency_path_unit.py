@@ -84,25 +84,35 @@ def test_prompt_history_keeps_a_stable_oldest_row_and_pins(tmp_path):
         memory.tracks_message_content = lambda _uid, _started=None: True
         requester = MemoryRequester("100", "c1", "g1", is_admin=True)
         try:
-            await memory.add_to_channel_memory("c1", {
-                "message_id": "tool-old",
-                "guild_id": "g1",
-                "author_id": "100",
-                "content": "Called web_search",
-                "is_tool": True,
-                "timestamp": "2026-10-11T00:00:00+00:00",
-            })
-            for i in range(55):
-                await memory.add_to_channel_memory("c1", {
-                    "message_id": f"m{i:03d}",
+            await memory.add_to_channel_memory(
+                "c1",
+                {
+                    "message_id": "tool-old",
                     "guild_id": "g1",
                     "author_id": "100",
-                    "content": f"line {i}",
-                    "timestamp": f"2026-10-12T00:00:{i:02d}+00:00",
-                })
+                    "content": "Called web_search",
+                    "is_tool": True,
+                    "timestamp": "2026-10-11T00:00:00+00:00",
+                },
+            )
+            for i in range(55):
+                await memory.add_to_channel_memory(
+                    "c1",
+                    {
+                        "message_id": f"m{i:03d}",
+                        "guild_id": "g1",
+                        "author_id": "100",
+                        "content": f"line {i}",
+                        "timestamp": f"2026-10-12T00:00:{i:02d}+00:00",
+                    },
+                )
             first = await memory.get_prompt_history(
-                "c1", requester=requester, chat_limit=50, tool_limit=8,
-                block=10, pin_ids=("m000",),
+                "c1",
+                requester=requester,
+                chat_limit=50,
+                tool_limit=8,
+                block=10,
+                pin_ids=("m000",),
             )
             chats = [row["message_id"] for row in first if not row.get("is_tool")]
             tools = [row["message_id"] for row in first if row.get("is_tool")]
@@ -111,15 +121,22 @@ def test_prompt_history_keeps_a_stable_oldest_row_and_pins(tmp_path):
             assert chats[-1] == "m054"
             assert "m009" not in chats
             assert tools == ["tool-old"]
-            await memory.add_to_channel_memory("c1", {
-                "message_id": "m055",
-                "guild_id": "g1",
-                "author_id": "100",
-                "content": "line 55",
-                "timestamp": "2026-10-12T00:00:55+00:00",
-            })
+            await memory.add_to_channel_memory(
+                "c1",
+                {
+                    "message_id": "m055",
+                    "guild_id": "g1",
+                    "author_id": "100",
+                    "content": "line 55",
+                    "timestamp": "2026-10-12T00:00:55+00:00",
+                },
+            )
             second = await memory.get_prompt_history(
-                "c1", requester=requester, chat_limit=50, tool_limit=8, block=10,
+                "c1",
+                requester=requester,
+                chat_limit=50,
+                tool_limit=8,
+                block=10,
                 pin_ids=("m000",),
             )
             chats = [row["message_id"] for row in second if not row.get("is_tool")]
