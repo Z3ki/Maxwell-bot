@@ -8,6 +8,7 @@ import time as _metrics_time
 import usage_metrics
 from contextvars import ContextVar
 from tool_schemas import ends_turn
+from utils import actor_is_admin
 
 _loaded_native_tools: ContextVar[set[str] | None] = ContextVar(
     "loaded_native_tools", default=None
@@ -1293,27 +1294,13 @@ class ToolCallsMixin:
 
         # Never expose prompt-edit tools from stale persisted plugin manifests.
         names.difference_update({"update_base_personality", "update_server_prompt"})
-        if not getattr(self, "_is_admin", lambda _uid: False)(author_id):
+        if not actor_is_admin(self, message):
             names.difference_update(OPERATOR_MAILBOX_TOOLS)
             # Status, activity, avatar, and nickname change the bot for everyone.
             names.difference_update(_GLOBAL_IDENTITY_TOOLS)
         names.difference_update(_inactive_game_tools(message))
-        if "leave_server" in names:
-            author_id = (
-                getattr(getattr(message, "author", None), "id", None)
-                if message is not None
-                else None
-            )
-            is_admin = False
-            try:
-                is_admin = bool(
-                    author_id
-                    and getattr(self, "_is_admin", lambda _uid: False)(author_id)
-                )
-            except Exception:
-                is_admin = False
-            if not is_admin:
-                names.discard("leave_server")
+        if "leave_server" in names and not actor_is_admin(self, message):
+            names.discard("leave_server")
         # leftover no-op from the old gated catalog — keep the handler so a
         # stale call does not error, but do not offer it.
         names.discard("more_tools")
@@ -1576,13 +1563,12 @@ class ToolCallsMixin:
                 for name in getattr(manager, "loaded_plugins", ())
                 if manager.is_plugin_enabled_for_user(name, author_id, guild_id)
             )
-            checker = getattr(self, "_is_admin", None)
             request = PromptRequest(
                 scope="jobs" if getattr(message, "_bg_job", False) else platform,
                 platform=platform,
                 plugin_ids=plugin_ids,
                 tool_names=tuple(names),
-                is_admin=bool(checker(author_id)) if callable(checker) and author_id is not None else False,
+                is_admin=actor_is_admin(self, message),
                 guild_id=guild_id or None,
                 channel_id=str(getattr(getattr(message, "channel", None), "id", "") or "") or None,
                 user_id=str(author_id) if author_id is not None else None,

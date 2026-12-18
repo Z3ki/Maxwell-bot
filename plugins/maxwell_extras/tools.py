@@ -27,6 +27,7 @@ import aiohttp
 import discord
 
 from response_guard import strip_internal_context
+from utils import actor_is_admin
 from tools import Tool
 from maxwell_core.memory.scope import MemoryRequester
 from maxwell_core.transport.channel_policy import channel_policy_reason
@@ -826,11 +827,7 @@ class RecallCrossServerMemoryTool(Tool):
 
         author = getattr(message, "author", None)
         user_id = str(getattr(author, "id", "") or "")
-        is_admin = False
-        checker = getattr(self.bot, "_is_admin", None)
-        if callable(checker):
-            with contextlib.suppress(Exception):
-                is_admin = bool(checker(getattr(author, "id", None)))
+        is_admin = actor_is_admin(self.bot, message)
 
         requested_scope = str(scope or "self").strip().lower()
         if requested_scope == "global" and not is_admin:
