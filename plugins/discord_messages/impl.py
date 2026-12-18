@@ -959,15 +959,37 @@ class SendMessageTool(Tool):
                             sent = await target_channel.send(chunk, **extra)
                         sent_any = True
                         sent_chunks.append(chunk)
+                        # The user already has the Discord message. Journal
+                        # delivery and the transcript write do not depend on
+                        # each other, so they overlap instead of stacking.
                         record_delivery = getattr(self.bot, "_record_delivery", None)
-                        if callable(record_delivery):
-                            await record_delivery(message, sent)
                         remember = getattr(self.bot, "_remember_sent_message", None)
-                        if callable(remember):
+
+                        async def _remember_delivery(
+                            sent=sent,
+                            chunk=chunk,
+                            remember=remember,
+                            message=message,
+                            target_channel=target_channel,
+                        ):
+                            if not callable(remember):
+                                return
                             try:
                                 await remember(message, sent, chunk, target_channel)
                             except Exception as exc:
-                                logger.warning("Could not record delivered message %s (%s)", getattr(sent, "id", "?"), type(exc).__name__)
+                                logger.warning(
+                                    "Could not record delivered message %s (%s)",
+                                    getattr(sent, "id", "?"),
+                                    type(exc).__name__,
+                                )
+
+                        if callable(record_delivery):
+                            await asyncio.gather(
+                                record_delivery(message, sent),
+                                _remember_delivery(),
+                            )
+                        else:
+                            await _remember_delivery()
                     except Exception as exc:
                         if sent_any:
                             logger.warning(

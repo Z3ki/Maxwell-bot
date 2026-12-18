@@ -8,6 +8,9 @@
 ## Unreleased
 
 - Generated sites get an on-demand `site_guide` playbook, multi-file `edit_site` patches, and a static `check` (syntax, missing local files, empty pages, unwired controls) that runs on publish and edit. `site_test` is registered so a browser pass can follow. The standing site prompt stays short; the craft rules load only when building.
+- Reply as soon as the text is ready. The typing indicator still runs while a turn is generating, and the extra 0.35–1.2s pause before `send_message` is gone. A second message in the same burst is no longer held for 0.45s either.
+- Spend less time before the model call. Receipts that cannot become a turn (other bots when `reply_to_bots` is off, undirected guild lines) skip reply fetches and pointer hydration; the transcript row and unaddressed media cache still happen. Journal status writes no longer fsync on every admission. The no-replay checkpoint before a send still does. Prompt history loads the aligned window instead of every stored channel row, which was stalling the event loop on busy channels. `Message.interaction` is no longer read, so that deprecation warning is gone.
+
 - Show edited messages as the current text plus a short earlier snippet (`[edited: was "…"]`, or the first and latest prior when it was edited again). Link-preview unfurls that do not change the wording are not treated as edits. Maxwell's own progress edits are omitted. Up to two snippets, 160 characters each, at most 99 counted edits.
 - Mark a message that was already in the channel transcript as `[deleted]` when Discord deletes it. Nothing is fetched just to record the deletion, and the note stays on that same channel row.
 - Add forum tags, the parent channel topic, and locked/archived state to the thread prompt when they exist.

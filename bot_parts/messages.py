@@ -46,6 +46,145 @@ class MessagesMixin:
             control.get("ignore_users") or []
         )
 
+    def _message_needs_turn_context(self, message) -> bool:
+        """True when this receipt can become a model turn.
+
+        Undirected lines and bots Maxwell will not answer still get a
+        transcript row. They do not need a Discord reply fetch or pointer
+        hydration before that write.
+        """
+        if is_user_install_message(message):
+            return True
+        author = getattr(message, "author", None)
+        if author is None:
+            return False
+        me = getattr(self, "user", None)
+        if me is not None and getattr(author, "id", None) == me.id:
+            return False
+        if getattr(author, "bot", False):
+            if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
+                return False
+        channel = getattr(message, "channel", None)
+        if isinstance(channel, discord.DMChannel):
+            if not self._dm_replies_allowed(message):
+                return False
+        elif isinstance(channel, discord.GroupChannel):
+            if not self._control.get("reply_groups", True):
+                return False
+        elif getattr(message, "guild", None) is not None:
+            if not self._control.get("reply_mentions", True):
+                return False
+        else:
+            return False
+        same = getattr(self, "_is_same_user_interrupt", None)
+        if callable(same) and same(message):
+            return True
+        return bool(self._directly_addressed(message))
+
+    def _suppressed_receipt_reason(self, message, cooldown_for_reply: bool) -> str | None:
+        """Why a receipt that cannot start a turn is not answered."""
+        author = getattr(message, "author", None)
+        if author is not None and getattr(author, "bot", False):
+            if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
+                return "bot_author"
+        if (
+            cooldown_for_reply
+            and author is not None
+            and not getattr(author, "bot", False)
+            and not self._directly_addressed(message)
+            and not self._is_same_user_interrupt(message)
+        ):
+            logger.info(
+                "Cooldown skip reply for user %s in %s (still stored to memory)",
+                getattr(author, "id", ""),
+                getattr(getattr(message, "channel", None), "id", ""),
+            )
+            return "cooldown"
+        channel = getattr(message, "channel", None)
+        if isinstance(channel, discord.DMChannel):
+            return "dm_replies_disabled"
+        if isinstance(channel, discord.GroupChannel):
+            if not self._control.get("reply_groups", True):
+                return "group_replies_disabled"
+            return None
+        if getattr(message, "guild", None) is not None:
+            if not self._control.get("reply_mentions", True):
+                return "mention_replies_disabled"
+            return None
+        return None
+
+    async def _store_live_message(self, message, channel_id: str) -> None:
+        """Persist one inbound row without holding the lock across a reply."""
+        _lock = self._get_channel_lock(channel_id)
+        _lock_acquired = False
+        try:
+            await asyncio.wait_for(
+                _lock.acquire(), timeout=self._channel_lock_timeout()
+            )
+            _lock_acquired = True
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Channel lock timeout for %s; storing memory unsynchronized "
+                "and continuing to the reply path",
+                channel_id,
+            )
+        try:
+            if self._control.get("store_memory", True):
+                memory_item = self._message_memory_item(message)
+                try:
+                    await self.add_message_to_memory(channel_id, memory_item, message)
+                except asyncio.CancelledError:
+                    logger.warning(
+                        "Memory write cancelled in on_message "
+                        "(msg_id=%s channel=%s)",
+                        memory_item.get("message_id"),
+                        channel_id,
+                    )
+                    raise
+                except Exception as e:
+                    logger.warning("Memory write failed in on_message: %s", type(e).__name__)
+        finally:
+            if _lock_acquired:
+                _lock.release()
+
+    async def _cache_background_media(self, message, channel_id: str) -> None:
+        """Cache unaddressed media so a later ping can still see it."""
+        channel_obj = getattr(message, "channel", None)
+        reply_path_enabled = (
+            (
+                isinstance(channel_obj, discord.DMChannel)
+                and self._dm_replies_allowed(message)
+            )
+            or (
+                isinstance(channel_obj, discord.GroupChannel)
+                and self._control.get("reply_groups", True)
+            )
+            or (
+                getattr(message, "guild", None) is not None
+                and self._control.get("reply_mentions", True)
+            )
+        )
+        if (
+            MaxwellBot._image_input_enabled(self)
+            and not (reply_path_enabled and self._directly_addressed(message))
+            and self._message_carries_media(message)
+        ):
+            try:
+                _imgs, bg_media = await self._extract_media(message)
+                bg_media.extend(await self._extract_embeds(message))
+                bg_media.extend(
+                    await self._extract_linked_media(
+                        message,
+                        skip_urls={
+                            str(item.get("url")) for item in bg_media if item.get("url")
+                        },
+                    )
+                )
+                if bg_media:
+                    self._cache_media_context(channel_id, bg_media)
+            except Exception as e:
+                logger.warning("Background media cache failed: %s", type(e).__name__)
+
 
     async def on_message(self, message):
         """Error boundary + dedup around the real handler.
@@ -78,14 +217,16 @@ class MessagesMixin:
             directed = self._directly_addressed(message)
             if journal is not None:
                 try:
-                    await journal.submit(journal.accept, message_id,
+                    inserted = await journal.submit(journal.accept, message_id,
                     channel_id,
                     getattr(getattr(message, "author", None), "id", ""),
                     directed=directed,)
                 except Exception:
                     self._freeze_failed_receipt(channel_id, message_id)
                     raise
-                row = (await journal.submit(journal.get, message_id))
+                # A fresh insert is 'received'. Skip the extra read; only a
+                # duplicate receipt can already be terminal.
+                row = None if inserted else (await journal.submit(journal.get, message_id))
                 if row and row["status"] in _REQUEST_TERMINAL:
                     return
                 if self._reply_queue.contains(channel_id, message_id):
@@ -406,6 +547,13 @@ class MessagesMixin:
                             ),
                         )
                     return "unresolved_reply"
+        # Reply resolution can be what makes a message directed (a reply to
+        # Maxwell). Hydration and the rest of the chain wait until that is
+        # known, so a normal undirected line does not pay for them.
+        if not self._message_needs_turn_context(message):
+            await self._store_live_message(message, channel_id)
+            await self._cache_background_media(message, channel_id)
+            return self._suppressed_receipt_reason(message, cooldown_for_reply)
         with contextlib.suppress(Exception):
             await self._ensure_reply_chain_resolved(message)
         with contextlib.suppress(Exception):
@@ -419,93 +567,11 @@ class MessagesMixin:
         ):
             return "empty_payload"
 
-        # Serialize only the memory/bookkeeping write for this room. Reply
-        # generation happens AFTER the lock is released, through the reply
-        # queue — holding this across a provider call is what made the
-        # acquire below time out routinely and throw the message away.
-        _lock = self._get_channel_lock(channel_id)
-        _lock_acquired = False
-        try:
-            await asyncio.wait_for(
-                _lock.acquire(), timeout=self._channel_lock_timeout()
-            )
-            _lock_acquired = True
-        except asyncio.TimeoutError:
-            # Now genuinely anomalous: the only thing under this lock is a
-            # short SQLite write. Store best-effort and keep going — the
-            # reply is no longer forfeited by a slow memory write.
-            logger.warning(
-                "Channel lock timeout for %s; storing memory unsynchronized "
-                "and continuing to the reply path",
-                channel_id,
-            )
-        try:
-            if self._control.get("store_memory", True):
-                memory_item = self._message_memory_item(message)
-                try:
-                    await self.add_message_to_memory(channel_id, memory_item, message)
-                except asyncio.CancelledError:
-                    # 2026-07-31: CancelledError is BaseException, not Exception.
-                    # The previous `except Exception` block silently dropped the
-                    # write on same-user-interrupt cancels — the channel-lock
-                    # releaser in the `finally` raced the await and killed the
-                    # coroutine mid-INSERT. Log it explicitly so silent message
-                    # drops become visible.
-                    logger.warning(
-                        f"Memory write cancelled in on_message "
-                        f"(msg_id={memory_item.get('message_id')} channel={channel_id})"
-                    )
-                    raise  # surface cancellation up to the caller
-                except Exception as e:
-                    logger.warning(f"Memory write failed in on_message: {type(e).__name__}")
-        finally:
-            # The critical section ends here. Everything below — media
-            # downloads, gating, and the reply itself — runs unlocked, so a
-            # slow turn in this room can no longer make the NEXT message's
-            # lock acquire time out and lose it.
-            if _lock_acquired:
-                _lock.release()
-
-        # Cache media context for EVERY message in an allowed channel,
-        # not just pinged ones. Without this, an image posted without a
-        # ping never enters visual memory, so a later ping about "this"
-        # or "the image above" has nothing to attach. This is the fix for
-        # "the bot can't see sent media in channels if it's not pinged".
-        channel_obj = getattr(message, "channel", None)
-        reply_path_enabled = (
-            (
-                isinstance(channel_obj, discord.DMChannel)
-                and self._dm_replies_allowed(message)
-            )
-            or (
-                isinstance(channel_obj, discord.GroupChannel)
-                and self._control.get("reply_groups", True)
-            )
-            or (
-                getattr(message, "guild", None) is not None
-                and self._control.get("reply_mentions", True)
-            )
-        )
-        if (
-            MaxwellBot._image_input_enabled(self)
-            and not (reply_path_enabled and self._directly_addressed(message))
-            and self._message_carries_media(message)
-        ):
-            try:
-                _imgs, bg_media = await self._extract_media(message)
-                bg_media.extend(await self._extract_embeds(message))
-                bg_media.extend(
-                    await self._extract_linked_media(
-                        message,
-                        skip_urls={
-                            str(item.get("url")) for item in bg_media if item.get("url")
-                        },
-                    )
-                )
-                if bg_media:
-                    self._cache_media_context(channel_id, bg_media)
-            except Exception as e:
-                logger.warning(f"Background media cache failed: {type(e).__name__}")
+        # Memory and unaddressed media run after reply resolution, and the
+        # channel lock covers only that write. The reply itself is queued
+        # after the lock is released.
+        await self._store_live_message(message, channel_id)
+        await self._cache_background_media(message, channel_id)
 
         if message.author.bot:
             if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
@@ -1292,10 +1358,14 @@ class MessagesMixin:
                             item,
                             message,
                         )
-            _images, media = await self._extract_media(message)
+            extracted, embeds = await asyncio.gather(
+                self._extract_media(message),
+                self._extract_embeds(message),
+            )
+            _images, media = extracted
             # Embed text remains useful even when image processing is off;
             # _extract_embeds gates only the binary downloads.
-            media.extend(await self._extract_embeds(message))
+            media.extend(embeds)
             # Linked media gates images and audio separately, so it runs
             # outside the process_images check — a linked clip should still
             # land when only audio input is on. Embed downloads already

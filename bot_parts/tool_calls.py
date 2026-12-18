@@ -889,11 +889,6 @@ class ToolCallsMixin:
                 # model round, is a normal channel post so Discord does not
                 # show several quote-replies to the same parent.
                 dispatch_call = call
-                if in_burst and send_message_seen:
-                    # Give consecutive messages in the same model response a
-                    # tiny human-feeling beat without requiring another model
-                    # turn. A later round already waited on the provider.
-                    await asyncio.sleep(0.45)
                 if call["name"] == "send_message" and (
                     send_message_seen or prior_delivery
                 ):

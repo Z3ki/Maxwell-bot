@@ -185,11 +185,14 @@ class TypingPresenceMixin:
         return title or state
 
     def _reply_typing_delay(self, content: str) -> float:
-        """How long to look like we're composing before the send lands."""
-        n = len(str(content or "").strip())
-        if n <= 0:
-            return 0.35
-        return max(0.35, min(1.2, 0.3 + n / 120.0))
+        """No pause after the reply is ready.
+
+        Typing during generation already shows that a turn is in progress.
+        Sleeping here held ``send_message`` for 0.35–1.2s after the model
+        had finished. ``content`` stays in the signature for callers.
+        """
+        del content
+        return 0.0
 
     def _should_show_live_typing(self, message) -> bool:
         """Typing for the whole turn: @Maxwell, reply-to-Maxwell, or a DM."""
