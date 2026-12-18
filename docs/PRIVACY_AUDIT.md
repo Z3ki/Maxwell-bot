@@ -98,7 +98,7 @@ before release; no fabricated address was added.
 
 | Category / location | Default lifecycle and deletion |
 | --- | --- |
-| `maxwell_rag.db` conversation/linked tool transcript | Missing choices default on; explicit off removes owner rows/replies/quotes. 30-day default absolute age, existing per-channel count bound, 12-hour inactive-channel cleanup. Full deletion also invokes that removal. |
+| `maxwell_rag.db` conversation/linked tool transcript | Missing choices default on; explicit off removes owner rows/replies/quotes. 30-day default absolute age, existing per-channel count bound, 12-hour inactive-channel cleanup. Full deletion also invokes that removal. Edit snippets (at most two, 160 characters) and a deleted flag live on the same row, same channel, and same lifecycle. A delete does not fetch or insert a new body. |
 | Legacy facts/vectors/user directory | No current live embeddings/fact creation. Cleanup removes retired facts/vectors and the old user directory. Archived modules remain offline compatibility fixtures, not live providers. |
 | Personal settings JSON | Until changed/deleted. Full deletion replaces the row with storage-off plus a suppression timestamp. This minimal privacy record intentionally remains. |
 | `privacy.sqlite3` | Active optional choices until withdrawal/deletion. Withdrawn choices: 365 days by default. Notice ID/version/time remains to avoid repeated unchanged notices, unless the user deletes it. |

@@ -134,6 +134,56 @@ class GuildEventsMixin:
 
     async def on_message_delete(self, message):
         self._dispatch_plugin_event("on_message_delete", message)
+        await self._record_discord_deletion(message)
+
+    async def on_raw_message_delete(self, payload):
+        """Uncached deletes have no body to copy. Mark a stored row if we have one."""
+        if getattr(payload, "cached_message", None) is not None:
+            return
+        await self._record_discord_deletion(
+            message_id=getattr(payload, "message_id", ""),
+            channel_id=getattr(payload, "channel_id", ""),
+            guild_id=getattr(payload, "guild_id", "") or "",
+        )
+
+    async def on_bulk_message_delete(self, messages):
+        for message in list(messages or [])[:100]:
+            await self._record_discord_deletion(message)
+
+    async def on_raw_bulk_message_delete(self, payload):
+        cached = {
+            str(getattr(message, "id", "") or "")
+            for message in list(getattr(payload, "cached_messages", None) or [])
+        }
+        channel_id = getattr(payload, "channel_id", "")
+        guild_id = getattr(payload, "guild_id", "") or ""
+        ids = list(getattr(payload, "message_ids", None) or [])[:100]
+        for message_id in ids:
+            if str(message_id) in cached:
+                continue
+            await self._record_discord_deletion(
+                message_id=message_id,
+                channel_id=channel_id,
+                guild_id=guild_id,
+            )
+
+    async def _record_discord_deletion(
+        self, message=None, *, message_id="", channel_id="", guild_id=""
+    ) -> None:
+        note = getattr(self, "_note_message_deleted", None)
+        if not callable(note):
+            return
+        try:
+            await note(
+                message,
+                message_id=message_id,
+                channel_id=channel_id,
+                guild_id=guild_id,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("Failed to record a deleted Discord message", exc_info=True)
 
     async def on_guild_channel_create(self, channel):
         """A channel was created in a server Maxwell is in.

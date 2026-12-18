@@ -20,6 +20,7 @@ disagree, the published page wins.
 
 Current implementation defaults missing message-history preferences to on;
 explicit off choices stop storage and delete that account's history. Changing the default does not itself delete old history.
+The published privacy page also describes short earlier-wording snippets kept on an edited transcript row, and deleted marks on messages already in that channel. Both follow the same retention and are not copied across channels.
 Existing retention and explicit deletion controls still apply. Provider
 processing of live requests is separate from optional local history.
 
