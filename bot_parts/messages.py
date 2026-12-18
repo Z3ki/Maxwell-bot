@@ -20,6 +20,7 @@ from bot_parts._compat import (  # noqa: F401
 from response_guard import strip_internal_context
 from bot_parts.tool_calls import _loaded_native_tools
 from context_hydration import requester_can_read_history
+from utils import actor_is_admin
 
 def _live_test_webhook(message):
     """Admit only explicitly configured webhook/channel pairs for live tests."""
@@ -38,7 +39,7 @@ class MessagesMixin:
         author = getattr(message, "author", None)
         if author is None:
             return False
-        if self._is_admin(author.id):
+        if actor_is_admin(self, message):
             return False
         uid = str(author.id)
         control = getattr(self, "_control", None) or {}
@@ -313,9 +314,7 @@ class MessagesMixin:
             cooldown = 0.0
         last = self._cooldowns.get(str(message.author.id))
         is_direct = self._directly_addressed(message)
-        is_owner = (
-            self._is_admin(message.author.id) if hasattr(self, "_is_admin") else False
-        )
+        is_owner = actor_is_admin(self, message)
         cooldown_for_reply = (
             math.isfinite(cooldown)
             and cooldown > 0
@@ -516,7 +515,7 @@ class MessagesMixin:
         # reach memory. Now it's applied here, AFTER storage but BEFORE
         # an LLM turn — so RAG keeps every message but the bot doesn't
         # burn provider calls replying to every rapid-fire text.
-        if cooldown_for_reply and not message.author.bot:
+        if cooldown_for_reply:
             if not self._directly_addressed(message) and not self._is_same_user_interrupt(message):
                 logger.info(
                     f"Cooldown skip reply for user {message.author.id} in {channel_id} (still stored to memory)"

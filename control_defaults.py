@@ -132,7 +132,10 @@ DEFAULT_CONTROL = {
     # Unused for answering: startup skips the offline backlog instead of
     # replaying history. Kept so old control.json keys still sanitize.
     "gap_recovery_max_messages": 0,
-    "reply_to_bots": False,
+    # Other Discord bots and webhooks use the same mention, reply, and DM
+    # rules as people. Maxwell never answers his own messages. Set this
+    # false to ignore other bots and webhooks again.
+    "reply_to_bots": True,
     # Unused for starting turns. Reactions are stored on the message and
     # shown in context; they never kick off a live reply.
     "reaction_replies": False,

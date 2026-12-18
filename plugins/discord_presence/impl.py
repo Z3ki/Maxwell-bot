@@ -181,7 +181,7 @@ class ChangeAvatarTool(Tool):
         )
 
     async def execute(self, message: Message, url: str | None = None, **kwargs) -> str:
-        if not self.bot or not self.bot._is_admin(message.author.id):
+        if not self.bot or not _caller_is_admin(self.bot, message):
             return "Error: Changing avatar is restricted to admins only."
 
         if not url:

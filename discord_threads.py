@@ -26,7 +26,7 @@ from discord import Message
 from context_hydration import requester_can_read_history
 from tools import Tool
 from maxwell_core.memory.scope import MemoryRequester
-from utils import FileLock, _atomic_json_write_sync, _load_json_safe, _safe_int
+from utils import FileLock, _atomic_json_write_sync, _load_json_safe, _safe_int, actor_is_admin
 
 logger = logging.getLogger(__name__)
 
@@ -399,14 +399,11 @@ async def snapshot_parent_conversation(
         and requester_can_read_history(message, channel)
     ):
         try:
-            checker = getattr(bot, "_is_admin", None)
-            try:
-                is_admin = bool(checker(getattr(message.author, "id", None))) if callable(checker) else False
-            except Exception:
-                is_admin = False
             mem = await memory.get_channel_memory(
                 channel_id,
-                requester=MemoryRequester.from_message(message, is_admin=is_admin),
+                requester=MemoryRequester.from_message(
+                    message, is_admin=actor_is_admin(bot, message)
+                ),
             )
         except Exception:
             mem = []

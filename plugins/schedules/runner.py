@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 import discord
 
 from maxwell_core.transport.channel_policy import channel_policy_reason
+from utils import actor_is_admin
 
 from .cron import CronError, next_after, parse, zone
 from .store import ScheduleStore, daily_run_limit
@@ -48,10 +49,7 @@ def delayed_job_policy_reason(bot, message) -> str:
     control = getattr(bot, "_control", None) or {}
     author = getattr(message, "author", None)
     uid = str(getattr(author, "id", "") or "")
-    is_admin = getattr(bot, "_is_admin", None)
-    admin = bool(
-        uid and callable(is_admin) and is_admin(getattr(author, "id", uid))
-    )
+    admin = actor_is_admin(bot, message)
     if uid and not admin:
         if uid in set(getattr(bot, "_blacklist", None) or ()):
             return "ignored_author"

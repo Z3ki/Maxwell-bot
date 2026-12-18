@@ -49,6 +49,7 @@ import site_test
 from utils import (  # single source of truth, fd-safe
     FileLock,
     _atomic_json_write_sync,
+    actor_is_admin,
     docker_bind_path,
     is_direct_image_url,
     is_gif_page_url,
@@ -488,12 +489,8 @@ def _unterminated_heredoc_error(command: str) -> str | None:
 
 
 def _caller_is_admin(bot, message) -> bool:
-    author_id = getattr(getattr(message, "author", None), "id", None)
-    check = getattr(bot, "_is_admin", None)
-    try:
-        return bool(author_id is not None and callable(check) and check(author_id))
-    except Exception:
-        return False
+    """Operator check for a live Discord message. Bots and webhooks never pass."""
+    return actor_is_admin(bot, message)
 
 
 def _is_private_chat(message) -> bool:

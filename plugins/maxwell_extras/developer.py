@@ -23,6 +23,7 @@ from typing import Any
 import discord
 
 from tools import Tool
+from utils import actor_is_admin
 
 _PLUGINS_ROOT = Path(__file__).resolve().parents[1]
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -226,8 +227,9 @@ class _ProposalView(discord.ui.View):
         self.add_item(no)
 
     async def _apply(self, interaction: discord.Interaction) -> None:
-        uid = getattr(getattr(interaction, "user", None), "id", None)
-        if not _is_admin(self.tool.bot, uid):
+        user = getattr(interaction, "user", None)
+        uid = getattr(user, "id", None)
+        if getattr(user, "bot", False) or not _is_admin(self.tool.bot, uid):
             await interaction.response.send_message(
                 "Admin approval required.", ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
@@ -241,8 +243,9 @@ class _ProposalView(discord.ui.View):
         )
 
     async def _reject(self, interaction: discord.Interaction) -> None:
-        uid = getattr(getattr(interaction, "user", None), "id", None)
-        if not _is_admin(self.tool.bot, uid):
+        user = getattr(interaction, "user", None)
+        uid = getattr(user, "id", None)
+        if getattr(user, "bot", False) or not _is_admin(self.tool.bot, uid):
             await interaction.response.send_message(
                 "Admin approval required.", ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
@@ -290,7 +293,7 @@ class PluginWorkbenchTool(Tool):
 
     async def execute(self, message: Any, action: str, plugin_name: str | None = None, path: str | None = None, summary: str | None = None, proposal_id: str | None = None, edits: Any = None, new_files: Any = None, delete_files: Any = None, **kwargs: Any) -> str:
         uid = getattr(getattr(message, "author", None), "id", None)
-        if not _is_admin(self.bot, uid):
+        if not actor_is_admin(self.bot, message):
             return "Error: plugin_workbench is admin-only."
         action = str(action or "").lower().strip()
         if action == "list":
