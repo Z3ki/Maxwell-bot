@@ -584,7 +584,11 @@ def test_worker_connections_are_isolated_authenticated_and_included_in_deletion(
             assert (await client.put(path, json=payload, headers=headers)).status == 200
             assert not dashboard.vault.has_credential("100")
             dashboard.vault.save("100", "custom", "chat", SECRET, base_url="https://example.com/v1")
-            assert (await client.delete(path, headers=headers)).status == 200
+            response = await client.delete(path, headers=headers)
+            assert response.status == 200
+            body = await response.json()
+            assert body["present"] is False and body["connection"] is None
+            assert body["scope"] == "worker"
             assert dashboard.vault.has_credential("100")
             assert (await client.put(path, json=payload, headers=headers)).status == 200
             response = await client.delete("/api/dashboard/privacy", headers=headers)
@@ -610,5 +614,66 @@ def test_worker_connection_test_uses_only_worker_key_and_closes_client(tmp_path,
             response = await client.post("/api/dashboard/worker-connection/test", json={}, headers=headers)
             assert response.status == 200 and SECRET not in await response.text()
             assert captured[0]["model"] == "worker" and captured[0]["api_key"] == SECRET
+            args, kwargs = provider.generate_response.await_args
+            assert args[0] == [{"role": "user", "content": "Reply with OK."}]
+            assert kwargs == {"timeout": 20, "disable_reasoning": True}
+            assert "max_tokens" not in kwargs
             provider.close.assert_awaited_once()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "path,vault_name",
+    [
+        ("/api/dashboard/connection/test", "vault"),
+        ("/api/dashboard/worker-connection/test", "worker_vault"),
+    ],
+)
+def test_connection_test_probes_without_reasoning_cap_and_hides_upstream_errors(
+    tmp_path, monkeypatch, path, vault_name
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    provider = SimpleNamespace(
+        generate_response=AsyncMock(side_effect=RuntimeError("upstream secret body")),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "api.dashboard.make_request_provider", lambda bot, credential: provider
+    )
+
+    async def run():
+        async with setup(tmp_path, monkeypatch) as (dashboard, client, headers):
+            getattr(dashboard, vault_name).save(
+                "100", "custom", "reasoning-model", SECRET, base_url="https://example.com/v1"
+            )
+            response = await client.post(path, json={}, headers=headers)
+            assert response.status == 400
+            payload = await response.json()
+            assert payload["error"] == "Connection failed. Check the model, API key and provider credit."
+            assert SECRET not in await response.text()
+            args, kwargs = provider.generate_response.await_args
+            assert args[0] == [{"role": "user", "content": "Reply with OK."}]
+            assert kwargs == {"timeout": 20, "disable_reasoning": True}
+            provider.close.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_dashboard_ai_connection_copy_is_scope_specific(tmp_path, monkeypatch):
+    monkeypatch.delenv("MAXWELL_DASHBOARD_URL", raising=False)
+    monkeypatch.setenv("MAXWELL_DASHBOARD_LINKS", "0")
+
+    async def run():
+        app = web.Application(middlewares=[_auth_middleware_unless_login])
+        register_dashboard(app, lambda: tmp_path)
+        async with TestClient(TestServer(app)) as client:
+            page = await (await client.get("/dashboard/")).text()
+            script = await (await client.get("/dashboard/dashboard.js")).text()
+            assert 'id="remove-confirm-text"' in page and 'id="model-help"' in page
+            assert "Remove subagent connection" in script
+            assert "Remove your saved subagent API key, model and settings?" in script
+            assert "inherit your chat model" in script
+
     asyncio.run(run())

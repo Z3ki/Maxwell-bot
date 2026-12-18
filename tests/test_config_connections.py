@@ -370,6 +370,7 @@ def test_connection_test_reports_actionable_safe_result_and_closes_client(
             assert messages == [{"role": "user", "content": "Reply with OK."}]
             assert "temperature" not in kwargs
             assert "max_tokens" not in kwargs
+            assert kwargs.get("disable_reasoning") is True and kwargs.get("timeout") == 20
             calls.append("generate")
             if failure:
                 raise failure
