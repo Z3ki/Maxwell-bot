@@ -204,9 +204,30 @@ def _author_is_bot(author: Any, self_ids: set[str]) -> bool:
     return author_id is not None and str(author_id) in self_ids
 
 
+def _request_interaction(message: Any) -> Any:
+    """Interaction view that does not read ``discord.Message.interaction``.
+
+    discord.py warns on every access of that property, including when it is
+    ``None``. ``interaction_metadata`` is the supported field and does not
+    carry channel permissions; those still come from the message. Adapters
+    that are not Messages keep exposing ``.interaction``.
+    """
+    if message is None:
+        return None
+    slots = getattr(type(message), "__slots__", ())
+    if isinstance(slots, str):
+        slots = (slots,)
+    if "interaction_metadata" in slots or "interaction_metadata" in getattr(
+        type(message), "__dict__", {}
+    ):
+        meta = getattr(message, "interaction_metadata", None)
+        return meta if meta is not None else message
+    return getattr(message, "interaction", None) or message
+
+
 def requester_can_read_history(message: Any, channel: Any = None) -> bool:
     """Check requester access before using old guild messages, not bot access."""
-    interaction = getattr(message, "interaction", None) or message
+    interaction = _request_interaction(message)
     source = getattr(interaction, "channel", None) or getattr(message, "channel", None)
     channel = channel if channel is not None else source
     guild = (
@@ -296,7 +317,12 @@ async def preceding_non_bot_message(bot: Any, message: Any) -> Any:
         return None
     channel_id = str(getattr(channel, "id", "") or "")
     try:
-        rows = await getter(channel_id, requester=MemoryRequester.from_message(message))
+        requester = MemoryRequester.from_message(message)
+        try:
+            # One preceding line does not need the whole channel transcript.
+            rows = await getter(channel_id, requester=requester, limit=40)
+        except TypeError:
+            rows = await getter(channel_id, requester=requester)
     except Exception:
         return None
     if not isinstance(rows, list):

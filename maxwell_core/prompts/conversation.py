@@ -46,6 +46,7 @@ from maxwell_core.transport.context_helpers import (
     _live_self_name,
     _memory_requester_for,
 )
+from conversation_memory import aligned_history_keep
 from .protocols import MAXWELL_BASE_KNOWLEDGE, DISCORD_CHAT_PROTOCOL
 from .history import canonical_history, compact_media_annotations, history_text, speaker_key
 
@@ -388,10 +389,8 @@ class ConversationPromptBuilder:
                 "are not for output. Never repeat or quote them in your response."
             ),
         }]
-        memory = (
-            await host.memory.get_channel_memory(
-                channel_id, requester=_memory_requester_for(host, message)
-            ) if hasattr(host, "memory") and app_history_limit != 0 else []
+        memory, prewindowed, history_truncated = await self._load_channel_history(
+            message, channel_id, app_history_limit
         )
         memory = (
             merge_user_install_history(
@@ -417,8 +416,11 @@ class ConversationPromptBuilder:
             messages,
             dynamic_parts,
             app_history_limit,
+            prewindowed=prewindowed,
         )
-        if app_history_limit is None and len(memory) > len(selected_ids):
+        if app_history_limit is None and (
+            history_truncated or len(memory) > len(selected_ids)
+        ):
             await self._append_recalled_transcript(
                 message, user_message, messages, selected_ids, recall_budget,
             )
@@ -469,6 +471,77 @@ class ConversationPromptBuilder:
             media_summary,
             messages,
         )
+
+    @staticmethod
+    def _history_limits(host: Any, app_history_limit: int | None) -> tuple[int, int, int]:
+        default_count = DEFAULT_CONTROL["memory_history_messages"]
+        count = max(
+            0,
+            min(
+                _safe_int(
+                    host._control.get("memory_history_messages", default_count),
+                    default_count,
+                ),
+                2000,
+            ),
+        )
+        default_tools = DEFAULT_CONTROL["tool_history_messages"]
+        tool_limit = max(
+            0,
+            min(
+                _safe_int(
+                    host._control.get("tool_history_messages", default_tools),
+                    default_tools,
+                ),
+                50,
+            ),
+        )
+        if app_history_limit is not None:
+            count = max(0, min(_safe_int(app_history_limit, 50), 1000))
+            block = 1
+        else:
+            block = max(1, min(10, count // 5)) if count else 1
+        return count, tool_limit, block
+
+    async def _load_channel_history(
+        self, message: Any, channel_id: str, app_history_limit: int | None
+    ) -> tuple[list, bool, bool]:
+        """Return rows, whether they are windowed, and whether older rows remain.
+
+        The stored channel can hold ``MEMORY_MESSAGE_LIMIT`` rows. Decoding
+        all of them on the event loop stalled admission of every other
+        message. The prompt only keeps the aligned chat window, recent tool
+        rows, and a replied-to pin, so that is all the hot path loads.
+        Callers without ``get_prompt_history`` still receive the full list.
+        """
+        host = self.host
+        if not hasattr(host, "memory") or app_history_limit == 0:
+            return [], False, False
+        requester = _memory_requester_for(host, message)
+        loader = getattr(host.memory, "get_prompt_history", None)
+        if app_history_limit is not None or not callable(loader):
+            rows = await host.memory.get_channel_memory(channel_id, requester=requester)
+            return list(rows or []), False, False
+        count, tool_limit, block = self._history_limits(host, None)
+        current = str(getattr(message, "id", "") or "")
+        reference = getattr(message, "reference", None)
+        pin_ids = []
+        reference_id = str(getattr(reference, "message_id", "") or "")
+        if reference_id:
+            pin_ids.append(reference_id)
+        hydrated_id = str(hydration_value(host, message, "hydrated_target_id", "") or "")
+        if hydrated_id:
+            pin_ids.append(hydrated_id)
+        rows = await loader(
+            channel_id,
+            requester=requester,
+            chat_limit=count,
+            tool_limit=tool_limit,
+            block=block,
+            exclude_ids=(current,) if current else (),
+            pin_ids=tuple(pin_ids),
+        )
+        return list(rows or []), True, bool(getattr(rows, "truncated", False))
 
     async def _append_memory_context(
         self,
@@ -533,6 +606,7 @@ class ConversationPromptBuilder:
         messages: list[dict],
         dynamic_parts: list[str],
         app_history_limit: int | None,
+        prewindowed: bool = False,
     ) -> tuple[set[str], int]:
         host = self.host
         self_id = str(getattr(getattr(host, "user", None), "id", "") or "")
@@ -576,44 +650,23 @@ class ConversationPromptBuilder:
                     "raise prompt_context_budget",
                     budget, configured, reserved, prompt_budget,
                 )
-            default_count = DEFAULT_CONTROL["memory_history_messages"]
-            count = max(
-                0,
-                min(
-                    _safe_int(
-                        host._control.get("memory_history_messages", default_count),
-                        default_count,
-                    ),
-                    2000,
-                ),
-            )
-            if app_history_limit is not None:
-                # Explicit app context choices must survive the ordinary chat
-                # count limit; character/model budgets still bound the prompt.
-                count = max(0, min(_safe_int(app_history_limit, 50), 1000))
+            count, tool_limit, block = self._history_limits(host, app_history_limit)
             current_message_id = getattr(message, "id", None)
             # Round the oldest retained position up to a fixed chunk boundary.
             # At the default 50 this keeps 41–50 rows and the same oldest row
             # for ten additions, rather than exceeding the configured limit.
-            # Explicit app context counts remain exact.
-            block = 1 if app_history_limit is not None else max(1, min(10, count // 5))
+            # Explicit app context counts remain exact. A prewindowed load
+            # already applied that cut, including reply pins that sit outside
+            # the window, so slicing again would drop those pins.
             chat_rows = [row for row in memory if not row.get("is_tool")]
-            start = max(0, len(chat_rows) - count)
-            start = ((start + block - 1) // block) * block
-            recent_memory = chat_rows[start:] if count else []
-            default_tools = DEFAULT_CONTROL["tool_history_messages"]
-            tool_limit = max(
-                0,
-                min(
-                    _safe_int(
-                        host._control.get("tool_history_messages", default_tools),
-                        default_tools,
-                    ),
-                    50,
-                ),
-            )
             tool_rows = [row for row in memory if row.get("is_tool")]
-            tool_history = tool_rows[-tool_limit:] if tool_limit else []
+            if prewindowed:
+                recent_memory = chat_rows if count else []
+                tool_history = tool_rows[-tool_limit:] if tool_limit else []
+            else:
+                keep = aligned_history_keep(len(chat_rows), count, block)
+                recent_memory = chat_rows[-keep:] if keep else []
+                tool_history = tool_rows[-tool_limit:] if tool_limit else []
             selected_ids = {id(row) for row in recent_memory + tool_history}
             context_memory = [row for row in memory if id(row) in selected_ids]
             pin_ids: set[str] = set()

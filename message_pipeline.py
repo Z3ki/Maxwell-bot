@@ -556,7 +556,10 @@ class RequestJournal:
 
     Connections are opened, committed/rolled back, and closed per operation.
     Async callers use ``submit()``: one FIFO worker keeps SQLite waits and fsync
-    off the event loop. Await effect checkpoints before performing the effect.
+    off the event loop. Status transitions use ``synchronous=NORMAL`` (WAL),
+    which survives process crashes. The irreversible ``effects_started``
+    checkpoint uses ``synchronous=FULL`` so a power loss cannot drop it and
+    cause a duplicate send. Await that checkpoint before performing the effect.
     Database errors propagate; a corrupt/unwritable journal is never replaced.
     ``update()`` explicitly permits terminal transitions for edited messages;
     ``accept()`` and ``begin()`` never silently reopen terminal requests.
@@ -632,11 +635,18 @@ class RequestJournal:
         await self.submit(lambda: None)
 
     @contextlib.contextmanager
-    def _transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+    def _transaction(
+        self, *, write: bool = False, durable: bool = False
+    ) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.path, timeout=5.0)
         try:
             connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA synchronous=FULL")
+            # WAL + NORMAL is durable across process crashes and skips the
+            # per-commit fsync. FULL stays on the effects_started checkpoint.
+            connection.execute(
+                "PRAGMA synchronous=FULL" if durable else "PRAGMA synchronous=NORMAL"
+            )
+            connection.execute("PRAGMA temp_store=MEMORY")
             with connection:
                 if write:
                     connection.execute("BEGIN IMMEDIATE")
@@ -835,7 +845,10 @@ class RequestJournal:
         """Persist an explicit transition; omitted optional fields are preserved."""
         if status not in self._PENDING + self._TERMINAL:
             raise ValueError(f"Unknown request status: {status}")
-        with self._transaction(write=True) as connection:
+        # Setting effects_started is the no-replay checkpoint. It must hit
+        # disk before the Discord call. Other transitions must not pay that
+        # fsync on the admission path.
+        with self._transaction(write=True, durable=bool(effects_started)) as connection:
             row = self._require(connection, message_id)
             status = transition(row["status"], status, reason=reason).value
             record = self._change(

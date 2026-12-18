@@ -48,11 +48,11 @@ def _bot(*, typing=True, delay=0.0):
     return bot
 
 
-def test_reply_typing_delay_scales_and_clamps():
+def test_reply_typing_delay_does_not_hold_a_finished_reply():
     bot = SimpleNamespace()
-    assert MaxwellBot._reply_typing_delay(bot, "") == 0.35
-    assert 0.35 <= MaxwellBot._reply_typing_delay(bot, "hi") <= 1.2
-    assert MaxwellBot._reply_typing_delay(bot, "x" * 5000) == 1.2
+    assert MaxwellBot._reply_typing_delay(bot, "") == 0.0
+    assert MaxwellBot._reply_typing_delay(bot, "hi") == 0.0
+    assert MaxwellBot._reply_typing_delay(bot, "x" * 5000) == 0.0
 
 
 def test_ping_shows_live_typing_for_the_whole_turn():

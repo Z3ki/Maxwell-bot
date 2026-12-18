@@ -338,6 +338,35 @@ def _tracking_blocks(memory, message: dict) -> bool:
     )
 
 
+class _HistoryWindow(list):
+    """Prompt rows plus whether older channel rows were left out."""
+
+    truncated: bool
+
+    def __init__(self, rows: list, truncated: bool):
+        super().__init__(rows)
+        self.truncated = truncated
+
+
+def aligned_history_keep(total: int, count: int, block: int) -> int:
+    """How many newest chat rows the transcript window retains.
+
+    The cut only moves every ``block`` messages, so a provider prefix cache
+    can reuse the older part of the transcript between those boundaries.
+    ``total`` is the chat-row count after the live message is excluded.
+    """
+    total = max(0, int(total))
+    count = max(0, int(count))
+    block = max(1, int(block))
+    if total == 0 or count == 0:
+        return 0
+    start = max(0, total - count)
+    start = ((start + block - 1) // block) * block
+    if start > total:
+        start = total
+    return total - start
+
+
 _RECALL_STOP_WORDS = frozenset(
     "a an and are as at be been but by can could did do does for from had has have "
     "how i if in is it its just me my of on or our please remember said say should "
@@ -436,23 +465,131 @@ class ConversationMemoryManager:
         # Cancelling a caller cannot interrupt a running SQLite transaction.
         return await asyncio.shield(future)
 
-    async def get_channel_memory(self, channel_id: str, *, requester: MemoryRequester | None = None) -> list[dict]:
+    async def get_channel_memory(
+        self, channel_id: str, *, requester: MemoryRequester | None = None,
+        limit: int | None = None,
+    ) -> list[dict]:
         if not _has_requester(requester) or str(channel_id) != requester.channel_id:
             return []
-        return await self._run_db(self._get_channel_memory, requester)
+        return await self._run_db(self._get_channel_memory, requester, limit)
 
-    def _get_channel_memory(self, requester):
-        rows = self._db.execute(
-            "SELECT id, author, author_id, content, timestamp, metadata FROM vectors "
-            "WHERE channel_id=? AND guild_id=? AND kind IN ('message','bot_output') "
-            "ORDER BY timestamp DESC, created_at DESC LIMIT ?",
-            (requester.channel_id, "" if requester.is_dm else requester.guild_id, self.max_messages),
-        ).fetchall()
-        return [sanitize_media_memory(_tracking_metadata(self, _decode_metadata(row["metadata"])) | {
+    def _history_scope(self, requester) -> tuple[str, str]:
+        return requester.channel_id, "" if requester.is_dm else requester.guild_id
+
+    def _memory_row(self, row) -> dict | None:
+        metadata = _decode_metadata(row["metadata"])
+        if _tracking_blocks(self, metadata | {"author_id": row["author_id"]}):
+            return None
+        return sanitize_media_memory(_tracking_metadata(self, metadata) | {
             "message_id": row["id"], "author": row["author"],
             "author_id": row["author_id"], "content": row["content"],
             "timestamp": row["timestamp"],
-        }) for row in reversed(rows) if not _tracking_blocks(self, _decode_metadata(row["metadata"]) | {"author_id": row["author_id"]})]
+        })
+
+    def _select_history(self, requester, where: str, args: tuple, want: int) -> list[dict]:
+        """Newest allowed rows matching ``where``, chronological order."""
+        if want <= 0:
+            return []
+        channel, guild = self._history_scope(requester)
+        found: list[tuple[str, float, dict]] = []
+        offset = 0
+        page = max(want + 64, 64)
+        while len(found) < want:
+            rows = self._db.execute(
+                "SELECT id, author, author_id, content, timestamp, metadata, created_at "
+                "FROM vectors WHERE channel_id=? AND guild_id=? AND kind IN "
+                "('message','bot_output') AND " + where +
+                " ORDER BY timestamp DESC, created_at DESC LIMIT ? OFFSET ?",
+                (channel, guild, *args, page, offset),
+            ).fetchall()
+            if not rows:
+                break
+            for row in rows:
+                item = self._memory_row(row)
+                if item is None:
+                    continue
+                found.append((str(row["timestamp"] or ""), float(row["created_at"] or 0), item))
+                if len(found) == want:
+                    break
+            offset += len(rows)
+            if len(rows) < page:
+                break
+        found.reverse()
+        return [item for _stamp, _created, item in found]
+
+    def _get_channel_memory(self, requester, limit=None):
+        cap = self.max_messages if limit is None else max(1, min(int(limit), self.max_messages))
+        return self._select_history(requester, "1=1", (), cap)
+
+    async def get_prompt_history(
+        self,
+        channel_id: str,
+        *,
+        requester: MemoryRequester | None = None,
+        chat_limit: int = 50,
+        tool_limit: int = 8,
+        block: int = 10,
+        exclude_ids: tuple[str, ...] | list[str] = (),
+        pin_ids: tuple[str, ...] | list[str] = (),
+    ) -> list[dict]:
+        """Chat window plus recent tool rows, without loading the whole channel.
+
+        ``MEMORY_MESSAGE_LIMIT`` still caps what is stored. A turn only renders
+        the aligned chat window, so the prompt path does not decode every row.
+        """
+        if not _has_requester(requester) or str(channel_id) != requester.channel_id:
+            return []
+        return await self._run_db(
+            self._get_prompt_history, requester, int(chat_limit), int(tool_limit),
+            int(block), tuple(str(mid) for mid in exclude_ids if str(mid)),
+            tuple(str(mid) for mid in pin_ids if str(mid)),
+        )
+
+    def _get_prompt_history(self, requester, chat_limit, tool_limit, block, exclude_ids, pin_ids):
+        channel, guild = self._history_scope(requester)
+        chat_limit = max(0, min(int(chat_limit), self.max_messages))
+        tool_limit = max(0, min(int(tool_limit), 50))
+        excluded = tuple(dict.fromkeys(exclude_ids))
+        not_in = ""
+        not_args: tuple = ()
+        if excluded:
+            not_in = " AND id NOT IN (" + ",".join("?" for _ in excluded) + ")"
+            not_args = excluded
+        chat_filter = (
+            "IFNULL(json_extract(metadata, '$.is_tool'), 0) NOT IN (1, 'true')" + not_in
+        )
+        total = self._db.execute(
+            "SELECT COUNT(*) FROM vectors WHERE channel_id=? AND guild_id=? "
+            "AND kind IN ('message','bot_output') AND " + chat_filter,
+            (channel, guild, *not_args),
+        ).fetchone()[0]
+        keep = aligned_history_keep(int(total or 0), chat_limit, block)
+        chats = self._select_history(requester, chat_filter, not_args, keep)
+        tools = self._select_history(
+            requester,
+            "json_extract(metadata, '$.is_tool') IN (1, 'true')" + not_in,
+            not_args,
+            tool_limit,
+        )
+        have = {str(row.get("message_id") or "") for row in chats}
+        have.update(str(row.get("message_id") or "") for row in tools)
+        missing = [mid for mid in dict.fromkeys(pin_ids) if mid not in have and mid not in excluded]
+        pins: list[dict] = []
+        if missing:
+            rows = self._db.execute(
+                "SELECT id, author, author_id, content, timestamp, metadata, created_at "
+                "FROM vectors WHERE channel_id=? AND guild_id=? AND kind IN "
+                "('message','bot_output') AND id IN (" + ",".join("?" for _ in missing) + ") "
+                "ORDER BY timestamp ASC, created_at ASC",
+                (channel, guild, *missing),
+            ).fetchall()
+            for row in rows:
+                item = self._memory_row(row)
+                if item is not None:
+                    pins.append(item)
+        merged = chats + tools + pins
+        merged.sort(key=lambda row: (str(row.get("timestamp") or ""), str(row.get("message_id") or "")))
+        return _HistoryWindow(merged, int(total or 0) > keep)
 
     async def get_relevant_channel_memory(
         self, channel_id: str, query: str, *, requester: MemoryRequester | None = None,
@@ -550,12 +687,21 @@ class ConversationMemoryManager:
                  hashlib.sha256(content.encode()).hexdigest(),
                  json.dumps(metadata, ensure_ascii=False, default=str), stamp, now, now),
             )
-            self._db.execute(
-                "DELETE FROM vectors WHERE id IN (SELECT id FROM vectors "
-                "WHERE channel_id=? AND guild_id=? AND kind IN ('message','bot_output') "
-                "ORDER BY timestamp DESC,created_at DESC LIMIT -1 OFFSET ?)",
+            # Retention only matters once this room is already over the cap.
+            # Probing with the history index avoids a delete on every insert.
+            overflow = self._db.execute(
+                "SELECT 1 FROM vectors WHERE channel_id=? AND guild_id=? "
+                "AND kind IN ('message','bot_output') "
+                "ORDER BY timestamp DESC, created_at DESC LIMIT 1 OFFSET ?",
                 (channel, guild, self.max_messages),
-            )
+            ).fetchone()
+            if overflow is not None:
+                self._db.execute(
+                    "DELETE FROM vectors WHERE id IN (SELECT id FROM vectors "
+                    "WHERE channel_id=? AND guild_id=? AND kind IN ('message','bot_output') "
+                    "ORDER BY timestamp DESC,created_at DESC LIMIT -1 OFFSET ?)",
+                    (channel, guild, self.max_messages),
+                )
             self._db.execute("COMMIT")
         except BaseException:
             self._db.execute("ROLLBACK")
