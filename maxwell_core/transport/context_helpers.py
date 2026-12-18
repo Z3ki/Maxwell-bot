@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from identity import fill_identity, process_name
 from maxwell_core.memory.scope import MemoryRequester
-from utils import _coerce_utc_datetime, _safe_int
+from utils import _coerce_utc_datetime, _safe_int, actor_is_admin
 
 # Puerto Rico uses Atlantic Standard Time throughout the year.
 CONTEXT_TIMEZONE = timezone(timedelta(hours=-4), name="AST")
@@ -13,15 +13,9 @@ CONTEXT_TIMEZONE = timezone(timedelta(hours=-4), name="AST")
 
 def _memory_requester_for(bot, message) -> MemoryRequester:
     """Build request scope without making tests/plugins assume bot internals."""
-    checker = getattr(bot, "_is_admin", None)
-    author = getattr(message, "author", None)
-    try:
-        is_admin = (
-            bool(checker(getattr(author, "id", None))) if callable(checker) else False
-        )
-    except Exception:
-        is_admin = False
-    return MemoryRequester.from_message(message, is_admin=is_admin)
+    return MemoryRequester.from_message(
+        message, is_admin=actor_is_admin(bot, message)
+    )
 
 
 def _web_result_snippet(content: str, title: str, limit: int = 280) -> str:

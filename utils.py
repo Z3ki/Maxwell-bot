@@ -601,6 +601,30 @@ def message_combined_content(message: Any) -> str:
     return "\n".join(parts)
 
 
+def actor_is_admin(bot: Any, message: Any) -> bool:
+    """True when this Discord message is from a configured human operator.
+
+    Bot accounts and webhooks are never operators. A webhook can wear any
+    display name, and a bot user id does not inherit owner tools even when
+    that id is listed in the admin set.
+    """
+    if bot is None or message is None:
+        return False
+    author = getattr(message, "author", None)
+    if author is None or getattr(author, "bot", False):
+        return False
+    webhook_id = getattr(message, "webhook_id", None)
+    if webhook_id not in (None, "", 0, "0"):
+        return False
+    check = getattr(bot, "_is_admin", None)
+    if not callable(check):
+        return False
+    try:
+        return bool(check(getattr(author, "id", None)))
+    except Exception:
+        return False
+
+
 def message_reference_is_forward(message: Any) -> bool:
     """True for Discord's Forward action (not a reply)."""
     if iter_message_snapshots(message):

@@ -5,6 +5,7 @@ Split out of bot.py; methods keep their original bodies.
 
 import bot_common as _common
 from context_hydration import requester_can_read_history
+from utils import actor_is_admin
 
 # Mechanical split: the methods below were written against bot.py's
 # module globals. Bind every shared name so the bodies run unchanged.
@@ -330,8 +331,7 @@ class MessageUpdatesMixin:
         author_id = str(getattr(author, "id", "") or "")
         if not author_id:
             return False
-        admin_check = getattr(self, "_is_admin", None)
-        is_admin = bool(admin_check(author_id)) if callable(admin_check) else False
+        is_admin = actor_is_admin(self, message)
         ignored_users = {
             str(value) for value in (self._control.get("ignore_users", []) or [])
         }

@@ -75,9 +75,7 @@ class ManagePluginTool(Tool):
 
         is_global = parse_bool(is_global, False)
         author_id = str(author_id or "")
-        is_admin = bool(
-            author_id and getattr(self.bot, "_is_admin", lambda _uid: False)(author_id)
-        )
+        is_admin = _caller_is_admin(self.bot, message)
         # Admin gate check for global modifications
         if is_global:
             if not is_admin:
