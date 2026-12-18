@@ -157,6 +157,45 @@ def test_per_turn_context_is_marked_private():
     assert context.endswith("[/PRIVATE INTERNAL CONTEXT]")
 
 
+def test_history_and_live_turn_show_edit_and_deleted_notes():
+    from message_revisions import remember_revision, revision_overlay_for
+
+    builder, message, memory = service()
+    memory.rows[0]["prior_texts"] = ["hello there"]
+    memory.rows[0]["edit_count"] = 1
+    memory.rows[1]["deleted"] = True
+    messages = build(builder, message)
+    history = next(row["content"] for row in messages if "older message" in row["content"])
+    assert '[edited: was "hello there"]' in history
+    assert "[deleted]" in history
+    assert "older reply" in history
+
+    remember_revision(
+        builder.host,
+        channel_id="20",
+        guild_id="30",
+        message_id="9",
+        note={"prior_texts": ["before edit"], "edit_count": 1},
+    )
+    builder.host.revision_overlay_for = (
+        lambda channel_id, message_id, guild_id="": revision_overlay_for(
+            builder.host, channel_id, message_id, guild_id
+        )
+    )
+    live = build(builder, message)[-1]["content"]
+    assert '[edited: was "before edit"]' in live
+    remember_revision(
+        builder.host,
+        channel_id="999",
+        guild_id="30",
+        message_id="8",
+        note={"prior_texts": ["other room"], "edit_count": 2},
+    )
+    leaked = build(builder, message)[-1]["content"]
+    assert "other room" not in leaked
+    assert '[edited: was "before edit"]' in leaked
+
+
 def test_only_scoped_recent_history_is_read_despite_legacy_retrieval_controls():
     builder, message, memory = service()
     before = copy.deepcopy(memory.rows)

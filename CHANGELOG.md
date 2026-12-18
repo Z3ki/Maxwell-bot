@@ -7,6 +7,10 @@
 
 ## Unreleased
 
+- Show edited messages as the current text plus a short earlier snippet (`[edited: was "…"]`, or the first and latest prior when it was edited again). Link-preview unfurls that do not change the wording are not treated as edits. Maxwell's own progress edits are omitted. Up to two snippets, 160 characters each, at most 99 counted edits.
+- Mark a message that was already in the channel transcript as `[deleted]` when Discord deletes it. Nothing is fetched just to record the deletion, and the note stays on that same channel row.
+- Add forum tags, the parent channel topic, and locked/archived state to the thread prompt when they exist.
+
 - Refresh the public site with copyable examples and a searchable command guide. Existing Caddy installations should allow `/install` and `/install/*` as shown in the example. The dashboard now serves its own fonts and icon and clears discarded drafts when switching views.
 - Fix the browser checker timing out while waiting for its own network gate. Correct `/help` for message actions, background tasks and configured dashboards. Support a local Linux ripgrep install without searching the caller's PATH.
 

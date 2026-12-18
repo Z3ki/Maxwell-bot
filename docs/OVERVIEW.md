@@ -67,6 +67,8 @@ Tools marked destructive, including `shell`, are blocked when the current turn h
 
 The live `memory` service is `ConversationMemoryManager`. It reads transcript rows authorized for the current guild/channel or DM and applies the existing prompt budget. In addition to recent history, scoped keyword search may recall older matching transcript rows. History remains on disk between restarts without a global in-memory cache, subject to privacy preferences and retention.
 
+When a stored message is edited, the row keeps the current text and a short snippet of the earlier wording. Link previews that do not change the wording are not stored as edits, and Maxwell's own progress edits are not. A message already in the channel transcript is marked deleted when Discord deletes it; Maxwell does not fetch a message only because it was deleted. Those notes stay on the same channel row. Forum tags, the parent topic, and locked or archived state are added to a thread turn when Discord provides them.
+
 Live vector/RAG, entity/graph and shared-context retrieval, embedding generation, and embedding recovery are retired. Legacy `ENABLE_RAG` and saved retrieval controls cannot restore these services. Stored records remain subject to privacy migration, deletion and retention; see [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md). NumPy is a development dependency for archived migration fixtures only.
 
 ## Discord app surfaces

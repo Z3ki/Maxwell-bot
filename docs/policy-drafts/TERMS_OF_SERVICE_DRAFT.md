@@ -17,6 +17,9 @@ published page wins.
 
 The published terms link to the privacy policy for operational logging,
 aggregate usage measurement, retention, export and deletion details.
+They also say that an edited message already in saved history can keep a short
+earlier version, and a deleted message already in that history can stay marked
+deleted, until history is turned off, data is deleted, or normal retention expires.
 
 What the operator still has to decide or fill in (nothing below is legal
 advice):
