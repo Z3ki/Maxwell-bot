@@ -46,6 +46,7 @@ Discord bot / app commands
 | `plugins/web_dashboard/`, `api/dashboard*.py`, `web/dashboard/` | `/dashboard` sign-in links and the user settings dashboard (preferences, AI connection, files, schedules, servers). |
 | `web/` | Static public landing page, guide, contact, terms, privacy, dashboard, and assets; no operator admin frontend. |
 | `site_server.py`, `site_backend.py` | Generated-site serving/backend runtime integration. |
+| `site_validate.py` | Static checks for generated pages and apps (syntax, missing files, empty entrypoints, unwired controls) and the on-demand `site_guide` playbook. |
 | `docker/` | Bot image (`maxwell.Dockerfile`), shell sandbox, and site-runtime images. |
 | `docker-compose.yml` | Linux Compose file (host network). `docker-compose.bridge.yml` is the Docker Desktop variant. |
 | `discord_threads.py` | Discord thread create/control tools and the brief injected into thread turns. |
@@ -66,6 +67,8 @@ Tools marked destructive, including `shell`, are blocked when the current turn h
 ## Memory
 
 The live `memory` service is `ConversationMemoryManager`. It reads transcript rows authorized for the current guild/channel or DM and applies the existing prompt budget. In addition to recent history, scoped keyword search may recall older matching transcript rows. History remains on disk between restarts without a global in-memory cache, subject to privacy preferences and retention.
+
+When a stored message is edited, the row keeps the current text and a short snippet of the earlier wording. Link previews that do not change the wording are not stored as edits, and Maxwell's own progress edits are not. A message already in the channel transcript is marked deleted when Discord deletes it; Maxwell does not fetch a message only because it was deleted. Those notes stay on the same channel row. Forum tags, the parent topic, and locked or archived state are added to a thread turn when Discord provides them.
 
 Live vector/RAG, entity/graph and shared-context retrieval, embedding generation, and embedding recovery are retired. Legacy `ENABLE_RAG` and saved retrieval controls cannot restore these services. Stored records remain subject to privacy migration, deletion and retention; see [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md). NumPy is a development dependency for archived migration fixtures only.
 

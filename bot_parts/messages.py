@@ -1283,9 +1283,13 @@ class MessagesMixin:
                     and getattr(self, "memory", None)
                 ):
                     with contextlib.suppress(Exception):
+                        item = self._message_memory_item(message)
+                        preserve = getattr(self, "_preserve_transcript_fields", None)
+                        if callable(preserve):
+                            item = await preserve(message, item)
                         await self.add_message_to_memory(
                             str(getattr(message.channel, "id", channel_id)),
-                            self._message_memory_item(message, edited=True),
+                            item,
                             message,
                         )
             _images, media = await self._extract_media(message)

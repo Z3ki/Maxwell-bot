@@ -561,6 +561,76 @@ class ConversationMemoryManager:
             self._db.execute("ROLLBACK")
             raise
 
+    async def get_message_metadata(
+        self, channel_id: str, message_id: str, guild_id: str = ""
+    ) -> dict:
+        """Metadata for one row in this channel. Another channel or guild is {}."""
+        return await self._run_db(
+            self._get_message_metadata,
+            str(channel_id),
+            str(message_id),
+            str(guild_id or ""),
+        )
+
+    def _message_row_in_scope(self, row, channel_id: str, guild_id: str) -> bool:
+        if row is None or str(row["channel_id"]) != str(channel_id):
+            return False
+        stored_guild = str(row["guild_id"] or "")
+        asked = str(guild_id or "")
+        return not (asked and stored_guild and asked != stored_guild)
+
+    def _get_message_metadata(self, channel_id, message_id, guild_id):
+        row = self._db.execute(
+            "SELECT metadata, channel_id, guild_id, author_id FROM vectors "
+            "WHERE id=? AND kind IN ('message','bot_output')",
+            (str(message_id),),
+        ).fetchone()
+        if not self._message_row_in_scope(row, channel_id, guild_id):
+            return {}
+        metadata = _decode_metadata(row["metadata"])
+        if _tracking_blocks(self, metadata | {"author_id": row["author_id"]}):
+            return {}
+        return _tracking_metadata(self, metadata)
+
+    async def mark_message_deleted(
+        self, channel_id: str, message_id: str, guild_id: str = ""
+    ) -> bool:
+        """Flag one existing row deleted. Does not insert a body or cross channels."""
+        return await self._run_db(
+            self._mark_message_deleted,
+            str(channel_id),
+            str(message_id),
+            str(guild_id or ""),
+        )
+
+    def _mark_message_deleted(self, channel_id, message_id, guild_id):
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self._db.execute(
+                "SELECT metadata, channel_id, guild_id FROM vectors "
+                "WHERE id=? AND kind IN ('message','bot_output')",
+                (str(message_id),),
+            ).fetchone()
+            if not self._message_row_in_scope(row, channel_id, guild_id):
+                self._db.execute("ROLLBACK")
+                return False
+            metadata = _decode_metadata(row["metadata"])
+            metadata["deleted"] = True
+            metadata["deleted_at"] = datetime.now(timezone.utc).isoformat()
+            self._db.execute(
+                "UPDATE vectors SET metadata=?, updated_at=? WHERE id=?",
+                (
+                    json.dumps(metadata, ensure_ascii=False, default=str),
+                    time.time(),
+                    str(message_id),
+                ),
+            )
+            self._db.execute("COMMIT")
+            return True
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+
     async def merge_message_metadata(self, message_id: str, patch: dict) -> bool:
         return await self._run_db(self._merge_message_metadata, message_id, patch)
 

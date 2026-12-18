@@ -21,7 +21,7 @@ operator-disabled worker feature retain the existing direct-tool path.
 
 One or two workers receive concrete task requirements and their own tool results,
 not the full conversation. `general` can combine the reviewed task tool catalog:
-shell, website tools, web search/fetch, GitHub repository work, media inspection,
+shell, website tools (`site_guide`, `edit_site` patches and `check`, `site_test`), web search/fetch, GitHub repository work, media inspection,
 and scoped Discord lookup/search tools. Narrower shell/website/research kinds and
 explicit tool lists remain available. Media requires a capable selected model.
 Discord communication, moderation, settings, credentials and consent remain on the

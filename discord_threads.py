@@ -109,6 +109,37 @@ def _clip(text: Any, limit: int) -> str:
     return raw[: limit - 1].rstrip() + "…"
 
 
+def thread_context_line(channel: Any) -> str:
+    """One compact line of forum tags, parent topic, and lock state.
+
+    Empty when the thread has none of those, so ordinary threads stay quiet.
+    """
+    if channel is None:
+        return ""
+    bits: list[str] = []
+    tags = [
+        name[:40]
+        for tag in list(getattr(channel, "applied_tags", None) or [])[:6]
+        if (name := str(getattr(tag, "name", "") or "").replace("\n", " ").strip())
+    ]
+    if tags:
+        bits.append("tags=" + ", ".join(tags))
+    parent = getattr(channel, "parent", None)
+    topic = str(getattr(parent, "topic", "") or "").replace("\n", " ").strip()
+    if topic:
+        shown = topic[:80]
+        if len(topic) > 80:
+            shown = shown.rstrip() + "…"
+        bits.append("parent topic=" + shown)
+    if getattr(channel, "locked", False):
+        bits.append("locked")
+    if getattr(channel, "archived", False):
+        bits.append("archived")
+    if not bits:
+        return ""
+    return "Thread context: " + " | ".join(bits)
+
+
 class ThreadStore:
     """Briefs for Discord threads this process opened or was told about."""
 
@@ -343,6 +374,9 @@ class ThreadStore:
                 "visible history; if that is not enough, ask what this thread is "
                 "for rather than inventing it."
             )
+        room = thread_context_line(channel)
+        if room:
+            parts.append(room)
         parts.append(
             "Stay in this thread. Discord cannot nest threads. Use thread_control "
             "to add context, rename, or archive."

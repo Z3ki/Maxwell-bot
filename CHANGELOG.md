@@ -2,15 +2,18 @@
 
 ## Unreleased — limited standby candidate
 
-- Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is not implemented; review and explicit activation approval required. See `docs/STANDBY.md`.
-- Export sparse primary controls with shared defaults. Include the primary blacklist in standby's ignore list and fail closed on missing or malformed input. See `docs/STANDBY.md` for the required blacklist file.
+- Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is opt-in and guarded (see 0.1.16). See `docs/STANDBY.md`.
+- Export sparse `bot_control.json` overrides by merging primary defaults, and merge `blacklist.json` into standby `ignore_users`. Missing or malformed blacklist input fails closed.
 
 ## Unreleased
 
+- Generated sites get an on-demand `site_guide` playbook, multi-file `edit_site` patches, and a static `check` (syntax, missing local files, empty pages, unwired controls) that runs on publish and edit. `site_test` is registered so a browser pass can follow. The standing site prompt stays short; the craft rules load only when building.
+- Show edited messages as the current text plus a short earlier snippet (`[edited: was "…"]`, or the first and latest prior when it was edited again). Link-preview unfurls that do not change the wording are not treated as edits. Maxwell's own progress edits are omitted. Up to two snippets, 160 characters each, at most 99 counted edits.
+- Mark a message that was already in the channel transcript as `[deleted]` when Discord deletes it. Nothing is fetched just to record the deletion, and the note stays on that same channel row.
+- Add forum tags, the parent channel topic, and locked/archived state to the thread prompt when they exist.
+
 - Refresh the public site with copyable examples and a searchable command guide. Existing Caddy installations should allow `/install` and `/install/*` as shown in the example. The dashboard now serves its own fonts and icon and clears discarded drafts when switching views.
 - Fix the browser checker timing out while waiting for its own network gate. Correct `/help` for message actions, background tasks and configured dashboards. Support a local Linux ripgrep install without searching the caller's PATH.
-- Bring the upstream runtime and privacy fixes to dev (#156). Block ignored authors before admission and recheck permissions at delivery. Enforce the actual media type on downloads and reject music links with explicit ports.
-- Require private Discord confirmation to finish GitHub authorization. Keep site data and secrets isolated on slug reuse, respect deletion and history choices for quoted identities, and bound recurring schedule checks.
 
 ## 0.1.17 — 2026-12-12
 
@@ -18,13 +21,21 @@
 - Retry a public image download once when the connection drops, and log the exception type. A timeout no longer shows up as an empty error and a silent miss.
 - Accept common flag values for music autoplay.
 - Remove conversation watch. After a ping, Maxwell no longer keeps the room live for about a minute so unmentioned follow-ups can become a turn. Hard @ mentions, replies to Maxwell, and DMs still work; undirected messages stay suppressed.
-- Recheck reminder owners and channel policy before delivery; drop blocked/ignored non-admin owners and reminders in blocked channels or outside a guild's non-empty allowlist with a single warning. DMs remain exempt from the allowlist.
+- Drop due reminders with a warning when their channel is now blocked or excluded by the guild channel allowlist. Share channel policy with schedules; DMs remain exempt from the allowlist, and existing owner checks are unchanged.
 
 ## 0.1.16 — 2026-11-12
 
 - Remove the per-turn web search limit. `WEB_SEARCH_MAX_PER_TURN` is no longer read and searches are never refused for count; search stays SearXNG-first with the ddgs scraper off by default.
 - Fail over to the configured fallback when the primary route sends no first byte within `AI_PRIMARY_FIRST_BYTE_TIMEOUT_SECONDS` (default 45; 0 disables). A streaming answer is never cut, and the stalled route stays out for the rest of the request.
+- Guarded automatic standby failover with a primary startup gate: the backup takes over only after sustained heartbeat, port and independent-observer failure, and steps down when the primary returns.
 - Save channel history by default when a person has no storage preference. Explicit Off, reset, deletion, and an unreadable preference file still block storage and are not turned back on. Disclosure version is `processing-notice-4`; bump a pinned `MAXWELL_NOTICE_VERSION` so the corrected notice is shown once.
+- Bound schedule minimum-gap checks to nearby fires and the next spring-forward instead of walking an 8-year horizon.
+- Recheck blacklist, ignore list, and channel restrictions before firing a stored schedule or delivering a reminder.
+- Drop blacklisted and ignored authors before capacity replies, queue deferral, and plugin dispatch.
+- Exec GitHub workspace commands by captured container ID so a timeout cannot kill a stale ID while the command runs in a replacement.
+- Stage GitHub OAuth until the authorizing Discord user confirms a private code. The browser callback no longer publishes the token.
+- Do not reuse a site slug's backend store, server, or secrets unless the same owner is replacing that site.
+- Keep reply and mention names out of memory when the quoted account opted out or the quoting turn predates their deletion, including after they opt back in.
 - Reduce chat prompt overhead with a stable fixed prefix, compact guidance and a
   permission-filtered native tool catalog. Load additional schemas per turn with
   `load_tools`; workers and the custom tool protocol retain their tool access.

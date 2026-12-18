@@ -60,6 +60,20 @@
       "ends_turn": false,
       "is_destructive": false,
       "requires_admin": false
+    },
+    {
+      "name": "site_guide",
+      "returns_result": true,
+      "ends_turn": false,
+      "is_destructive": false,
+      "requires_admin": false
+    },
+    {
+      "name": "site_test",
+      "returns_result": true,
+      "ends_turn": false,
+      "is_destructive": false,
+      "requires_admin": false
     }
   ],
   "prompt": {
@@ -71,8 +85,10 @@
       "site_server",
       "delete_site",
       "list_sites",
-      "host_file"
+      "host_file",
+      "site_guide",
+      "site_test"
     ],
-    "text": "create_site: full HTML document in `body`, or url= of an existing HTML file to fetch and host. Never paste the page into chat. Real line breaks or <br> in visible HTML; never literal \\n text. Full visual freedom — invent a new look each time; no house style unless the user asked. Build the real thing on first pass with complete content. NO placeholders — no 'lorem ipsum', no 'TODO', no 'coming soon', no '[insert here]', no empty href='#' nav, no commented-out 'implement later', no fake returns. If you ship a shell that says 'Loading…' and the app never mounts, you have built nothing. If the page needs 900 lines to actually work, write 900 lines. Do not ping-pong action=read on large files. Do not recreate the site to change a line. You can edit, overwrite, or run a backend only for a site this requester owns. Do not change another user's site. create_site publishes static HTML/CSS/JS; backend=true enables only the simple KV API. For real custom routes, accounts/auth, WebSockets, external APIs or server-side secrets, create the frontend then use site_server to write complete working app.py and deploy it. New backends use the shared Python 3.12 + FastAPI/Uvicorn stack, one worker and no reload, with SQLite at /data/app.db. app.py must start Uvicorn on 0.0.0.0:$PORT; define Python routes without the /bot/<name>/api prefix. Frontend requests use relative api/... URLs (never localhost or a container port). Keep credentials in site_server env and read os.environ, never embed secrets in HTML/JS. Backend code, environment, logs and lifecycle stay with the site's owner. write merges source files; deploy replaces the snapshot. Preserve existing Flask applications and databases; do not rewrite them merely to change stacks. Never claim an unfinished page works; exercise real API behavior and the frontend before reporting completion."
+    "text": "Sites: call site_guide once before building or redesigning a page or app. create_site takes a full HTML document in body and/or files, or url= of an HTML file. Never paste the page into chat. Visible text uses real line breaks or <br>, never literal \\n. No lorem, TODO, coming soon, empty href='#', or a Loading shell that never mounts. Change a live site with edit_site (read, replace, patches, check) — do not recreate it. Edit or run a backend only for a site this requester owns. backend=true is the public KV API only. Custom routes, accounts, WebSockets, or secrets use site_server (FastAPI on 0.0.0.0:$PORT, SQLite at /data/app.db, routes without the /bot/<name>/api prefix, frontend apiBase from the tool result, secrets in env). write merges backend files; deploy replaces the snapshot. Preserve existing Flask apps and databases. Run edit_site action=check and site_test, and fix their reports, before saying a site works."
   }
 }

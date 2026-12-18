@@ -382,3 +382,4 @@ def test_live_deletion_drops_author_from_reply_queue_and_journal(tmp_path):
             await memory.flush()
 
     asyncio.run(scenario())
+

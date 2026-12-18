@@ -257,6 +257,24 @@ def test_prompt_block_injects_brief(tmp_path):
     assert "Stay in this thread" in block
 
 
+def test_prompt_block_includes_forum_tags_and_parent_topic(tmp_path):
+    store = ThreadStore(str(tmp_path))
+    thread = FakeThread()
+    thread.applied_tags = [
+        SimpleNamespace(name="bug"),
+        SimpleNamespace(name="help"),
+    ]
+    thread.parent.topic = "Support questions go here"
+    thread.locked = True
+    msg = FakeMessage(thread=True)
+    msg.channel = thread
+    msg.guild = thread.guild
+    block = store.prompt_block(msg)
+    assert "Thread context: tags=bug, help" in block
+    assert "parent topic=Support questions go here" in block
+    assert "locked" in block
+
+
 def test_prompt_block_empty_outside_threads(tmp_path):
     store = ThreadStore(str(tmp_path))
     msg = FakeMessage()

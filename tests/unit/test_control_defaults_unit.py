@@ -82,6 +82,8 @@ def test_audio_ignores_non_dict_control():
         ("see_video", "web"),
         ("create_site", "sites"),
         ("host_file", "sites"),
+        ("site_guide", "sites"),
+        ("site_test", "sites"),
         ("image_generator", "creative"),
         ("chess_move", "creative"),
         ("checkers_start", "creative"),

@@ -110,8 +110,11 @@ def test_message_edit_replaces_memory_text_and_visual_cache():
     bot._extract_context_media = extract
     asyncio.run(MaxwellBot.on_message_edit(bot, old, after))
 
-    assert "new text" in bot.memory.rows[-1][1]["content"]
-    assert "old text" not in bot.memory.rows[-1][1]["content"]
+    stored = bot.memory.rows[-1][1]
+    assert "new text" in stored["content"]
+    assert "old text" not in stored["content"]
+    assert stored["prior_texts"] == ["old text"]
+    assert stored["edit_count"] == 1
     cached = bot._media_context["22"]
     assert [item["filename"] for item in cached] == ["new.png"]
 
@@ -156,6 +159,8 @@ def test_embed_mutation_refreshes_text_without_redownloading_same_media():
 
     assert calls == ["first"]
     assert "second" in bot.memory.rows[-1][1]["content"]
+    assert "edit_count" not in bot.memory.rows[-1][1]
+    assert "prior_texts" not in bot.memory.rows[-1][1]
     assert len(bot._media_context["22"]) == 1
 
 
@@ -529,3 +534,5 @@ def test_raw_update_does_not_copy_an_inflight_reply_parent():
     assert not callable(getattr(merged, "reply", None))
     assert not callable(getattr(merged.channel, "send", None))
     assert merged.channel is not turn.channel
+
+

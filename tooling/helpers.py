@@ -3061,6 +3061,7 @@ SITE_MUTATING_ACTIONS = frozenset(
         "replace",
         "patch",
         "sub",
+        "patches",
         "delete",
         "rm",
         "remove",
@@ -3291,6 +3292,59 @@ def _parse_site_files(files: Any) -> tuple[list[dict], str]:
     if len(entries) > SITE_MAX_FILES:
         return [], f"too many files ({len(entries)}, max {SITE_MAX_FILES})"
     return entries, ""
+
+
+def _parse_site_patches(patches: Any) -> tuple[list[dict], str]:
+    """Several exact edits applied together. ``[{path, find, replace, all}]``.
+
+    Returns (items, error). An error means nothing was written. ``find`` has
+    to be a non-empty string so a blank match cannot wipe a file.
+    """
+    if patches is None:
+        return [], ""
+    raw = patches
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            return [], f"patches must be JSON: {exc}"
+    if isinstance(raw, dict):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return [], "patches must be a list of {path, find, replace}"
+    if len(raw) > 40:
+        return [], "too many patches (max 40)"
+    items: list[dict] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return [], "each patch needs {path, find, replace}"
+        rel = _safe_site_relpath(item.get("path") or item.get("name") or "index.html")
+        if not rel:
+            return [], f"unsafe or unsupported patch path: {item.get('path')!r}"
+        find = item.get("find")
+        if not isinstance(find, str) or find == "":
+            return [], f"{rel}: patch find must be a non-empty string"
+        if len(find) > 20_000:
+            return [], f"{rel}: patch find is too long"
+        repl = item.get("replace", "")
+        if repl is None:
+            repl = ""
+        if not isinstance(repl, str):
+            return [], f"{rel}: patch replace must be a string"
+        if len(repl) > 200_000:
+            return [], f"{rel}: patch replace is too long"
+        blocked = _elided_site_payload_error(repl)
+        if blocked:
+            return [], blocked
+        items.append(
+            {
+                "path": rel,
+                "find": find,
+                "replace": repl,
+                "all": parse_bool(item.get("all", item.get("replace_all")), False),
+            }
+        )
+    return items, ""
 
 
 # Text that means the page was never finished. These are matched against the
@@ -3618,17 +3672,18 @@ class _SiteOwnedTool(Tool):
 class SiteTestTool(_SiteOwnedTool):
     """Load a published site in a real browser and report what broke."""
 
+    tool_name = "site_test"
+
     def get_description(self):
         return (
-            "Load one of your published sites the way a visitor's browser would: "
-            "JS console errors, uncaught exceptions, failed network requests, "
-            "broken CSS/JS/images, HTTP status, and a screenshot (vision). "
-            "Call this once after create_site / edit_site / site_server before "
-            "telling the user it works. fetch_url only sees HTML — this sees "
-            "runtime. Params: name (slug), path (optional subpage or this site's "
-            "full URL), wait (seconds for JS, default 2), screenshot (default true). "
-            "Fix what it finds with write/replace, then test once more. Do not "
-            "re-test the same URL without changing a file."
+            "Load one of your published sites in a browser and report what broke: "
+            "console errors, uncaught exceptions, failed requests, broken assets, "
+            "HTTP status, and whether the page actually rendered. "
+            "Call after edit_site action=check. fetch_url only sees HTML. "
+            "Params: name (slug), path (optional subpage or this site's URL), "
+            "wait (seconds, default 2), screenshot (default true). "
+            "Fix with edit_site or site_server, then test once more. "
+            "Do not re-test the same URL without changing a file."
         )
 
     @_locked_site_action

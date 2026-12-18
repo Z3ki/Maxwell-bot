@@ -191,14 +191,14 @@ See [`docs/INSTALL.md`](docs/INSTALL.md) for Docker Desktop, reverse-proxy, OAut
 
 ### Custom site backends
 
-Generated sites support real custom Python backends through `site_server`: API routes, authentication, WebSockets, external services, and server-side secrets. `create_site(backend=true)` still enables only the built-in KV API; use `site_server` for application logic. New applications use one shared Python 3.12 + FastAPI/Uvicorn image, one worker with no reload, and SQLite at `/data/app.db`. Frontend requests use relative `api/...` URLs. Put credentials in backend environment variables, never in public HTML/JavaScript. Backend source, logs, environment, and lifecycle are restricted to the site owner or an application admin.
+Generated sites support real custom Python backends through `site_server`: API routes, authentication, WebSockets, external services, and server-side secrets. `create_site(backend=true)` still enables only the built-in KV API; use `site_server` for application logic. `site_guide` is the on-demand playbook for a responsive, interactive page or mini-app. `edit_site` can patch several files at once and `action=check` reports broken syntax, missing local files, an empty entrypoint, and controls that do nothing before anyone is told the site works. `site_test` then loads the published URL in a browser when one is available. New applications use one shared Python 3.12 + FastAPI/Uvicorn image, one worker with no reload, and SQLite at `/data/app.db`. Frontend requests use relative `api/...` URLs. Put credentials in backend environment variables, never in public HTML/JavaScript. Backend source, logs, environment, and lifecycle are restricted to the site owner or an application admin.
 
 Before deploying backends, run `sudo bash scripts/setup_site_host.sh` on the Docker host and apply the Compose configuration that mounts `/etc/maxwell-sites` read-only at `/run/maxwell-sites-policy`. The dedicated site pool is limited to **2 CPUs / 4 GiB** in aggregate; each site has a **256 MiB / 0.5 CPU** limit, with at most **64** backend sites. Host setup is required: backend deployment fails closed without the resource policy. Existing Flask applications and `/data` databases remain supported and are not rewritten or deleted; existing containers need an operator-managed restart into the pool.
 
 
 ## Main features
 
-- Discord text, images, audio, video, attachments, embeds, replies, and message context.
+- Discord text, images, audio, video, attachments, embeds, replies, reactions, and message context. Edits show the current text plus a short earlier snippet. A deleted message already in that channel is marked deleted.
 - OpenAI-compatible provider support with retry/fallback routing and optional separate background/vision providers.
 - Native OpenAI-style tool calls when supported, with a compatibility fallback path.
 - Plugin-driven tools and extras: bundled features live under `plugins/`, loaded by `maxwell_core`.
@@ -206,7 +206,7 @@ Before deploying backends, run `sudo bash scripts/setup_site_host.sh` on the Doc
 - Generated and edited images go to the model for inspection, not straight to Discord. Maxwell chooses whether to send them with `send_media`, use their permanent URLs or local files in a site, regenerate them, or answer normally.
 - Fail-closed handling for destructive tools after fetched/web content has tainted the current turn.
 - Personal, server, and restricted application-owner settings through `/config`.
-- Scoped recent conversation history in SQLite, without embeddings, vector search, or local inference workers.
+- Scoped recent conversation history in SQLite, without embeddings, vector search, or local inference workers. Edit snippets and deleted-message marks stay on that channel's row and are not copied to another channel or server.
 - User-initiated tools with explicit permissions.
 - Generated static sites and custom FastAPI/SQLite backend containers with server-side secrets and aggregate resource limits.
 

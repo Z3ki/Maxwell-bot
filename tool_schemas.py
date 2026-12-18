@@ -559,7 +559,9 @@ TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
         {
             "name": _str("Slug of the site to edit (see list_sites)"),
             "action": _str(
-                "list | read | write | replace | delete | rename | backend | extend"
+                "list | read | write | replace | check | delete | rename | backend | extend. "
+                "check reports syntax, missing files, an empty page, and unwired controls. "
+                "replace accepts one find/replace or patches= for several files."
             ),
             "path": _str("File inside the site, default index.html"),
             "content": _str("New file contents for write"),
@@ -568,6 +570,13 @@ TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
                 '"app.js": "..."} or [{"path": ..., "content": ...}] — native JSON '
                 "or a JSON string.",
                 "string", "object", "array",
+                items={"type": "object"},
+            ),
+            "patches": _json_value(
+                "For replace: several exact edits at once, applied together or not at all. "
+                '[{"path":"app.js","find":"old","replace":"new","all":false}]. '
+                "Native JSON or a JSON string. find must match the file exactly.",
+                "string", "array",
                 items={"type": "object"},
             ),
             "find": _str("For replace: exact existing text to swap out"),
@@ -661,6 +670,20 @@ TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
                 "Optional boolean. If true, list all published sites across all users."
             ),
         },
+    ),
+    "site_guide": _obj({}),
+    "site_test": _obj(
+        {
+            "name": _str("Slug of the site to load"),
+            "path": _str("Optional subpage or this site's own URL. Omit for the home page."),
+            "url": _str("Alias of path, still limited to this site"),
+            "wait": {
+                "description": "Seconds to let JavaScript run (default 2, max 15)",
+                "anyOf": [{"type": "number"}, {"type": "string"}],
+            },
+            "screenshot": _bool("Capture a screenshot for vision (default true)"),
+        },
+        ["name"],
     ),
     "host_file": _obj(
         {
@@ -931,6 +954,8 @@ RESULT_TOOL_NAMES: frozenset[str] = frozenset(
         "site_server",
         "list_sites",
         "host_file",
+        "site_guide",
+        "site_test",
         "create_thread",
         "thread_control",
         "web_search",

@@ -162,9 +162,9 @@ class MemoryMixin:
         """Render the current Discord payload for transcript storage.
 
         Discord edits can add embeds, attachments, or stickers without
-        changing ``content``. Keep the same structured annotations used by the
-        normal MESSAGE_CREATE path so an edited row replaces the old text
-        instead of leaving the model with contradictory snapshots.
+        changing ``content``. The stored body is always the latest render.
+        A short earlier snippet, when the wording actually changed, lives in
+        ``prior_texts`` beside this row rather than in the body.
         """
         memory_content = str(getattr(message, "content", "") or "")
         att_note = _compact_attachments_note(message)
@@ -221,9 +221,87 @@ class MemoryMixin:
         reply_meta = reply_builder(message) if callable(reply_builder) else {}
         if reply_meta:
             item.update(reply_meta)
-        if edited:
+        raw_text = " ".join(str(getattr(message, "content", "") or "").split())
+        from message_revisions import snippet
+
+        item["revision_text"] = snippet(raw_text)
+        getter = getattr(self, "revision_overlay_for", None)
+        overlay = None
+        if callable(getter):
+            channel_id = str(getattr(getattr(message, "channel", None), "id", "") or "")
+            guild_id = str(getattr(getattr(message, "guild", None), "id", "") or "")
+            message_id = str(getattr(message, "id", "") or "")
+            if channel_id and message_id:
+                overlay = getter(channel_id, message_id, guild_id)
+        if isinstance(overlay, dict):
+            if overlay.get("deleted"):
+                item["deleted"] = True
+                if overlay.get("deleted_at"):
+                    item["deleted_at"] = str(overlay["deleted_at"])
+            is_self = False
+            checker = getattr(self, "_author_is_self", None)
+            if callable(checker):
+                is_self = bool(checker(message))
+            try:
+                edit_count = int(overlay.get("edit_count") or 0)
+            except (TypeError, ValueError):
+                edit_count = 0
+            if edit_count and not is_self:
+                item["edit_count"] = edit_count
+                item["prior_texts"] = [
+                    str(part)
+                    for part in list(overlay.get("prior_texts") or [])[:2]
+                    if str(part).strip()
+                ]
+                item["prior_unavailable"] = bool(overlay.get("prior_unavailable"))
+                item["payload_note"] = str(overlay.get("payload_note") or "")
+                if overlay.get("edited_at"):
+                    item["edited_at"] = str(overlay["edited_at"])
+        elif edited:
             item["edited_at"] = datetime.now(timezone.utc).isoformat()
         return item
+
+    async def _preserve_transcript_fields(self, message, item: dict) -> dict:
+        """Keep edit notes and reactions when a rewrite replaces the row.
+
+        A channel or guild mismatch returns nothing from storage, so this
+        cannot copy another room's metadata onto the row.
+        """
+        merged = dict(item)
+        getter = getattr(getattr(self, "memory", None), "get_message_metadata", None)
+        if not callable(getter):
+            return merged
+        channel_id = str(getattr(getattr(message, "channel", None), "id", "") or "")
+        message_id = str(getattr(message, "id", "") or "")
+        guild_id = str(getattr(getattr(message, "guild", None), "id", "") or "")
+        if not channel_id or not message_id:
+            return merged
+        try:
+            stored = await getter(channel_id, message_id, guild_id)
+        except Exception:
+            logger.debug("transcript metadata lookup failed", exc_info=True)
+            return merged
+        if not isinstance(stored, dict) or not stored:
+            return merged
+        reactions = stored.get("reactions")
+        if reactions and "reactions" not in merged:
+            merged["reactions"] = reactions
+        for key in (
+            "prior_texts",
+            "edit_count",
+            "prior_unavailable",
+            "payload_note",
+            "deleted",
+            "deleted_at",
+            "edited_at",
+        ):
+            if key in merged:
+                continue
+            value = stored.get(key)
+            if value in (None, "", [], 0, False):
+                continue
+            merged[key] = value
+        return merged
 
     async def _memory_cleanup_loop(self):
         # Active cleanup of stale channel rows on a 10-minute cadence.

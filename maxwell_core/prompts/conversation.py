@@ -36,6 +36,7 @@ from context_hydration import (
     message_text_without_mentions,
     requester_can_read_history,
 )
+from message_revisions import append_revision_annotation, combine_revision
 from utils import _safe_int, render_discord_context_text
 from maxwell_core.transport.context_helpers import (
     CONTEXT_TIMEZONE,
@@ -49,6 +50,31 @@ from .protocols import MAXWELL_BASE_KNOWLEDGE, DISCORD_CHAT_PROTOCOL
 from .history import canonical_history, compact_media_annotations, history_text, speaker_key
 
 logger = logging.getLogger(__name__)
+
+
+def _with_revision_annotation(
+    host: Any,
+    text: str,
+    record: dict | None,
+    *,
+    limit: int,
+    channel_id: str,
+    message_id: str,
+    guild_id: str = "",
+) -> str:
+    """Add this channel's edit/delete note without borrowing another room's."""
+    overlay = None
+    getter = getattr(host, "revision_overlay_for", None)
+    if callable(getter) and channel_id and message_id:
+        try:
+            found = getter(channel_id, message_id, guild_id)
+        except Exception:
+            logger.debug("revision overlay lookup failed", exc_info=True)
+            found = None
+        if isinstance(found, dict):
+            overlay = found
+    note = combine_revision(record if isinstance(record, dict) else {}, overlay)
+    return append_revision_annotation(text, note, limit=limit)
 
 
 def transcript_tail_reserve(prompt_budget: int, dynamic_chars: int, live_chars: int) -> int:
@@ -476,12 +502,21 @@ class ConversationPromptBuilder:
         remaining = budget - len(opener) - len(closer)
         lines = []
         for row in rows:
+            recalled = _with_revision_annotation(
+                host,
+                history_text(row),
+                row,
+                limit=600,
+                channel_id=str(message.channel.id),
+                message_id=str(row.get("message_id") or ""),
+                guild_id=str(getattr(getattr(message, "guild", None), "id", "") or ""),
+            )
             line = json.dumps({
                 "message_id": str(row.get("message_id") or "")[:128],
                 "author": str(row.get("author") or "unknown")[:80],
                 "author_id": str(row.get("author_id") or "")[:128],
                 "timestamp": str(row.get("timestamp") or "")[:48],
-                "text": history_text(row)[:600],
+                "text": recalled,
             }, ensure_ascii=False)
             if len(line) + 1 <= remaining:
                 lines.append(line)
@@ -702,7 +737,17 @@ class ConversationPromptBuilder:
                 mid = str(msg.get("message_id") or "")
                 if mid and mid in referenced_ids:
                     header += f"[message {mid}] "
-                content_str = history_text(msg)[:2500]
+                content_str = _with_revision_annotation(
+                    host,
+                    history_text(msg),
+                    msg,
+                    limit=2500,
+                    channel_id=str(message.channel.id),
+                    message_id=mid,
+                    guild_id=str(
+                        getattr(getattr(message, "guild", None), "id", "") or ""
+                    ),
+                )
                 # 2026-07-21: assistant turns get NO 'You/Maxwell(id):'
                 # author prefix — the role already says it's the bot,
                 # and putting that string inside the assistant content
@@ -855,6 +900,15 @@ class ConversationPromptBuilder:
             known_users=host._recent_users.get(channel_id, {}),
             hear_audio=hear_audio,
         ))
+        latest_text = _with_revision_annotation(
+            host,
+            latest_text,
+            {},
+            limit=len(latest_text) + 400,
+            channel_id=channel_id,
+            message_id=str(getattr(message, "id", "") or ""),
+            guild_id=str(getattr(getattr(message, "guild", None), "id", "") or ""),
+        )
         _live_author = getattr(message, "author", None)
         author_id = (
             str(getattr(_live_author, "id", "system"))
