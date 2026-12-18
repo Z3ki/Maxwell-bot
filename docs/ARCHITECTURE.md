@@ -18,7 +18,10 @@ See [MAINTAINABILITY.md](MAINTAINABILITY.md) for module ownership, lifecycle
 contracts, migration behavior, and the regression checks.
 
 Transcript database work runs on one FIFO worker, not the Discord event loop.
-Whole writes and retention deletes stay in one transaction; cancellation does
+A prompt loads the aligned chat window, recent tool rows, and any replied-to
+pin rather than every stored row. ``MEMORY_MESSAGE_LIMIT`` still caps what is
+kept. Whole writes and retention deletes stay in one transaction; the retention
+delete runs only once a channel is already over that cap. Cancellation does
 not interrupt an accepted transaction, and shutdown drains accepted work.
 Cleanup uses a covering partial index and atomically removes transcripts from
 channels whose newest stored user message is older than 12 hours. Bot output
@@ -34,10 +37,14 @@ matches follow the stable transcript prefix as user-role reference material;
 optional recall is trimmed before recent history. No embedding provider or
 archived fact/vector retrieval participates in this path.
 
-The request journal has its own FIFO worker and WAL database with FULL
-synchronous durability. Receipt acceptance and irreversible-effect checkpoints
-are awaited before advancing a watermark or calling Discord/tools. Synchronous
-queue callbacks enqueue transitions immediately; later journal operations see
+The request journal has its own FIFO worker and WAL database. Ordinary status
+transitions use ``synchronous=NORMAL``, which survives a process crash without
+fsyncing every admission. The ``effects_started`` checkpoint uses
+``synchronous=FULL`` and is awaited before a tool call or Discord send, so a
+power loss cannot drop that checkpoint and retry a send. Receipt acceptance is
+also awaited before advancing a watermark. A fresh insert is already
+``received``, so admission does not read the row back before continuing.
+Synchronous queue callbacks enqueue transitions immediately; later journal operations see
 them in FIFO order. Turn ownership starts before journal awaits so same-user
 interrupts also cancel and persist requests still waiting to begin. Shutdown
 drains the journal worker after disconnecting Discord.

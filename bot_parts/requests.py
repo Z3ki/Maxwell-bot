@@ -13,6 +13,8 @@ for _name in dir(_common):
     globals().setdefault(_name, getattr(_common, _name))
 del _name
 
+from utils import actor_is_admin
+
 class RequestPipelineMixin:
 
     def _get_channel_lock(self, channel_id: str) -> asyncio.Lock:
@@ -280,7 +282,8 @@ class RequestPipelineMixin:
 
         author = getattr(message, "author", None)
         user_id = str(getattr(author, "id", "") or "").strip()
-        if canonical in OPERATOR_MAILBOX_TOOLS and not getattr(self, "_is_admin", lambda _uid: False)(user_id):
+        admin = actor_is_admin(self, message)
+        if canonical in OPERATOR_MAILBOX_TOOLS and not admin:
             return "refused: the operator mailbox is restricted to Maxwell operators"
         needs_identity = bool(
             getattr(handler, "requires_admin", False)
@@ -325,10 +328,8 @@ class RequestPipelineMixin:
         if guild_id and capability in server_disabled:
             return f"refused: this server has disabled the {capability} capability"
 
-        if bool(getattr(handler, "requires_admin", False)):
-            checker = getattr(self, "_is_admin", None)
-            if not callable(checker) or not checker(user_id):
-                return "refused: this tool is restricted to Maxwell operators"
+        if bool(getattr(handler, "requires_admin", False)) and not admin:
+            return "refused: this tool is restricted to Maxwell operators"
 
         from maxwell_core.tools.spec import normalize_permission_names
 
@@ -668,7 +669,7 @@ class RequestPipelineMixin:
         if (
             str(author.id) in (getattr(self, "_blacklist", None) or set())
             or str(author.id) in set(control.get("ignore_users", []) or [])
-        ) and not self._is_admin(author.id):
+        ) and not actor_is_admin(self, message):
             return "ignored_author"
         if is_user_install_message(message):
             return ""

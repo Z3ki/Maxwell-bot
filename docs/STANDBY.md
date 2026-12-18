@@ -11,8 +11,10 @@ primary plugins, media handlers, APIs or background workers. The default mode is
   the guarded failover watchdog below is installed **and** armed (`/etc/maxwell-failover/mode`
   contains exactly `auto`). Otherwise activation is manual and fenced.
 - Standby answers **explicit mentions in operator-approved guild channels only**.
-  No DMs, ordinary channel chatter, primary conversation history, message cache,
-  persistent conversation memory, user-install shortcuts or private BYOK settings.
+  It does not answer other bots or webhooks. The primary runtime does, when
+  they mention Maxwell, reply to him, or DM him. Standby has no DMs, ordinary
+  channel chatter, primary conversation history, message cache, persistent
+  conversation memory, user-install shortcuts, or private BYOK settings.
 - Before any message text is forwarded to OpenRouter, the individual user must
   explicitly mention Maxwell with `standby-consent`. The initial notice names
   OpenRouter and current-message-only processing. `standby-revoke` clears consent.

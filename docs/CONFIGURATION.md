@@ -15,12 +15,21 @@ PyNaCl and `davey` are optional for native discord.py voice, which Maxwell does 
 
 ## Live webhook testing
 
+`reply_to_bots` defaults on. Another Discord bot or webhook is answered only
+when it @mentions Maxwell, replies to him, or DMs him — the same rules as a
+person. Maxwell never answers his own messages (`author.id` equal to his user
+id). A bot or webhook message that does not address him is stored like any
+other unmentioned line and does not start a turn. Bot and webhook authors are
+never treated as application owners, even when their display name matches an
+owner or their id is listed in the admin set.
+
+Set `reply_to_bots` to false to ignore other bots and webhooks again.
 `LIVE_TEST_WEBHOOK_IDS` and `LIVE_TEST_CHANNEL_IDS` are comma-separated Discord
-IDs, both empty by default. When both contain a message's webhook ID and channel
-ID, respectively, that webhook may receive replies even when `reply_to_bots` is
-off. Other bot and webhook policy is unchanged. These are independent sets,
-so each listed webhook is allowed in every listed channel. Use only temporarily
-in an isolated test bot and remove both settings after testing.
+IDs, both empty by default. When `reply_to_bots` is off and both lists contain
+a message's webhook ID and channel ID, that paired webhook may still receive
+replies. These are independent sets, so each listed webhook is allowed in
+every listed channel. Use them only temporarily in an isolated test bot and
+remove both settings after testing.
 
 ## Usage metrics
 
@@ -332,6 +341,7 @@ Frequently used controls include:
 | `native_tool_calls` | Prefer OpenAI-style provider-native tool calls |
 | `disabled_tools` | Per-tool deny list |
 | `require_direct_response` | Require an answer/acknowledgement for eligible direct requests |
+| `reply_to_bots` | Answer other bots and webhooks on mention, reply, or DM (default on). Maxwell still never answers himself |
 | `respond_to_edited_mentions` | Allow a newly added direct mention to start one request |
 | `max_tool_iterations` | Tool-loop iteration cap (default 50) |
 | `tool_iteration_timeout_seconds` | Tool-loop timeout |

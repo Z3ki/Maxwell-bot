@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from utils import actor_is_admin
+
 from . import developer as legacy
 
 _HISTORY_LIMIT = 40
@@ -69,8 +71,7 @@ class _RevisionStore:
 
 
 def _admin(bot: Any, message: Any) -> bool:
-    uid = getattr(getattr(message, "author", None), "id", None)
-    return legacy._is_admin(bot, uid)
+    return actor_is_admin(bot, message)
 
 
 def _plugin_root(plugin: str) -> Path:
