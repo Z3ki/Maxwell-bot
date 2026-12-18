@@ -10,6 +10,8 @@ History tracking defaults to on for users without a saved preference. A saved
 on choice is not required. An explicit off choice suppresses writes and initiates content
 deletion; unreadable preferences fail closed. Reset of tracking stays off. See [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md).
 
+An edit stores the current wording and at most two earlier snippets (160 characters each, at most 99 counted edits) on that same row. The in-process copy of those notes expires after six hours and is capped at 500 messages. Embed-only link unfurls and Maxwell's own message edits do not add a snippet. A Discord delete marks an existing row deleted and does not insert a new body. There is no separate environment variable; the bounds above are fixed. Opt-out, deletion, and the channel/guild query still apply, so a note cannot be read from another channel or server.
+
 The `ConversationMemory` manager runs its SQLite reads/writes, row decoding, sanitization and cleanup on one FIFO worker, off Discord's event loop. Whole writes and retention deletes stay in one transaction. Caller cancellation does not revoke accepted work; shutdown drains the worker before closing the connection. A covering partial index avoids the prior broad cleanup scan. Separate privacy cleanup uses its own SQLite connection on a background thread.
 
 ## Authorization and older recall

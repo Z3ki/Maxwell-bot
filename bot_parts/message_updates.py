@@ -561,7 +561,145 @@ class MessageUpdatesMixin:
         )
         return message, content, media, active_media, media_summary, messages
 
-    async def _refresh_edited_message(self, message, *, before=None) -> bool:
+    def revision_overlay_for(self, channel_id, message_id, guild_id=""):
+        """In-process edit/delete note for this channel, or None."""
+        from message_revisions import revision_overlay_for
+
+        return revision_overlay_for(self, channel_id, message_id, guild_id)
+
+    def _revision_notes_allowed(self, message) -> bool:
+        """False for Maxwell's own edits and for people who opted out.
+
+        Other bots are included: a bot rewriting its own post is part of the
+        conversation, and the snippet cap keeps that small. Maxwell's progress
+        and delivery edits are not.
+        """
+        author = getattr(message, "author", None)
+        if author is None:
+            return False
+        is_self = False
+        checker = getattr(self, "_author_is_self", None)
+        if callable(checker):
+            is_self = bool(checker(message))
+        elif getattr(self, "user", None) is not None:
+            is_self = getattr(author, "id", None) == self.user.id
+        if is_self:
+            return False
+        if getattr(author, "bot", False):
+            return True
+        store = getattr(self, "_user_preferences", None)
+        if store is None:
+            return True
+        from plugins.maxwell_extras.user_preferences import tracks_message_content
+
+        return tracks_message_content(store, getattr(author, "id", ""))
+
+    def _revision_still_current(self, message_id: str, fingerprint: str) -> bool:
+        state = (getattr(self, "_message_update_state", None) or {}).get(message_id)
+        return not state or state[0] == fingerprint
+
+    async def _record_message_revision(
+        self,
+        message,
+        before,
+        *,
+        fingerprint: str,
+        content_in_payload: bool | None,
+    ) -> bool:
+        """Remember a bounded before/after note. False when a newer edit won."""
+        from message_revisions import (
+            apply_revision,
+            classify_edit,
+            forget_revision,
+            note_from_metadata,
+            remember_revision,
+            revision_overlay_for,
+        )
+
+        mid = str(getattr(message, "id", "") or "")
+        channel = getattr(message, "channel", None)
+        channel_id = str(getattr(channel, "id", "") or "")
+        guild_id = str(getattr(getattr(message, "guild", None), "id", "") or "")
+        if not mid or not channel_id:
+            return True
+        if not self._revision_still_current(mid, fingerprint):
+            return False
+        if not self._revision_notes_allowed(message):
+            forget_revision(self, channel_id, mid)
+            return self._revision_still_current(mid, fingerprint)
+        existing = revision_overlay_for(self, channel_id, mid, guild_id)
+        if existing is None:
+            getter = getattr(getattr(self, "memory", None), "get_message_metadata", None)
+            stored = {}
+            if callable(getter):
+                with contextlib.suppress(Exception):
+                    stored = await getter(channel_id, mid, guild_id)
+            if not self._revision_still_current(mid, fingerprint):
+                return False
+            if isinstance(stored, dict):
+                existing = note_from_metadata(stored)
+        after_text = str(getattr(message, "content", "") or "")
+        delta = classify_edit(
+            before, message, content_in_payload=content_in_payload
+        )
+        note = apply_revision(existing, delta, after_text)
+        if not self._revision_still_current(mid, fingerprint):
+            return False
+        remember_revision(
+            self,
+            channel_id=channel_id,
+            guild_id=guild_id,
+            message_id=mid,
+            note=note,
+        )
+        return True
+
+    async def _note_message_deleted(
+        self, message=None, *, message_id="", channel_id="", guild_id=""
+    ) -> None:
+        """Mark one already-seen message deleted. Never fetches or copies a body."""
+        from message_revisions import (
+            mark_deleted_note,
+            remember_revision,
+            revision_overlay_for,
+        )
+
+        channel = getattr(message, "channel", None) if message is not None else None
+        mid = str(message_id or getattr(message, "id", "") or "")
+        cid = str(channel_id or getattr(channel, "id", "") or "")
+        guild = getattr(message, "guild", None) if message is not None else None
+        gid = str(guild_id or getattr(guild, "id", "") or "")
+        if not mid or not cid:
+            return
+        if message is not None:
+            scope = message
+        else:
+            scope = SimpleNamespace(
+                guild_id=gid or None,
+                id=mid,
+                channel=SimpleNamespace(
+                    id=cid,
+                    guild=SimpleNamespace(id=gid) if gid else None,
+                ),
+            )
+        if not MaxwellBot._dev_scope_allows(self, scope):
+            return
+        existing = revision_overlay_for(self, cid, mid, gid) or {}
+        note = mark_deleted_note(existing)
+        remember_revision(
+            self, channel_id=cid, guild_id=gid, message_id=mid, note=note
+        )
+        control = getattr(self, "_control", None) or {}
+        if not control.get("store_memory", True):
+            return
+        marker = getattr(getattr(self, "memory", None), "mark_message_deleted", None)
+        if callable(marker):
+            with contextlib.suppress(Exception):
+                await marker(cid, mid, gid)
+
+    async def _refresh_edited_message(
+        self, message, *, before=None, content_in_payload: bool | None = None
+    ) -> bool:
         """Refresh memory/media for MESSAGE_UPDATE, never dispatch a reply."""
         if message is None:
             return False
@@ -576,6 +714,21 @@ class MessageUpdatesMixin:
         mid = str(getattr(message, "id", "") or "")
         if not mid or not self._message_update_allowed(message):
             return False
+        resolved_before = before if before is not None and before is not message else None
+        if resolved_before is None:
+            snap = snapshots.get(mid)
+            if snap is not None and snap is not message:
+                resolved_before = snap
+        if resolved_before is None:
+            for state in self._inflight_for_message(mid):
+                candidate = state.get("message")
+                if (
+                    candidate is not None
+                    and candidate is not message
+                    and str(getattr(candidate, "id", "") or "") == mid
+                ):
+                    resolved_before = candidate
+                    break
         full_fp = self._message_update_fingerprint(message)
         media_fp = self._message_media_fingerprint(message)
         now = time.monotonic()
@@ -596,6 +749,14 @@ class MessageUpdatesMixin:
             }
             snapshots = self._message_snapshots
 
+        if not await self._record_message_revision(
+            message,
+            resolved_before,
+            fingerprint=full_fp,
+            content_in_payload=content_in_payload,
+        ):
+            return True
+
         channel_id = str(getattr(getattr(message, "channel", None), "id", "") or "")
         author = getattr(message, "author", None)
         update_users = getattr(self, "_update_recent_users", None)
@@ -609,11 +770,11 @@ class MessageUpdatesMixin:
                     update_users(channel_id, user)
         if self._control.get("store_memory", True) and getattr(self, "memory", None):
             with contextlib.suppress(Exception):
-                await self.add_message_to_memory(
-                    channel_id,
-                    self._message_memory_item(message, edited=True),
-                    message,
-                )
+                item = self._message_memory_item(message)
+                preserve = getattr(self, "_preserve_transcript_fields", None)
+                if callable(preserve):
+                    item = await preserve(message, item)
+                await self.add_message_to_memory(channel_id, item, message)
 
         media: list[dict] = []
         media_changed = previous is None or previous[1] != media_fp
@@ -726,11 +887,18 @@ class MessageUpdatesMixin:
                     loader()
             message = await self._message_from_raw_update(payload)
             if message is not None:
+                data = getattr(payload, "data", None) or {}
                 before = getattr(payload, "cached_message", None) or (
                     getattr(self, "_message_snapshots", None) or {}
                 ).get(str(getattr(message, "id", "")))
-                await self._refresh_edited_message(message)
-                if "content" in (getattr(payload, "data", None) or {}):
+                await self._refresh_edited_message(
+                    message,
+                    before=before,
+                    content_in_payload="content" in data
+                    if isinstance(data, dict)
+                    else None,
+                )
+                if isinstance(data, dict) and "content" in data:
                     await self._maybe_reply_to_edited_mention(before, message)
         except asyncio.CancelledError:
             raise
