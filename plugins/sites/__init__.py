@@ -11,4 +11,6 @@ def setup(bot, ctx=None):
         ('site_server', 'SiteServerTool', 'ENABLE_CREATE_SITE'),
         ('list_sites', 'ListSitesTool', 'ENABLE_CREATE_SITE'),
         ('host_file', 'HostFileTool', 'ENABLE_CREATE_SITE'),
+        ('site_guide', 'SiteGuideTool', 'ENABLE_CREATE_SITE'),
+        ('site_test', 'SiteTestTool', 'ENABLE_CREATE_SITE'),
     ])

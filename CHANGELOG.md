@@ -7,6 +7,7 @@
 
 ## Unreleased
 
+- Generated sites get an on-demand `site_guide` playbook, multi-file `edit_site` patches, and a static `check` (syntax, missing local files, empty pages, unwired controls) that runs on publish and edit. `site_test` is registered so a browser pass can follow. The standing site prompt stays short; the craft rules load only when building.
 - Refresh the public site with copyable examples and a searchable command guide. Existing Caddy installations should allow `/install` and `/install/*` as shown in the example. The dashboard now serves its own fonts and icon and clears discarded drafts when switching views.
 - Fix the browser checker timing out while waiting for its own network gate. Correct `/help` for message actions, background tasks and configured dashboards. Support a local Linux ripgrep install without searching the caller's PATH.
 

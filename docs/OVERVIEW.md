@@ -46,6 +46,7 @@ Discord bot / app commands
 | `plugins/web_dashboard/`, `api/dashboard*.py`, `web/dashboard/` | `/dashboard` sign-in links and the user settings dashboard (preferences, AI connection, files, schedules, servers). |
 | `web/` | Static public landing page, guide, contact, terms, privacy, dashboard, and assets; no operator admin frontend. |
 | `site_server.py`, `site_backend.py` | Generated-site serving/backend runtime integration. |
+| `site_validate.py` | Static checks for generated pages and apps (syntax, missing files, empty entrypoints, unwired controls) and the on-demand `site_guide` playbook. |
 | `docker/` | Bot image (`maxwell.Dockerfile`), shell sandbox, and site-runtime images. |
 | `docker-compose.yml` | Linux Compose file (host network). `docker-compose.bridge.yml` is the Docker Desktop variant. |
 | `discord_threads.py` | Discord thread create/control tools and the brief injected into thread turns. |

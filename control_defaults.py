@@ -398,6 +398,8 @@ _FALLBACK_KNOWN_TOOLS = [
     "site_server",
     "list_sites",
     "host_file",
+    "site_guide",
+    "site_test",
     "create_thread",
     "thread_control",
     "web_search",
@@ -481,7 +483,10 @@ def guild_capability_for_tool(name: str, *, plugin_owned: bool = False) -> str |
         return "shell"
     if tool in {"web_search", "fetch_url", "see_image", "see_video", "inspect_media_url"}:
         return "web"
-    if tool in {"create_site", "edit_site", "delete_site", "list_sites", "host_file", "site_server"}:
+    if tool in {
+        "create_site", "edit_site", "delete_site", "list_sites", "host_file",
+        "site_server", "site_guide", "site_test",
+    }:
         return "sites"
     if tool in {"image_generator", "hd_image", "send_meme", "send_gif", "chess_start", "chess_move", "chess_state", "chess_resign"} or tool.startswith("checkers_"):
         return "creative"

@@ -150,6 +150,12 @@ optional file cannot be opened, stream logging remains available.
 `ENABLE_CREATE_SITE` gates static sites, the built-in KV API, and `site_server`.
 `backend=true` on `create_site` enables the KV API only. Use `site_server` for
 custom Python routes, authentication, server-side secrets, or WebSockets.
+Publishing and editing also run a static check (JavaScript and CSS syntax,
+local files referenced by the page, an empty entrypoint, and buttons with no
+handler). `edit_site` `action=check` repeats it, and `site_test` loads the
+public URL in a browser when Chromium or Obscura is installed. `site_guide`
+returns the building playbook only when called, so ordinary chat turns do not
+carry it. There is no extra environment variable for these checks.
 The standard stack is FastAPI + Uvicorn (one worker, no reload) + SQLite.
 Backend code and lifecycle access require the site owner or a Maxwell admin.
 

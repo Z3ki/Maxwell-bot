@@ -5,6 +5,7 @@ Moved out of the historical bot_tools.py monolith. Shared helpers live in
 """
 from __future__ import annotations
 
+import site_validate
 from tooling import helpers as _helpers
 from tools import Tool
 
@@ -20,6 +21,57 @@ del _name
 
 def _private_request(message: Any) -> bool:
     return str(getattr(message, "response_visibility", "public") or "public") == "private"
+
+
+def _site_check_suffix(site_dir: str, slug: str) -> str:
+    """Static problems in what was just published. Never fails the write."""
+    try:
+        report = site_validate.format_directory_check(site_dir, slug)
+    except Exception:
+        logger.debug("site check failed", exc_info=True)
+        return ""
+    return f"\n{report}" if report else ""
+
+
+async def _apply_site_patches(site_dir: str, patches: Any) -> tuple[str, str]:
+    """Apply every patch or none of them. Returns (summary, error)."""
+    items, err = _parse_site_patches(patches)
+    if err:
+        return "", err
+    if not items:
+        return "", "patches must list at least one {path, find, replace}"
+    texts: dict[str, str] = {}
+    notes: list[str] = []
+    for item in items:
+        rel = item["path"]
+        if rel not in texts:
+            target = _site_child_path(site_dir, rel)
+            if target is None or not target.is_file():
+                return "", f"{rel} not found. Use action=list."
+            try:
+                texts[rel] = target.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                return "", f"reading {rel}: {exc}"
+        text = texts[rel]
+        find = item["find"]
+        if find not in text:
+            return "", (
+                f"`find` text is not in {rel} — it must match byte-for-byte. "
+                "Use action=read to see the current file."
+            )
+        hits = text.count(find)
+        if item["all"]:
+            texts[rel] = text.replace(find, item["replace"])
+            notes.append(f"{rel} ({hits} occurrence(s))")
+        else:
+            texts[rel] = text.replace(find, item["replace"], 1)
+            left = f", {hits - 1} more left" if hits > 1 else ""
+            notes.append(f"{rel}{left}")
+    for rel, updated in texts.items():
+        werr = await _write_site_file(site_dir, rel, updated.encode("utf-8"))
+        if werr:
+            return "", werr
+    return ", ".join(notes), ""
 
 
 
@@ -161,13 +213,15 @@ class CreateSiteTool(Tool):
 
     def get_description(self):
         return (
-            f"Publish at {self.base_url}/<name>/. Create a fresh design unless asked for a house style; "
-            "ship finished content and working controls, not placeholders, lorem ipsum or a loading shell. "
+            f"Publish a static site at {self.base_url}/<name>/. "
+            "Call site_guide once before a new page or app. "
+            "Ship finished, responsive content and working controls — not lorem, placeholders, or a loading shell. "
             "Params: name, title, body (complete index.html) OR url (fetch HTML), files "
             '({"path":"content"}), backend (default false), encoding, permanent. '
-            "Static HTML/CSS/JS is first-class. backend=true only enables the simple KV API: "
-            "anyone with the URL can write it, so never store secrets or personal data there. "
-            "Use site_server (SQLite in /data) for private/per-user data or custom backends."
+            "backend=true only enables the public KV API: anyone with the URL can write it, "
+            "so never store secrets or personal data there. "
+            "Use site_server for private data or custom backends. "
+            "After this returns, edit_site action=check, then site_test, and fix what they report."
         )
 
     async def _fetch_site_html(self, url: str) -> str:
@@ -509,6 +563,7 @@ class CreateSiteTool(Tool):
             # Placeholders shipped in the HTML are invisible in a 200 response
             # and in a screenshot of a page that has not mounted, so they are
             # named here where the model cannot miss them.
+            result += _site_check_suffix(site_dir, slug)
             shortfalls = _site_placeholder_warnings(body, extra_files)
             if shortfalls:
                 result += (
@@ -614,13 +669,14 @@ class EditSiteTool(_SiteOwnedTool):
 
     def get_description(self):
         return (
-            "Edit your published site's frontend HTML/CSS/JS at its existing URL, not by recreating it. "
-            "Actions: list (files, sizes and running Python backend); read (complete file, optional "
-            "start_line skips earlier lines; don't reread files already obtained); write (replace/add, "
-            "default path index.html, or files={...} for several); replace (find/replace; all=true "
-            "replaces every occurrence); delete; rename; backend (on/off/status/clear KV, not Python); "
-            "extend. Python backend code uses site_server write/replace/read. Params: name, action, "
-            "path, content, files, find, replace, all, title, encoding, backend, permanent, start_line."
+            "Edit your site in place, not by recreating it. "
+            "Actions: list; read (start_line skips earlier lines); write (path or files={...}); "
+            "replace (one find/replace, or patches=[{path,find,replace,all}] for several files at once); "
+            "check (syntax, missing local files, empty page, unwired controls — no browser); "
+            "delete; rename; backend (KV on/off/status/clear, not Python); extend. "
+            "Python backends use site_server. "
+            "Params: name, action, path, content, files, patches, find, replace, all, title, "
+            "encoding, backend, permanent, start_line."
         )
 
     @_locked_site_action
@@ -634,6 +690,7 @@ class EditSiteTool(_SiteOwnedTool):
         files: Any = None,
         find: str | None = None,
         replace: str | None = None,
+        patches: Any = None,
         all: Any = None,
         replace_all: Any = None,
         title: str | None = None,
@@ -662,6 +719,13 @@ class EditSiteTool(_SiteOwnedTool):
                 return f"Error: site '{slug}' belongs to someone else"
             site_read_loop_guard(message, key="", label="", action=act)
         url = f"{self.base_url}/{slug}/"
+
+        if act in {"check", "validate", "lint"}:
+            try:
+                report = site_validate.format_directory_check(site_dir, slug)
+            except Exception as exc:
+                return f"Error: site check failed ({type(exc).__name__})"
+            return f"{url}\n{report}"
 
         if act in {"list", "ls", "files", "status"}:
             tree = _site_tree(site_dir)
@@ -774,9 +838,21 @@ class EditSiteTool(_SiteOwnedTool):
             return (
                 f"Wrote {', '.join(written)} → {url}"
                 + api_note
+                + _site_check_suffix(site_dir, slug)
                 + _site_graph_note(self.bot, slug)
             )
-        if act in {"replace", "patch", "sub"}:
+        if act in {"replace", "patch", "sub", "patches"}:
+            if patches is not None or act == "patches":
+                if find:
+                    return "Error: use patches or find/replace, not both."
+                summary, perr = await _apply_site_patches(site_dir, patches)
+                if perr:
+                    return f"Error: {perr}"
+                return (
+                    f"Patched {summary} → {url}"
+                    + _site_check_suffix(site_dir, slug)
+                    + _site_graph_note(self.bot, slug)
+                )
             rel = _safe_site_relpath(path or "index.html")
             if not rel:
                 return f"Error: bad path {path!r}"
@@ -813,6 +889,7 @@ class EditSiteTool(_SiteOwnedTool):
                 )
             return (
                 f"Patched {rel}{extra} → {url}"
+                + _site_check_suffix(site_dir, slug)
                 + _site_graph_note(self.bot, slug)
             )
 
@@ -829,7 +906,11 @@ class EditSiteTool(_SiteOwnedTool):
                 target.unlink()
             except OSError as e:
                 return f"Error deleting {rel}: {e}"
-            return f"Deleted {rel} from {slug}." + _site_graph_note(self.bot, slug)
+            return (
+                f"Deleted {rel} from {slug}."
+                + _site_check_suffix(site_dir, slug)
+                + _site_graph_note(self.bot, slug)
+            )
 
         if act in {"rename", "title", "retitle"}:
             if not title:
@@ -872,7 +953,7 @@ class EditSiteTool(_SiteOwnedTool):
 
         return (
             f"Error: unknown action '{act}'. Use list, read, write, replace, "
-            "delete, rename, backend, or extend."
+            "check, delete, rename, backend, or extend."
         )
 
 class DeleteSiteTool(_SiteOwnedTool):
@@ -1532,3 +1613,23 @@ class HostFileTool(Tool):
             "it — you can see the embed/link. To turn HTML into an editable "
             f'site use create_site(name="{slug}", title="...", url="{public_url}").'
         )
+
+
+class SiteGuideTool(Tool):
+    """On-demand playbook for a page or mini-app. Not part of the standing prompt."""
+
+    tool_name = "site_guide"
+    returns_result = True
+    ends_turn = False
+    side_effects = False
+
+    def get_description(self):
+        return (
+            "On-demand playbook for a polished, responsive, interactive website or mini-app "
+            "(game, tool, dashboard, calculator, landing page). "
+            "Call once before create_site or a redesign. No parameters. "
+            "Returns layout, interaction, file, and API rules that are not in the normal chat prompt."
+        )
+
+    async def execute(self, message: Message, **kwargs) -> str:
+        return site_validate.SITE_GUIDE

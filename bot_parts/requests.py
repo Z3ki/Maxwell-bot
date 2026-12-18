@@ -374,7 +374,10 @@ class RequestPipelineMixin:
         args = arguments or {}
         action = str(args.get("action") or "list").strip().lower()
         site_read = canonical in {"edit_site", "site_server"} and (
-            action in {"list", "ls", "files", "read", "cat", "get", "status", "info", "logs", "log", "tail"}
+            action in {
+                "list", "ls", "files", "read", "cat", "get", "status", "info",
+                "logs", "log", "tail", "check", "validate", "lint",
+            }
             or (canonical == "site_server" and action == "request"
                 and str(args.get("method") or "GET").upper() in {"GET", "HEAD", "OPTIONS"})
         )
