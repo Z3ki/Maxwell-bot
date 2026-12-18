@@ -32,7 +32,9 @@ WORKER_EMPTY_RESPONSE_RETRIES = 2
 _inside_worker = ContextVar("maxwell_inside_task_worker", default=False)
 _FAMILIES = {
     "shell": frozenset({"shell"}),
-    "website": frozenset({"create_site", "edit_site", "list_sites", "site_server"}),
+    "website": frozenset({
+        "create_site", "edit_site", "list_sites", "site_server", "site_guide", "site_test",
+    }),
     "research": frozenset({"web_search", "fetch_url"}),
 }
 

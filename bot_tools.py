@@ -72,6 +72,7 @@ from plugins.sites.impl import DeleteSiteTool  # noqa: F401
 from plugins.sites.impl import SiteServerTool  # noqa: F401
 from plugins.sites.impl import ListSitesTool  # noqa: F401
 from plugins.sites.impl import HostFileTool  # noqa: F401
+from plugins.sites.impl import SiteGuideTool  # noqa: F401
 from plugins.web.impl import WebSearchTool  # noqa: F401
 from plugins.web.impl import FetchUrlTool  # noqa: F401
 from plugins.media.impl import SeeImageTool  # noqa: F401

@@ -283,6 +283,7 @@ def test_private_visibility_blocks_public_side_effects(name):
     "name, args",
     [
         ("edit_site", {"action": "read"}),
+        ("edit_site", {"action": "check"}),
         ("edit_site", {}),  # default action is list
         ("site_server", {"action": "logs"}),
         ("site_server", {"action": "request", "method": "get"}),
