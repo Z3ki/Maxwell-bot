@@ -1337,6 +1337,33 @@ def test_sse_ttft_counts_gemini_reasoning_details(monkeypatch):
     assert merged["choices"][0]["message"]["content"] == "ok"
 
 
+def test_reasoning_effort_none_is_learned_and_resent_as_off():
+    provider = OpenAICompatibleProvider(
+        "http://reasoning.test/v1", "picky-reasoning-model", 10, 0.5
+    )
+    provider.available = True
+    session = FakeSequenceSession(
+        [
+            FakeErrorResponse(
+                400,
+                '{"error":{"message":"Invalid option: expected one of \\"off\\"|\\"low\\"","type":"invalid_request_error","param":"reasoning_effort"}}',
+            ),
+            FakeResponse(),
+        ]
+    )
+    provider._session = session
+
+    async def run():
+        message = await provider.generate_chat_completion(
+            [{"role": "user", "content": "hi"}], disable_reasoning=True
+        )
+        assert message["content"] == "ok"
+
+    asyncio.run(run())
+    assert session.payloads[0]["reasoning_effort"] == "none"
+    assert session.payloads[1]["reasoning_effort"] == "off"
+
+
 def test_stream_options_rejected_is_learned_and_resent():
     provider = OpenAICompatibleProvider("http://primary.test/v1", "picky-model", 10, 0.5)
     provider.available = True

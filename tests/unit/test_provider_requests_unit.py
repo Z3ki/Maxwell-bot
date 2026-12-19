@@ -143,6 +143,12 @@ def chat(p, **kwargs):
         ("https://api.example.test/", "https://api.example.test/v1"),
         ("https://api.example.test/v2", "https://api.example.test/v2"),
         ("https://h.test/api/v1/", "https://h.test/api/v1"),
+        (
+            "https://api.commandcode.ai/provider/v1/chat/completions",
+            "https://api.commandcode.ai/provider/v1",
+        ),
+        ("https://api.example.test/chat/completions", "https://api.example.test/v1"),
+        ("https://h.test/v1/chat/completions/", "https://h.test/v1"),
         ("localhost:11434", "localhost:11434/v1"),
         ("", ""),
         ("   ", ""),
@@ -855,6 +861,23 @@ def test_policy_and_stream_option_classification():
     assert not rules._is_policy_block_text("a normal reply")
     assert rules._is_stream_options_rejected(400, "unknown field stream_options")
     assert not rules._is_stream_options_rejected(500, "stream_options")
+
+
+def test_reasoning_effort_rejection_classification():
+    body = json.dumps(
+        {
+            "error": {
+                "message": 'Invalid option: expected one of "off"|"low"|"medium"|"high"|"xhigh"|"max"',
+                "type": "invalid_request_error",
+                "param": "reasoning_effort",
+            }
+        }
+    )
+    assert rules.reasoning_effort_rejected(400, body)
+    assert not rules.reasoning_effort_rejected(500, body)
+    assert not rules.reasoning_effort_rejected(
+        400, '{"error":{"message":"bad request"}}'
+    )
 
 
 def test_forbidden_body_fields_never_drops_required_fields():
