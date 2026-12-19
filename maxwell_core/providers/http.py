@@ -122,6 +122,11 @@ def normalize_base_url(base_url: str) -> str:
     base = (base_url or "").strip().rstrip("/")
     if not base:
         return base
+    completion_suffix = "/chat/completions"
+    if base.lower().endswith(completion_suffix):
+        base = base[: -len(completion_suffix)].rstrip("/")
+        if not base:
+            return base
     _, _, rest = base.partition("://")
     if not rest:  # no scheme: treat the whole thing as a host
         rest = base

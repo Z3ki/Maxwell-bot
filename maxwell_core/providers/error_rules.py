@@ -224,6 +224,29 @@ def _is_stream_options_rejected(status: int, error_text: str) -> bool:
     return "stream_options" in text or "include_usage" in text
 
 
+def reasoning_effort_rejected(status: int, error_text: str) -> bool:
+    """A host validated reasoning_effort against an enum that lacks "none".
+
+    Command Code accepts off|low|medium|high|xhigh|max and answers 400
+    ("Invalid option: expected one of ...", param reasoning_effort) for the
+    "none" this client sends to disable reasoning. Callers retry with "off".
+    """
+    if status not in (400, 422):
+        return False
+    text = (error_text or "").lower()
+    if "reasoning_effort" not in text:
+        return False
+    return any(
+        marker in text
+        for marker in (
+            "invalid option",
+            "expected one of",
+            "invalid value",
+            "must be one of",
+        )
+    )
+
+
 # Body fields a chat completion cannot drop and still be a chat completion.
 _REQUIRED_BODY_FIELDS = frozenset(
     {"model", "messages", "stream", "max_tokens", "tools", "tool_choice"}

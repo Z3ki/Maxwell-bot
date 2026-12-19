@@ -88,6 +88,7 @@ from maxwell_core.providers.error_rules import (
     _is_content_policy_block as _is_content_policy_block,
     _is_media_unsupported_error as _is_media_unsupported_error,
     _is_stream_options_rejected as _is_stream_options_rejected,
+    reasoning_effort_rejected,
     context_output_limit,
     forbidden_body_fields,
     maximum_output_limit,
@@ -103,6 +104,11 @@ logger = logging.getLogger(__name__)
 # Learned per base URL and model. BYOK builds a new client for every request,
 # so an instance dict would make every message repeat the same 422.
 _REJECTED_BODY_FIELDS: dict[tuple[str, str], set[str]] = {}
+
+# Hosts that validate reasoning_effort against an enum without "none"
+# (Command Code: off|low|medium|high|xhigh|max). Learned per base URL and
+# model like _REJECTED_BODY_FIELDS because BYOK builds a new client per call.
+_REASONING_EFFORT_OFF: set[tuple[str, str]] = set()
 
 # When an endpoint returns a 429 (rate-limited / usage-exhausted), we temporarily
 # steer traffic away from it for this long instead of retrying it in the same
@@ -691,8 +697,14 @@ class OpenAICompatibleProvider(ChatProvider):
             # which is why reasoning kept streaming even with
             # disable_reasoning=True. Emit both shapes so the same payload
             # works across compatible servers without destination presets.
-            data["reasoning_effort"] = "none"
-            data["reasoning"] = {"effort": "none"}
+            disabled_effort = (
+                "off"
+                if (endpoint.base_url, str(data.get("model") or ""))
+                in _REASONING_EFFORT_OFF
+                else "none"
+            )
+            data["reasoning_effort"] = disabled_effort
+            data["reasoning"] = {"effort": disabled_effort}
             data["thinking"] = {"type": "disabled", "budget_tokens": 0}
         elif "kimi-k2.7" in str(data.get("model") or "").lower():
             # OpenCode Go's kimi-k2.7-code rejects reasoning_effort=none
@@ -1591,6 +1603,24 @@ class OpenAICompatibleProvider(ChatProvider):
                                 max_attempts = attempt + 1
                             recovery_endpoint = endpoint
                             continue
+                        if (
+                            reasoning_effort_rejected(resp.status, raw_error_text)
+                            and data.get("reasoning_effort") == "none"
+                        ):
+                            constraint = (
+                                endpoint.base_url,
+                                str(data.get("model") or ""),
+                            )
+                            if constraint not in _REASONING_EFFORT_OFF:
+                                _REASONING_EFFORT_OFF.add(constraint)
+                                logger.warning(
+                                    "Provider endpoint %s rejected reasoning_effort=none; resending with off",
+                                    endpoint.name,
+                                )
+                                if attempt >= max_attempts:
+                                    max_attempts = attempt + 1
+                                recovery_endpoint = endpoint
+                                continue
                         rejected = forbidden_body_fields(resp.status, raw_error_text)
                         if rejected:
                             constraint = (endpoint.base_url, str(data.get("model") or ""))
