@@ -10,6 +10,7 @@ Pinned dependencies:
 - Java **21.0.12.1 LTS** (Temurin JRE, digest-pinned): correct cgroup v2 resource detection on newer Linux kernels.
 - Python `lavalink==5.11.1`: sends the mandatory DAVE `channelId` voice field.
 - YouTube Source plugin snapshot `2be8e54` (September 2026, after 1.18.2): iOS playback and the cipher fetch fix. 1.18.2 answers many videos with "requires login" and cannot extract the WEB signature on this host.
+- `yt-cipher` image digest `sha256:8e6bcbc043d948fb6da0c096de7d2497010928d70d2ae603fce3adb40e736c28` (2026-12-21): bundles the EJS solvers for YouTube's current player script. Stale `:master` images from August 2026 answer `/resolve_url` with HTTP 500 `a.addOnDisposeCallback is not a function`, which fails the cipher client and leaves every other YouTube client rejected.
 
 References: [Lavalink changelog](https://lavalink.dev/changelog/v4), [Python client releases](https://github.com/Devoxin/Lavalink.py/releases), [YouTube plugin configuration](https://github.com/lavalink-devs/youtube-source/blob/2be8e542d3f6f178e048dca565892684c2e40177/README.md#plugin).
 
@@ -21,7 +22,7 @@ For the Linux host-network Compose deployment, set strong independent random `LA
 docker compose -f docker-compose.yml -f docker-compose.music.yml up -d --build
 ```
 
-The audio REST/WebSocket port binds only to host loopback `127.0.0.1:2333`. No public reverse proxy is needed. The node has authenticated health checks, bounded logs, 1 GiB RAM and 1.5 CPU limits. Maxwell waits for the node health check at startup. The audio container needs outbound HTTPS and Discord voice UDP; do not block its outbound audio traffic. Do not publish its port to the internet. Generic HTTP/local audio sources are disabled at the node to prevent URL-fetch abuse.
+The `yt-cipher` image is pinned by tag and digest in both music compose files; when YouTube ships a new player script, refresh that digest and recreate `lavalink` and `yt-cipher` together (they share a network namespace). The audio REST/WebSocket port binds only to host loopback `127.0.0.1:2333`. No public reverse proxy is needed. The node has authenticated health checks, bounded logs, 1 GiB RAM and 1.5 CPU limits. Maxwell waits for the node health check at startup. The audio container needs outbound HTTPS and Discord voice UDP; do not block its outbound audio traffic. Do not publish its port to the internet. Generic HTTP/local audio sources are disabled at the node to prevent URL-fetch abuse.
 
 The image copies the unchanged pinned Lavalink artifacts onto the maintained Java runtime. Java 18 incorrectly detects the CPU/memory controllers on this host's newer kernel ([OpenJDK JDK-8347811](https://bugs.openjdk.org/browse/JDK-8347811)), sizing GC workers for the host rather than the container quota. Java 21 detects the 1.5-CPU/1-GiB limits; `JAVA_TOOL_OPTIONS` explicitly retains G1 GC instead of switching to serial GC for the small container. Under these limits, G1 uses two parallel workers and one concurrent worker.
 

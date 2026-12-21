@@ -1,5 +1,6 @@
 """Lock in Docker hardening and the slim/multi-stage image contract."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,3 +106,14 @@ def test_shell_requires_explicit_gvisor_platform_and_isolated_network():
         assert not safe, args
 
 
+def test_music_cipher_image_is_digest_pinned():
+    images = set()
+    for name in ("docker-compose.music.yml", "docker-compose.dev.music.yml"):
+        match = re.search(
+            r"^\s*image:\s*(ghcr\.io/kikkia/yt-cipher:master@sha256:[0-9a-f]{64})\s*$",
+            (ROOT / name).read_text(),
+            re.MULTILINE,
+        )
+        assert match, f"{name} misses the digest-pinned yt-cipher image"
+        images.add(match.group(1))
+    assert len(images) == 1
