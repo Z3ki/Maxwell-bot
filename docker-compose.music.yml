@@ -1,7 +1,10 @@
 # Linux/host-network Maxwell: docker compose -f docker-compose.yml -f docker-compose.music.yml up -d --build
 services:
   yt-cipher:
-    image: ghcr.io/kikkia/yt-cipher:master
+    # Digest-pinned: its bundled EJS solvers must match YouTube's current
+    # player script; stale :master images fail /resolve_url with
+    # "addOnDisposeCallback is not a function" and break every client.
+    image: ghcr.io/kikkia/yt-cipher:master@sha256:8e6bcbc043d948fb6da0c096de7d2497010928d70d2ae603fce3adb40e736c28
     restart: unless-stopped
     init: true
     # Share Lavalink's network namespace. Container-to-container traffic on
