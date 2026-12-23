@@ -1,10 +1,10 @@
 # Maxwell reliability research — historical snapshot and current status
 
-> Historical snapshot: even sections labeled “current” reflect the time of this refresh. In particular, the active conversation memory is now transcript/FTS-based, not the `rag_memory.py` vector-retrieval implementation described below; `shell` is also exempt from the tainted-turn destructive-tool gate. See [docs/MEMORY_RELIABILITY.md](docs/MEMORY_RELIABILITY.md) and [SECURITY.md](SECURITY.md) for current behavior.
+> Historical snapshot: even sections labeled “current” reflect the time of this refresh. In particular, the active conversation memory is now transcript/FTS-based, not the `rag_memory.py` vector-retrieval implementation described below; `shell` is also exempt from the tainted-turn destructive-tool gate. See [docs/MEMORY_RELIABILITY.md](../MEMORY_RELIABILITY.md) and [SECURITY.md](../../SECURITY.md) for current behavior.
 
 The original version of this file was a deep reliability review dated **2026-07-10**. It was useful at the time, but it described an older codebase as if it were still current. Several central claims in that review are now obsolete.
 
-This file is retained as a research entry point, not as a source of current architecture truth. For current deployment/runtime behavior, start with [README.md](README.md), [docs/OVERVIEW.md](docs/OVERVIEW.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), and the newer [docs/AUDIT.md](docs/AUDIT.md).
+This file is retained as a research entry point, not as a source of current architecture truth. For current deployment/runtime behavior, start with [README.md](../../README.md), [docs/OVERVIEW.md](../OVERVIEW.md), [docs/CONFIGURATION.md](../CONFIGURATION.md), and the newer [docs/AUDIT.md](../AUDIT.md).
 
 ## Major historical claims that are no longer current
 
@@ -48,7 +48,7 @@ The current codebase includes a broader set of explicit reliability controls tha
 - Container supervision and bounded shutdown behavior.
 - Autofix test isolation that fails closed when the configured test container cannot be used safely.
 
-See [docs/AUDIT.md](docs/AUDIT.md) for the 2026-09 audit snapshot and its explicitly listed remaining risks.
+See [docs/AUDIT.md](../AUDIT.md) for the 2026-09 audit snapshot and its explicitly listed remaining risks.
 
 ## Current tool-output protections
 
@@ -60,7 +60,7 @@ The `maxwell_extras` plugin also includes visible-output guarding and rich `/max
 
 Tools marked destructive are blocked when the current turn has been tainted by fetched/web content. A fresh user message starts a clean turn. The old manual-confirmation override flow was removed; the taint gate is fail-closed for that turn.
 
-This reduces one class of indirect prompt-injection risk but does not make arbitrary web content trusted. Review [SECURITY.md](SECURITY.md) before enabling powerful tools in hostile/public environments.
+This reduces one class of indirect prompt-injection risk but does not make arbitrary web content trusted. Review [SECURITY.md](../../SECURITY.md) before enabling powerful tools in hostile/public environments.
 
 ## Current state and persistence caveats
 
