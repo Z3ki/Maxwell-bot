@@ -22,7 +22,7 @@ websites and `GEMINI_IMAGE_MODEL` for HD images. Add `--with-shell` for the
 shell backend.
 Autonomous personality/background activity is removed; user-configured schedules and requested jobs are available. The tts tool speaks with Mistral Voxtral when `MISTRAL_API_KEY` is set. `reference` accepts an attachment or a direct public HTTP(S) audio/video URL; `reference_audio_url` is an explicit URL alias. URLs need not be attached and can be found online. Use permitted voice samples. The full sample is sent without local byte/duration caps, and the provider validates it. References are never saved. REM, context fact extraction, automatic memory summaries and automatic code repair have been removed. Scoped recent conversation history and user-requested subagent jobs remain available. Live RAG, embedding workers, entity/graph retrieval and bot-wide request concurrency caps are removed. Message quotas are disabled by default but can be enabled by an operator.
 
-The default installs an unreleased `main` snapshot, pinned to the commit resolved at installation. For version `0.1.11`, select `--version v0.1.11`; see [versioned installation](docs/INSTALL.md#versioned-installation-and-releases) and [GitHub Releases](https://github.com/Z3ki/Maxwell-bot/releases). Add `--with-shell` on a Linux Docker host that should run the public shell sandbox.
+The default installs an unreleased `main` snapshot, pinned to the commit resolved at installation. For version `0.1.18`, select `--version v0.1.18`; see [versioned installation](docs/INSTALL.md#versioned-installation-and-releases) and [GitHub Releases](https://github.com/Z3ki/Maxwell-bot/releases). Add `--with-shell` on a Linux Docker host that should run the public shell sandbox.
 
 Before running it, create a bot in the Discord Developer Portal and enable the privileged gateway intents **Message Content**, **Server Members**, and **Presence**. The setup machine needs Git, curl, and Python 3. Maxwell itself runs in Docker. On supported Linux systems the installer can install Docker; on macOS/Windows use Docker Desktop.
 
@@ -253,7 +253,7 @@ docs/PLUGINS.md         Plugin development API
 - [GitHub projects](docs/GITHUB_PROJECTS.md)
 - [Agent life](docs/LIVING_AGENT.md)
 
-`CONTEXT_MEMORY_ANALYSIS.md` and `RELIABILITY_RESEARCH.md` are retained as historical/research entry points, but their current-status sections replace obsolete architecture claims and point back to the live implementation/docs.
+`docs/history/CONTEXT_MEMORY_ANALYSIS.md` and `docs/history/RELIABILITY_RESEARCH.md` are retained as historical/research entry points, but their current-status sections replace obsolete architecture claims and point back to the live implementation/docs.
 
 ## Development checks
 

@@ -2,6 +2,10 @@
 # Keep the authenticated operator API on a separate origin from generated sites.
 # The operator API and user settings dashboard have separate origins.
 # Replace all example hosts; set MAXWELL_DASHBOARD_URL=https://dashboard.maxwell.example.com.
+# The reverse_proxy blocks below bind to loopback, so set
+# MAXWELL_TRUSTED_PROXIES=127.0.0.1,::1 in .env to trust the client address
+# Caddy puts in X-Forwarded-For. Never list addresses that can reach the API
+# without passing through Caddy.
 dashboard.maxwell.example.com {
 	header X-Frame-Options "DENY"
 	header X-Content-Type-Options "nosniff"

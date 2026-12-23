@@ -5,8 +5,6 @@
 - Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is opt-in and guarded (see 0.1.16). See `docs/STANDBY.md`.
 - Export sparse `bot_control.json` overrides by merging primary defaults, and merge `blacklist.json` into standby `ignore_users`. Missing or malformed blacklist input fails closed.
 
-## Unreleased
-
 ## 0.1.18 — 2026-12-18
 
 - Answer other Discord bots and webhooks when they @mention Maxwell, reply to him, or DM him, using the same rules as people. `reply_to_bots` now defaults on; set it false to ignore them again. Maxwell still never replies to his own messages. Bot and webhook authors cannot use owner or admin tools, even if a display name matches an owner or the id is listed as an admin.

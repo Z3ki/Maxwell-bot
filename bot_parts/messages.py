@@ -1048,7 +1048,7 @@ class MessagesMixin:
                                 cmd["result"] = "plugin manager missing"
                             else:
                                 name = str(cmd.get("plugin") or "").strip()
-                                is_global = bool(cmd.get("is_global", True))
+                                is_global = parse_bool(cmd.get("is_global"), True)
                                 user_id = cmd.get("user_id")
                                 if typ == "plugin_enable":
                                     cmd["result"] = pm.enable_plugin(
@@ -1074,7 +1074,7 @@ class MessagesMixin:
                             else:
                                 cmd["result"] = pm.install_from_path(
                                     str(cmd.get("path") or ""),
-                                    replace=bool(cmd.get("replace")),
+                                    replace=parse_bool(cmd.get("replace")),
                                 )
                         elif typ == "plugin_uninstall":
                             pm = getattr(self, "plugin_manager", None)
