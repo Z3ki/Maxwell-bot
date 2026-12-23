@@ -60,8 +60,12 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install -r requirements-dev.txt
+      # pillow <=13.0.0: CVE-2026-137940 has no fixed release yet (13.1.0
+      # unreleased; ImageMath unused here). Remove when pillow >=13.1.0 is on PyPI.
       - name: Known-vulnerable dependencies (pip-audit)
-        run: pip-audit --progress-spinner off -r requirements.txt -r requirements-dev.txt
+        run: >-
+          pip-audit --progress-spinner off --ignore-vuln CVE-2026-137940
+          -r requirements.txt -r requirements-dev.txt
       # Medium+ severity and confidence. Findings that predate this gate are
       # recorded in .bandit-baseline.json; anything new fails the job.
       - name: Static security scan (bandit, new findings only)
