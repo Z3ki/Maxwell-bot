@@ -242,6 +242,11 @@ handle /dev/u/* {
 Schedules live in `data/plugins/schedules/schedules.sqlite3`. A runner checks
 every 20 seconds and starts each due schedule as a background subagent job, so
 schedules also need Premium task workers (`premium_task_workers_enabled`).
+A finished run posts the result itself, with no owner ping and no title line.
+If a channel run fails, Maxwell DMs the owner a short note; if that DM cannot
+be sent, the same short note goes to the channel. DM schedules report both
+success and failure in the DM. Existing schedule rows keep working with no
+manual migration.
 `get_configuration` returns the resolved shell, storage, schedule and site
 limits for the requester.
 

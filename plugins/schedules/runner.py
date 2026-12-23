@@ -221,11 +221,14 @@ class ScheduleRunner:
             return
         if not await asyncio.to_thread(self.store.claimed, row):
             return
-        header = (
-            f"⏰ **{row['name']}**" if row["dm"] else f"⏰ <@{uid}> **{row['name']}**"
-        )
+        # The name is kept on the job for a short failure note. Success posts
+        # are the worker result alone: no clock, no owner ping, no title line.
         result = await manager.submit(
-            engine, message, [{"task": task_text(row, now)}], header=header, direct=True
+            engine,
+            message,
+            [{"task": task_text(row, now)}],
+            header=str(row["name"] or ""),
+            direct=True,
         )
         try:
             data = json.loads(result)
