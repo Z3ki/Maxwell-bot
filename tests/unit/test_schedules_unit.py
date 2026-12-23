@@ -272,7 +272,7 @@ def test_runner_starts_a_job_and_advances(tmp_path):
     bot = _bot()
     asyncio.run(ScheduleRunner(bot, store).tick())
     message, tasks, header, direct = bot._task_jobs.calls[0]
-    assert direct and "news" in header and "<@" not in header
+    assert direct and header == "news" and "<@" not in header and "⏰" not in header
     assert "summarise news" in tasks[0]["task"]
     assert message.channel.id == 4242 and message.author.id == int(UID)
     saved = store.get(UID, row["id"])
@@ -472,6 +472,32 @@ def test_direct_job_report_is_posted_whole():
     assert format_job(row) == report
     normal = {"id": "j", "state": "completed", "reports": [{"report": report}]}
     assert "details" not in format_job(normal)
+
+
+def test_direct_empty_and_failed_jobs_stay_plain():
+    empty = {"id": "j", "state": "completed", "direct": True, "reports": []}
+    assert format_job(empty) == "Nothing to report."
+    failed = {
+        "id": "abcdef123456",
+        "state": "incomplete",
+        "direct": True,
+        "schedule_name": "daily tech news digest",
+        "last_tool": "web_search",
+        "tool_calls": 3,
+        "reports": [
+            {
+                "status": "failed",
+                "report": "Worker job failed; partial changes may remain.",
+            }
+        ],
+    }
+    text = format_job(failed)
+    assert text == 'Scheduled run "daily tech news digest" didn\'t finish.'
+    assert "Subagent" not in text
+    assert "Last tool" not in text
+    assert "Worker job failed" not in text
+    unnamed = {"id": "j", "state": "failed", "direct": True, "reports": []}
+    assert format_job(unnamed) == "Scheduled run a schedule didn't finish."
 
 
 def test_record_does_not_resume_a_schedule_paused_mid_run(tmp_path):
@@ -852,3 +878,156 @@ def test_prompt_edit_during_submit_still_advances_the_firing(tmp_path):
     assert saved["enabled"] is False
     assert saved["next_run"] is None
     assert saved["prompt"] == "edited prompt"
+
+
+def test_channel_runner_keeps_the_schedule_name_without_a_ping(tmp_path):
+    store = _store(tmp_path)
+    row = _add(
+        store,
+        name="daily tech news digest",
+        dm=False,
+        channel_id="77",
+        guild_id="5",
+    )
+    member = SimpleNamespace(id=int(UID))
+    guild = SimpleNamespace(id=5, get_member=lambda uid: member, me=None)
+    channel = SimpleNamespace(
+        id=77,
+        guild=guild,
+        permissions_for=lambda _user: SimpleNamespace(
+            view_channel=True, send_messages=True
+        ),
+    )
+    bot = _bot()
+    bot.get_channel = lambda cid: channel
+    asyncio.run(ScheduleRunner(bot, store).tick())
+    message, _tasks, header, direct = bot._task_jobs.calls[0]
+    assert direct and header == "daily tech news digest"
+    assert "<@" not in header and "⏰" not in header
+    assert message.channel.id == 77 and message.guild.id == 5
+    assert store.get(UID, row["id"])["runs"] == 1
+
+
+def _schedule_job(
+    tmp_path, *, guild=True, state="completed", report="Here is today's digest."
+):
+    from plugins.maxwell_extras.task_jobs import Job, TaskJobs, WorkerMessage
+
+    destination = SimpleNamespace(id=77, send=AsyncMock())
+    dm = SimpleNamespace(id=4242, send=AsyncMock())
+    author = SimpleNamespace(
+        id=int(UID),
+        dm_channel=dm,
+        create_dm=AsyncMock(return_value=dm),
+    )
+    message = SimpleNamespace(
+        author=author,
+        channel=destination,
+        guild=SimpleNamespace(id=5) if guild else None,
+        id=1,
+        created_at=datetime.now(timezone.utc),
+        content="",
+        attachments=[],
+        response_visibility="public",
+    )
+    bot = SimpleNamespace(_control={}, tools={})
+    manager = TaskJobs(bot, tmp_path / "plugins/maxwell_extras/task_jobs.sqlite3")
+    row = {
+        "id": "abcdef123456",
+        "user_id": UID,
+        "source_id": "1",
+        "channel_id": "77",
+        "guild_id": "5" if guild else "",
+        "private": 0,
+        "kinds": "task",
+        "created_at": time.time(),
+        "updated_at": time.time(),
+        "state": state,
+        "delivery": "pending",
+        "effects": 0,
+    }
+    manager.store.create(row, time.time())
+    engine = SimpleNamespace(_eligible=AsyncMock(return_value=True))
+    job = Job(
+        row,
+        WorkerMessage(message),
+        engine,
+        header="daily tech news digest",
+        direct=True,
+    )
+    job.reports = [
+        {"status": "reported" if state == "completed" else "failed", "report": report}
+    ]
+    job.row["state"] = state
+    return manager, job, destination, dm
+
+
+def test_scheduled_success_posts_the_result_without_a_header(tmp_path):
+    manager, job, destination, dm = _schedule_job(tmp_path)
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_awaited_once()
+    text = destination.send.await_args.args[0]
+    assert text == "Here is today's digest."
+    assert "⏰" not in text and "<@" not in text
+    assert "daily tech news digest" not in text
+    mentions = destination.send.await_args.kwargs["allowed_mentions"]
+    assert mentions.to_dict() == {"parse": []}
+    dm.send.assert_not_awaited()
+    assert job.row["delivery"] == "sent"
+
+
+def test_channel_schedule_failure_dms_the_owner(tmp_path):
+    manager, job, destination, dm = _schedule_job(
+        tmp_path,
+        state="incomplete",
+        report="Worker job failed; partial changes may remain.",
+    )
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_not_awaited()
+    dm.send.assert_awaited_once()
+    text = dm.send.await_args.args[0]
+    assert text == 'Scheduled run "daily tech news digest" didn\'t finish.'
+    assert "Subagent" not in text and "Last tool" not in text
+    assert dm.send.await_args.kwargs["allowed_mentions"].to_dict() == {"parse": []}
+    assert job.row["delivery"] == "sent"
+
+
+def test_channel_schedule_failure_falls_back_to_a_short_channel_note(tmp_path):
+    manager, job, destination, dm = _schedule_job(
+        tmp_path,
+        state="failed",
+        report="Worker job failed; partial changes may remain.",
+    )
+    dm.send.side_effect = RuntimeError("dms closed")
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_awaited_once()
+    text = destination.send.await_args.args[0]
+    assert text == 'Scheduled run "daily tech news digest" didn\'t finish.'
+    assert destination.send.await_args.kwargs["allowed_mentions"].to_dict() == {
+        "parse": []
+    }
+    assert job.row["delivery"] == "sent"
+
+
+def test_dm_schedule_success_still_posts_to_the_dm(tmp_path):
+    manager, job, destination, dm = _schedule_job(tmp_path, guild=False)
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_awaited_once()
+    assert destination.send.await_args.args[0] == "Here is today's digest."
+    dm.send.assert_not_awaited()
+    assert job.row["delivery"] == "sent"
+
+
+def test_dm_schedule_failure_posts_a_short_note(tmp_path):
+    manager, job, destination, dm = _schedule_job(
+        tmp_path,
+        guild=False,
+        state="incomplete",
+        report="Worker job failed; partial changes may remain.",
+    )
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_awaited_once()
+    text = destination.send.await_args.args[0]
+    assert text == 'Scheduled run "daily tech news digest" didn\'t finish.'
+    dm.send.assert_not_awaited()
+    assert job.row["delivery"] == "sent"

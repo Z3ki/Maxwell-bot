@@ -98,7 +98,8 @@ class ScheduleTool(Tool):
     def get_description(self) -> str:
         return (
             "Premium scheduled background prompts post results here or in DMs: recurring checks, "
-            "digests, site updates or one-time follow-ups. create needs a prompt plus cron (repeat) "
+            "digests, site updates or one-time follow-ups. Results post as the answer itself, "
+            "without pinging the owner. create needs a prompt plus cron (repeat) "
             "or at (once); pass the user's timezone (ask if unknown; default UTC). The later run has "
             "no chat context, so specify exactly what to do and report. list shows IDs, next runs and "
             "last results; edit/pause/resume/delete take id. "

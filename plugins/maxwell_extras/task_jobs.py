@@ -89,8 +89,9 @@ class Job:
     artifacts: list = field(default_factory=list)
     kept: list = field(default_factory=list)
     unsent: list = field(default_factory=list)
-    # Scheduled wake-ups: a line above the result, and the worker's whole
-    # answer goes out because the user asked for exactly that output.
+    # Scheduled wake-ups: header holds the schedule name for failure notes.
+    # Success posts send the worker's whole answer, because the user asked
+    # for exactly that output.
     header: str = ""
     direct: bool = False
 
@@ -108,6 +109,8 @@ class Job:
             result["unsent"] = list(self.unsent)
         if self.direct:
             result["direct"] = True
+            if self.header:
+                result["schedule_name"] = self.header
         if report:
             result["reports"] = self.reports
         return result
@@ -463,11 +466,11 @@ class TaskJobs:
                 return
             await asyncio.sleep(0.1)
 
-    async def _remember_delivery(self, job, text: str) -> None:
+    async def _remember_delivery(self, job, text: str, *, channel=None) -> None:
         """The channel post is not a new user turn, so store it for the main model."""
         remember = getattr(self.bot, "add_message_to_memory", None)
         message = job.message
-        channel = getattr(message, "channel", None)
+        channel = channel if channel is not None else getattr(message, "channel", None)
         if not callable(remember) or channel is None:
             return
         user = getattr(self.bot, "user", None)
@@ -578,6 +581,9 @@ class TaskJobs:
                 )
                 return
         await self._send_reported_files(job)
+        if job.direct:
+            await self._deliver_schedule(job)
+            return
         head = strip_internal_context(job.header) + "\n" if job.header else ""
         text = strip_internal_context(head + format_job(job.view(), limit=1850 - len(head)))
         if not text.strip():
@@ -612,6 +618,54 @@ class TaskJobs:
         await asyncio.to_thread(
             self.store.update, job.row["id"], delivery=job.row["delivery"]
         )
+
+    async def _deliver_schedule(self, job) -> None:
+        """Post a scheduled result without pinging, and keep failures readable."""
+        completed = str(job.row.get("state") or "") == "completed"
+        text = strip_internal_context(format_job(job.view(), limit=1850))
+        if not text.strip():
+            job.row["delivery"] = "suppressed"
+            await asyncio.to_thread(self.store.update, job.row["id"], delivery="suppressed")
+            return
+        destination = job.message.channel
+        channel_failure = (not completed) and getattr(job.message, "guild", None) is not None
+        try:
+            if channel_failure and await self._dm_schedule_owner(job, text):
+                job.row["delivery"] = "sent"
+                await asyncio.to_thread(
+                    self.store.update, job.row["id"], delivery=job.row["delivery"]
+                )
+                return
+            await destination.send(
+                text, allowed_mentions=discord.AllowedMentions.none()
+            )
+            job.row["delivery"] = "sent"
+            await self._remember_delivery(job, text)
+        except Exception as exc:
+            job.row["delivery"] = "failed"
+            logger.warning("Scheduled delivery failed (%s)", type(exc).__name__)
+        await asyncio.to_thread(
+            self.store.update, job.row["id"], delivery=job.row["delivery"]
+        )
+
+    async def _dm_schedule_owner(self, job, text: str) -> bool:
+        """Tell the owner a channel schedule failed, without posting internals."""
+        author = getattr(job.message, "author", None)
+        if author is None:
+            return False
+        try:
+            channel = getattr(author, "dm_channel", None)
+            if channel is None:
+                create_dm = getattr(author, "create_dm", None)
+                if not callable(create_dm):
+                    return False
+                channel = await create_dm()
+            await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+        except Exception:
+            logger.warning("Could not DM the owner about a failed schedule")
+            return False
+        await self._remember_delivery(job, text, channel=channel)
+        return True
 
     async def inspect(self, uid, *, message=None, job_id=None, include_channel=False):
         uid = str(uid)
@@ -848,10 +902,14 @@ def format_job(row, *, limit=1850):
         if raw_body and not body and not note:
             return ""
         if not raw_body:
-            body = "Done."
+            body = "Nothing to report."
         if len(body) + len(note) > limit:
             body = body[: max(0, limit - len(note) - 1)].rstrip() + "…"
         return (body + note)[:limit]
+    if row.get("direct"):
+        name = " ".join(str(row.get("schedule_name") or "").split())
+        label = f'"{name}"' if name else "a schedule"
+        return f"Scheduled run {label} didn't finish."[:limit]
     if str(row.get("state") or "") == "completed":
         reports = row.get("reports") or []
         results = []
