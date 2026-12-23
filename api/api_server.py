@@ -64,6 +64,7 @@ from control_defaults import (  # noqa: E402
     KNOWN_TOOLS,
     HISTORY_DEFAULT_MIGRATION,
     migrate_history_default,
+    parse_bool,
 )
 from utils import (  # noqa: E402 - fd-safe atomic writes
     FileLock,
@@ -2445,7 +2446,7 @@ async def plugins_enable(request):
         # A JSON array/string is syntactically valid but has no keys; treat it
         # as an empty body instead of raising AttributeError into a 500.
         body = {}
-    is_global = bool(body.get("is_global", True))
+    is_global = parse_bool(body.get("is_global"), True)
     cmd_id, err = await _queue_command(
         "plugin_enable",
         extra={"plugin": name, "is_global": is_global, "user_id": body.get("user_id")},
@@ -2465,7 +2466,7 @@ async def plugins_disable(request):
             body = await request.json()
     if not isinstance(body, dict):
         body = {}
-    is_global = bool(body.get("is_global", True))
+    is_global = parse_bool(body.get("is_global"), True)
     cmd_id, err = await _queue_command(
         "plugin_disable",
         extra={"plugin": name, "is_global": is_global, "user_id": body.get("user_id")},
@@ -2513,7 +2514,7 @@ async def plugins_install(request):
         return _json_response({"error": "path is required"}, 400)
     cmd_id, err = await _queue_command(
         "plugin_install",
-        extra={"path": path, "replace": bool(body.get("replace"))},
+        extra={"path": path, "replace": parse_bool(body.get("replace"))},
     )
     if err:
         return _json_response({"error": err}, 409)
