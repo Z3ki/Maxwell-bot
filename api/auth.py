@@ -4,8 +4,8 @@ Configuration comes from api.config without circular imports.
 """
 
 import base64
-import contextlib
 import hmac
+import ipaddress
 import os
 import re
 import time
@@ -86,36 +86,81 @@ def _needs_auth(request) -> bool:
     return request.method != "OPTIONS"
 
 
-def _get_client_ip(request) -> str:
-    """Extract client IP. Only trust X-Forwarded-For when MAXWELL_TRUST_PROXY=1."""
-    trust_proxy = os.getenv("MAXWELL_TRUST_PROXY", "").strip().lower() in {
+def _trusted_proxy_networks() -> list:
+    """Networks whose X-Forwarded-For header is trusted.
+
+    MAXWELL_TRUSTED_PROXIES is a comma-separated list of IPs/CIDRs naming the
+    reverse proxies in front of the API. The legacy MAXWELL_TRUST_PROXY flag
+    (used alone) only trusts loopback.
+    """
+    raw = os.getenv("MAXWELL_TRUSTED_PROXIES", "").strip()
+    if not raw and os.getenv("MAXWELL_TRUST_PROXY", "").strip().lower() in {
         "1",
         "true",
         "yes",
         "on",
-    }
-    if trust_proxy:
-        forwarded = request.headers.get("X-Forwarded-For", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return getattr(request, "remote", None) or "unknown"
+    }:
+        raw = "127.0.0.1,::1"
+    networks = []
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def _parse_ip(value: str):
+    """Return the parsed address, or None when unparseable."""
+    try:
+        return ipaddress.ip_address(value.strip())
+    except ValueError:
+        return None
+
+
+def _is_trusted_proxy(value: str, networks: list) -> bool:
+    ip = _parse_ip(value)
+    if ip is None:
+        return False
+    return any(ip in network for network in networks)
+
+
+def _get_client_ip(request) -> str:
+    """Extract the client IP, honoring X-Forwarded-For only from a trusted proxy.
+
+    When the direct peer is a trusted proxy, walk X-Forwarded-For from the
+    right and return the first hop that is not itself a trusted proxy, so a
+    client-supplied left-hand entry cannot spoof its address.
+    """
+    remote = getattr(request, "remote", None) or "unknown"
+    networks = _trusted_proxy_networks()
+    if not networks or not _is_trusted_proxy(remote, networks):
+        return remote
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    for hop in reversed(forwarded.split(",")):
+        hop = hop.strip()
+        if _parse_ip(hop) is None:
+            continue
+        if not _is_trusted_proxy(hop, networks):
+            return hop
+    return remote
 
 
 def _safe_compare(a: str, b: str) -> bool:
     """Length-safe constant-time compare (avoid 500 length oracle)."""
     if a is None or b is None:
         return False
-    a = str(a)
-    b = str(b)
-    if len(a) != len(b):
-        dummy = a if len(a) >= len(b) else b
-        with contextlib.suppress(Exception):
-            hmac.compare_digest(dummy, dummy)
+    # hmac.compare_digest rejects non-ASCII str; compare UTF-8 bytes instead.
+    a_bytes = str(a).encode("utf-8", "surrogatepass")
+    b_bytes = str(b).encode("utf-8", "surrogatepass")
+    if len(a_bytes) != len(b_bytes):
+        dummy = a_bytes if len(a_bytes) >= len(b_bytes) else b_bytes
+        hmac.compare_digest(dummy, dummy)
         return False
-    try:
-        return hmac.compare_digest(a, b)
-    except Exception:
-        return False
+    return hmac.compare_digest(a_bytes, b_bytes)
 
 
 def _cleanup_auth_failures():
@@ -181,24 +226,18 @@ async def _auth_middleware_unless_login(request, handler):
             return _json_response({"error": "too many attempts, try again later"}, 429)
         return await handler(request)
     if _needs_auth(request):
-        # Authenticate first. Rate-limiting valid sessions (or every request
-        # before credentials are checked) lets an unauthenticated client lock
-        # the operator API, especially behind a proxy that shares one IP.
+        # Rate-limit before any credential check. Checking credentials first
+        # would make the status code an oracle: over the limit a wrong
+        # credential gets 429 while a correct one still gets 200.
+        if _check_rate_limit(request):
+            return _json_response({"error": "too many attempts, try again later"}, 429)
         _load_admin_creds()
         if _has_admin_auth(request):
             pass
         elif not ADMIN_USER or not ADMIN_PASSWORD:
-            if _check_rate_limit(request):
-                return _json_response(
-                    {"error": "too many attempts, try again later"}, 429
-                )
             _record_auth_failure(request)
             return _json_response({"error": "admin auth not configured"}, 503)
         else:
-            if _check_rate_limit(request):
-                return _json_response(
-                    {"error": "too many attempts, try again later"}, 429
-                )
             _record_auth_failure(request)
             return _json_response({"error": "unauthorized"}, 401)
     resp = await handler(request)
