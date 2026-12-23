@@ -51,12 +51,19 @@ in the same channel while workers continue; an unrelated chat turn, its deadline
 or its cancellation does not own the job. `manage_tasks` lets Maxwell check status
 or cancel a task when asked, scoped to that user and the current channel/visibility.
 The prompt includes a small status summary, not the task transcript. Do not poll
-or repeat progress unasked. One completed job produces one factual completion
-notification in its original context. Ordinary message replies notify the source
-author; everyone and role mentions stay disabled. Interaction follow-ups keep
-mentions disabled. Published-site completions use the successful site's tool-provided
-URL, for example `here you go: https://example.com/bot/my-site/`, rather than a
-long model-written description.
+or repeat progress unasked. Completion routing is selected per job:
+`route="orchestrator"` (the default) stores the full worker report, file notes
+and any URLs in the main model's channel memory without posting to the channel,
+so the main model decides whether and how to tell the user through its normal
+send path and permission checks; `route="direct_channel"` posts one factual
+completion notification to the original context and attaches reported files.
+Failed or incomplete orchestrator jobs return a brief failure summary to memory
+without posting. Schedules and legacy jobs keep direct-channel delivery.
+Ordinary message replies notify the source author; everyone and role mentions
+stay disabled. Interaction follow-ups keep mentions disabled. Published-site
+completions use the successful site's tool-provided URL, for example
+`here you go: https://example.com/bot/my-site/`, rather than a long
+model-written description.
 
 `/tasks` privately lists your own jobs across contexts, with refresh/cancel controls
 and an optional job ID. `/cancel` cancels your current chat request and your worker
@@ -66,15 +73,17 @@ already completed writes can remain. Main chat never borrows a worker-owned key
 or waits for that client's shutdown. Workers open their own personal connection
 instead of borrowing the chat turn's short-lived BYOK client.
 
-For application commands, completion keeps the original Public/Private visibility
-and uses that interaction's follow-up token while valid. Discord tokens expire
-after 15 minutes and user-only installations have a follow-up cap; see the
+For direct-channel application-command completions, the post keeps the original
+Public/Private visibility and uses that interaction's follow-up token while valid.
+Discord tokens expire after 15 minutes and user-only installations have a follow-up cap; see the
 [official interaction reference](https://github.com/discord/discord-api-docs/blob/main/developers/interactions/receiving-and-responding.mdx).
 An expired/failed follow-up is recorded, without sending a private result publicly,
 starting a DM or retrying an ambiguous send. Use a fresh `/tasks job_id:...` to
-retrieve the report privately. Ordinary message/DM tasks reply to the original
-channel; this never starts an unsolicited DM. Completion delivery is bounded to
-10 seconds and claimed durably before HTTP to avoid duplicate notifications.
+retrieve the report privately. Ordinary message/DM direct-channel tasks reply to
+the original channel; this never starts an unsolicited DM. Direct-channel completion
+delivery is bounded to 10 seconds and claimed durably before HTTP to avoid duplicate
+notifications. Orchestrator-routed jobs use the caller's memory path instead and
+never expire with an interaction token.
 
 Worker transcripts and task text exist only in memory while the job runs. Final
 reports remain in a bounded in-memory cache for up to one hour (at most 256 jobs,

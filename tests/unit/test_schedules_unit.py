@@ -246,12 +246,22 @@ def test_store_record_counts_and_respects_mid_run_edits(tmp_path):
 class FakeJobs:
     def __init__(self, result=None):
         self.calls = []
+        self.routes = []
         self.result = result or json.dumps({"id": "abcdef123456", "state": "queued"})
 
     async def submit(
-        self, engine, message, tasks, timeout_minutes=None, *, header="", direct=False
+        self,
+        engine,
+        message,
+        tasks,
+        timeout_minutes=None,
+        *,
+        header="",
+        direct=False,
+        route=None,
     ):
         self.calls.append((message, tasks, header, direct))
+        self.routes.append(route)
         return self.result
 
 
@@ -273,6 +283,7 @@ def test_runner_starts_a_job_and_advances(tmp_path):
     asyncio.run(ScheduleRunner(bot, store).tick())
     message, tasks, header, direct = bot._task_jobs.calls[0]
     assert direct and header == "news" and "<@" not in header and "⏰" not in header
+    assert bot._task_jobs.routes == ["direct_channel"]
     assert "summarise news" in tasks[0]["task"]
     assert message.channel.id == 4242 and message.author.id == int(UID)
     saved = store.get(UID, row["id"])
@@ -903,6 +914,7 @@ def test_channel_runner_keeps_the_schedule_name_without_a_ping(tmp_path):
     asyncio.run(ScheduleRunner(bot, store).tick())
     message, _tasks, header, direct = bot._task_jobs.calls[0]
     assert direct and header == "daily tech news digest"
+    assert bot._task_jobs.routes == ["direct_channel"]
     assert "<@" not in header and "⏰" not in header
     assert message.channel.id == 77 and message.guild.id == 5
     assert store.get(UID, row["id"])["runs"] == 1
