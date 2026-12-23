@@ -1,6 +1,6 @@
 # Maxwell context and memory architecture
 
-> Historical snapshot: this analysis describes the implementation at the time it was written. Consult the current code and [docs/MEMORY_RELIABILITY.md](docs/MEMORY_RELIABILITY.md) for present behavior.
+> Historical snapshot: this analysis describes the implementation at the time it was written. Consult the current code and [docs/MEMORY_RELIABILITY.md](../MEMORY_RELIABILITY.md) for present behavior.
 
 ## Active storage and retrieval
 
@@ -37,4 +37,4 @@ The active backend exposes channel/message statistics; it does not run a pending
 
 A disposable clone of the live database (12,318 original rows) built the new index in 117.02 ms. Scoped lookups averaged 0.53 ms, maximum 1.70 ms; an older topic was recalled, another guild was excluded, the recent prefix stayed stable and original rows remained intact. These are local storage/prompt checks, not evidence of better model answers or an unbounded memory capacity.
 
-See [docs/MEMORY_RELIABILITY.md](docs/MEMORY_RELIABILITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for runtime reliability and ownership.
+See [docs/MEMORY_RELIABILITY.md](../MEMORY_RELIABILITY.md) and [docs/ARCHITECTURE.md](../ARCHITECTURE.md) for runtime reliability and ownership.
