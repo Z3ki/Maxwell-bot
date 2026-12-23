@@ -260,6 +260,12 @@ class DelegateTaskTool(Tool):
                 "maximum": WORKER_TIMEOUT_MAX_SECONDS // 60,
                 "description": "Optional whole-job time budget in minutes. Default 120; use up to 240 for very big builds.",
             },
+            "route": {
+                "type": "string",
+                "enum": ["orchestrator", "direct_channel"],
+                "default": "orchestrator",
+                "description": "Where the finished report goes. orchestrator (default) returns it to your context so you decide whether and how to tell the user; direct_channel posts the report and attaches named files to the channel on completion.",
+            },
         },
         "required": ["tasks"],
         "additionalProperties": False,
@@ -283,11 +289,14 @@ class DelegateTaskTool(Tool):
             "Workers use the caller's tools and a dedicated personal worker connection, chat BYOK, operator "
             "worker model, or default AI in that order. Steps and time are bounded: default 120 "
             "minutes, timeout_minutes up to 240. A background job ID returns immediately; keep "
-            "chatting, never poll or wait this turn. Completion returns to this context; use "
-            "manage_tasks for status or requested cancellation. Do not duplicate work or change "
-            "the same files while a job runs. Workers cannot message chat or delegate recursively. "
-            "Reported files attach on completion and, with persistent storage, survive sandbox resets "
-            "in /storage/jobs/<job id>/. Reports may be partial; check results before claiming success."
+            "chatting, never poll or wait this turn. Completion reports return to your context by "
+            "default (route=orchestrator) without posting to the channel, so you decide whether and how "
+            "to tell the user; use route=direct_channel to post the result and attach named files "
+            "automatically. Use manage_tasks for status or requested cancellation. Do not duplicate "
+            "work or change the same files while a job runs. Workers cannot message chat or delegate "
+            "recursively. Reported files are kept in /storage/jobs/<job id>/ when persistent storage "
+            "is available, surviving sandbox resets; send them with send_file. Reports may be partial; "
+            "check results before claiming success."
         )
 
     async def _eligible(self, message):
@@ -309,14 +318,20 @@ class DelegateTaskTool(Tool):
             )
         return True
 
-    async def execute(self, message, tasks=None, timeout_minutes=None, **kwargs):
+    async def execute(
+        self, message, tasks=None, timeout_minutes=None, route="orchestrator", **kwargs
+    ):
         if _inside_worker.get():
             return "refused: workers cannot delegate recursively"
         manager = getattr(self.bot, "_task_jobs", None)
         if manager is None:
             return "Error: background task manager unavailable; no job started"
         return await manager.submit(
-            self, message, tasks, timeout_minutes=timeout_minutes
+            self,
+            message,
+            tasks,
+            timeout_minutes=timeout_minutes,
+            route=route,
         )
 
     async def run(self, message, tasks=None, timeout_minutes=None, **kwargs):
@@ -769,8 +784,8 @@ class DelegateTaskTool(Tool):
                     elif name == "shell" and args.get("files"):
                         refusal = (
                             "Error: subagents do not attach files directly. Leave the file in /storage "
-                            "(or /workspace) and name its full path in your final message; it is "
-                            "attached automatically. Continue the task."
+                            "(or /workspace) and name its full path in your final message so the "
+                            "coordinator can send or link it. Continue the task."
                         )
                     if refusal:
                         completed.append({"tool": name or "unknown", "status": "error"})

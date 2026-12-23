@@ -26,7 +26,15 @@ class TaskJobStore:
                 kinds TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL,
                 state TEXT NOT NULL, effects INTEGER NOT NULL DEFAULT 0,
                 delivery TEXT NOT NULL DEFAULT 'pending', tool_calls INTEGER NOT NULL DEFAULT 0,
+                route TEXT NOT NULL DEFAULT 'direct_channel',
                 UNIQUE(user_id,source_id))""")
+            if "route" not in {
+                column["name"] for column in db.execute("PRAGMA table_info(jobs)")
+            }:
+                # Old rows predate routing and keep the old direct-post behavior.
+                db.execute(
+                    "ALTER TABLE jobs ADD COLUMN route TEXT NOT NULL DEFAULT 'direct_channel'"
+                )
             if recover:
                 db.execute(
                     "UPDATE jobs SET state='interrupted', updated_at=? WHERE state IN ('queued','running','cancelling')",
@@ -46,6 +54,7 @@ class TaskJobStore:
                 yield db
 
     def create(self, row, started_at):
+        row = {**row, "route": row.get("route") or "direct_channel"}
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if not owned_write_allowed(self.root, row["user_id"], started_at):
@@ -57,7 +66,7 @@ class TaskJobStore:
             if existing:
                 return dict(existing)
             db.execute(
-                "INSERT INTO jobs(id,user_id,source_id,channel_id,guild_id,private,kinds,created_at,updated_at,state) VALUES(?,?,?,?,?,?,?,?,?,'queued')",
+                "INSERT INTO jobs(id,user_id,source_id,channel_id,guild_id,private,kinds,created_at,updated_at,state,route) VALUES(?,?,?,?,?,?,?,?,?,'queued',?)",
                 tuple(
                     row[k]
                     for k in (
@@ -70,6 +79,7 @@ class TaskJobStore:
                         "kinds",
                         "created_at",
                         "updated_at",
+                        "route",
                     )
                 ),
             )

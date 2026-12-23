@@ -229,6 +229,7 @@ class ScheduleRunner:
             [{"task": task_text(row, now)}],
             header=str(row["name"] or ""),
             direct=True,
+            route="direct_channel",
         )
         try:
             data = json.loads(result)
