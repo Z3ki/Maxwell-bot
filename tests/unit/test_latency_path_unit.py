@@ -185,30 +185,18 @@ def test_journal_status_writes_skip_full_fsync(tmp_path, monkeypatch):
 
 def test_turn_context_is_skipped_for_suppressed_receipts():
     from bot_parts.messages import MessagesMixin
+    from tests.factories import make_stub_bot, make_stub_message
 
-    bot = SimpleNamespace(
-        user=SimpleNamespace(id=9),
+    bot = make_stub_bot(
         _control={"reply_to_bots": False, "reply_mentions": True, "reply_groups": True},
         _dm_replies_allowed=lambda _message: False,
-        _directly_addressed=lambda message: bool(getattr(message, "mentions", None)),
-        _is_same_user_interrupt=lambda _message: False,
-    )
-    channel = SimpleNamespace(id=22)
-    guild_message = SimpleNamespace(
-        author=SimpleNamespace(id=11, bot=False),
-        channel=channel,
-        guild=SimpleNamespace(id=33),
-        mentions=[],
     )
     # Not a discord.Guild channel type, so the helper treats a bare object
     # with a guild as a guild message via message.guild.
+    guild_message = make_stub_message()
     assert MessagesMixin._message_needs_turn_context(bot, guild_message) is False
-    bot_message = SimpleNamespace(
-        author=SimpleNamespace(id=8, bot=True),
-        channel=channel,
-        guild=SimpleNamespace(id=33),
-        mentions=[bot.user],
-        webhook_id=None,
+    bot_message = make_stub_message(
+        author=SimpleNamespace(id=8, bot=True), mentions=[bot.user]
     )
     assert MessagesMixin._message_needs_turn_context(bot, bot_message) is False
     guild_message.mentions = [bot.user]
