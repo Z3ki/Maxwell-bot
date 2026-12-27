@@ -85,7 +85,7 @@ def _safe_object(value):
     return value if isinstance(value, dict) else {}
 
 
-def _coerce_int(value, default: int) -> int:
+def _coerce_int(value, default) -> int:
     try:
         return int(value) if value is not None else default
     except (TypeError, ValueError):
