@@ -3,17 +3,27 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    LATE_EMBED_WAIT_SECONDS,
+    MaxwellBot,
+    SimpleNamespace,
+    _coerce_utc_datetime,
+    asyncio,
+    contextlib,
+    discord,
+    hashlib,
+    hydrate_turn_context,
+    json,
+    logger,
+    message_combined_content,
+    preserve_message_delivery,
+    time,
+)
+
 from context_hydration import requester_can_read_history
 from utils import actor_is_admin
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
 
 class MessageUpdatesMixin:
 

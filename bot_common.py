@@ -440,6 +440,30 @@ _PER_CHANNEL_STATE_CAPS = {
     "_emoji_grid_shown": 500,
 }
 
+class BoundedStateDict(dict):
+    """Per-channel/per-user state dict that evicts its oldest keys past a cap.
+
+    The cap lives on the dict, so a new state map cannot become a slow leak
+    just because nobody remembered to add it to `_PER_CHANNEL_STATE_CAPS`.
+    Eviction is insertion order (dict order), oldest half first.
+    """
+
+    def __init__(self, cap: int, *args, **kwargs):
+        self.cap = max(1, int(cap))
+        super().__init__(*args, **kwargs)
+        if len(self) > self.cap:
+            self._evict()
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        if len(self) > self.cap:
+            self._evict()
+
+    def _evict(self):
+        for old in list(self)[: len(self) - self.cap]:
+            super().__delitem__(old)
+
+
 MAX_VISUAL_MEMORY_IMAGES = 5
 # Keep visual carryover short. Long-lived image payloads make the model randomly
 # talk about old screenshots in unrelated replies. That bug is creepy as hell.

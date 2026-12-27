@@ -3,15 +3,41 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    BYOK_BUDGET_EXEMPT_TOOLS,
+    BYOK_TOOL_CALL_LIMIT,
+    MaxwellBot,
+    MessageQuotaExceeded,
+    OPERATOR_MAILBOX_TOOLS,
+    PUBLIC_RUNTIME_BLOCKED_TOOLS,
+    RESULT_TOOL_NAMES,
+    _REQUEST_TERMINAL,
+    _current_byok_tool_budget,
+    _current_inbound,
+    _current_inbound_effects,
+    _current_inbox_notices,
+    _current_request_provider,
+    aiohttp,
+    asyncio,
+    begin_generated_files,
+    begin_web_references,
+    cancel_once,
+    contextlib,
+    discord,
+    guild_capability_for_tool,
+    hydration_value,
+    is_user_install_message,
+    json,
+    logger,
+    math,
+    reset_generated_files,
+    reset_web_references,
+    resolve_unanswered_interaction,
+    time,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 from utils import actor_is_admin
 

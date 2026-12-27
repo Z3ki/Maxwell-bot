@@ -3,15 +3,47 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    MIME_MAP,
+    MaxwellBot,
+    Path,
+    TEXT_ATTACHMENT_MAX_BYTES,
+    _IMAGE_FETCH_UA,
+    _current_inbound,
+    _decode_readable_text,
+    _is_safe_url,
+    _is_text_attachment,
+    _is_youtube_url,
+    _owner_audio_input_enabled,
+    _safe_int,
+    aiohttp,
+    asyncio,
+    base64,
+    clean_media_url,
+    communicate_process,
+    discord,
+    discord_attachment_key,
+    discord_message_link,
+    hashlib,
+    html,
+    inspect,
+    io,
+    is_gif_page_url,
+    iter_message_payloads,
+    logger,
+    media_urls_in_text,
+    message_combined_content,
+    parse_bool,
+    re,
+    refresh_discord_media_url,
+    render_discord_context_text,
+    resolve_discord_message,
+    tempfile,
+    urljoin,
+    urlparse,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 from bot_parts._compat import (  # noqa: F401
     _get_shared_session,

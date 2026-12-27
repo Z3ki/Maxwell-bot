@@ -18,6 +18,8 @@ python -m pip check
 ```
 
 `requirements-dev.txt` provides pytest, coverage, ruff, mypy, pip-audit, and bandit.
+`requirements.lock` is the pinned runtime set generated from `requirements.txt` by
+`make lock` (pip-compile, Python 3.12). Refresh it when runtime deps change.
 
 ## Checks
 

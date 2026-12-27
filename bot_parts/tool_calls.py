@@ -3,7 +3,62 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    DM_BLOCKED_TOOLS,
+    FileLock,
+    KNOWN_TOOL_NAMES,
+    MaxwellBot,
+    OPERATOR_MAILBOX_TOOLS,
+    PUBLIC_RUNTIME_BLOCKED_TOOLS,
+    Path,
+    REPLY_BURST_TOOL_NAMES,
+    RESULT_TOOL_NAMES,
+    TOOL_PROTOCOL,
+    _CONFIRM_TTL_SECONDS,
+    _GATED_MOD_TOOLS,
+    _GLOBAL_IDENTITY_TOOLS,
+    _MAX_TAINTED_MESSAGES,
+    _atomic_json_write_sync,
+    _inactive_game_tools,
+    _is_private_chat,
+    _make_tool_progress,
+    _message_created_at_iso,
+    _mod_tool_refusal,
+    _mod_tools_allowed,
+    _prepare_tool_params,
+    _tool_denial_text,
+    _tool_results_need_followup,
+    asyncio,
+    build_openai_tools,
+    contextlib,
+    contract_groups,
+    datetime,
+    discord,
+    elide_tool_calls_for_history,
+    ensure_web_references,
+    extract_reasoning,
+    guild_capability_for_tool,
+    is_discord_thread,
+    is_hidden_progress_tool,
+    is_permission_denied_result,
+    json,
+    logger,
+    normalize_native_tool_calls,
+    notify_owner,
+    parse_bool,
+    re,
+    recover_text_tool_calls,
+    result_contract,
+    returns_result,
+    sanitize_media_memory,
+    strip_media_payloads,
+    strip_model_artifact_leaks,
+    strip_tool_payload_leaks,
+    time,
+    timezone,
+)
+
 import time as _metrics_time
 import usage_metrics
 from contextvars import ContextVar
@@ -40,13 +95,6 @@ class _LoadTools:
 
 
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
 
 from bot_parts._compat import (  # noqa: F401
     record_reasoning,
