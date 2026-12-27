@@ -3,16 +3,20 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    MAX_VISUAL_MEMORY_IMAGES,
+    MEDIA_CONTEXT_USES,
+    MaxwellBot,
+    PRIOR_VISUAL_REFERENCE_RE,
+    VISUAL_REFERENCE_RE,
+    _safe_int,
+    iter_message_snapshots,
+    logger,
+    parse_bool,
+)
+
 from context_hydration import requester_can_read_history
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
 
 class MediaContextMixin:
 

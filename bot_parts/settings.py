@@ -3,17 +3,37 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    DEAD_CONTROL_KEYS,
+    DEFAULT_CONTROL,
+    FREE_MESSAGE_LIMIT,
+    FREE_WINDOW_SECONDS,
+    Path,
+    _atomic_json_write_sync,
+    _owner_audio_input_enabled,
+    _read_json,
+    _safe_int,
+    _str_set,
+    asyncio,
+    configured_admin_ids,
+    contextlib,
+    datetime,
+    discord,
+    json,
+    logger,
+    parse_bool,
+    parse_int,
+    re,
+    shutil,
+    site_backend,
+    site_server,
+    site_test,
+    timezone,
+)
+
 from utils import FileLock
 from control_defaults import HISTORY_DEFAULT_MIGRATION, migrate_history_default
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
 
 class SettingsMixin:
 

@@ -3,16 +3,20 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    discord,
+    hydration_value,
+    is_user_install_message,
+    iter_message_snapshots,
+    logger,
+    message_reference_is_forward,
+    process_name,
+    re,
+    render_discord_context_text,
+)
+
 from context_hydration import requester_can_read_history, strip_addressing_mentions
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
 
 class AddressingMixin:
 

@@ -3,15 +3,72 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    BYOK_TOOL_CALL_LIMIT,
+    DEFAULT_CONTROL,
+    FileLock,
+    MaxwellBot,
+    MessageQuotaExceeded,
+    Path,
+    ProviderEmptyResponseError,
+    ProviderUsageExhaustedError,
+    SITE_READ_LOOP_MARKER,
+    _REQUEST_TERMINAL,
+    _RETIRED_PREFIX_COMMANDS,
+    _apply_send_followup_guard,
+    _atomic_json_write_sync,
+    _auto_format_discord,
+    _current_request_provider,
+    _format_user_error,
+    _is_safe_url,
+    _is_unknown_reference_error,
+    _make_tool_progress,
+    _only_promise_results,
+    _safe_int,
+    _sanitize_visible_reply,
+    _should_skip_plaintext_after_send,
+    _spawn_background,
+    _tool_results_need_followup,
+    _turn_sent_message,
+    aiohttp,
+    apply_inbox_action,
+    asyncio,
+    begin_inflight,
+    cast,
+    contextlib,
+    contract_groups,
+    datetime,
+    discord,
+    end_inflight,
+    ensure_web_references,
+    hydrate_turn_context,
+    hydration_value,
+    is_pointer_only,
+    is_user_install_message,
+    iter_message_payloads,
+    json,
+    logger,
+    logging,
+    math,
+    merge_followup_media,
+    message_combined_content,
+    message_has_visible_payload,
+    message_reference_is_forward,
+    message_text_without_mentions,
+    notify_owner,
+    os,
+    parse_bool,
+    re,
+    reference_payload_usable,
+    render_discord_context_text,
+    time,
+    timezone,
+    trim_tool_tail,
+    typing_suspend,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 from bot_parts._compat import (  # noqa: F401
     _get_shared_session,
@@ -144,6 +201,38 @@ class MessagesMixin:
                 if v and v[-1] > now - 3600
             }
 
+    def _channel_gate(self, message) -> tuple[bool, str | None]:
+        """Channel-level reply gate shared by admission and its reason.
+
+        Returns (allowed, reason). Unknown channels get (False, None) so the
+        caller keeps its old "not a room we answer in" behaviour.
+        """
+        channel = getattr(message, "channel", None)
+        if isinstance(channel, discord.DMChannel):
+            if self._dm_replies_allowed(message):
+                return True, None
+            return False, "dm_replies_disabled"
+        if isinstance(channel, discord.GroupChannel):
+            if self._control.get("reply_groups", True):
+                return True, None
+            return False, "group_replies_disabled"
+        if getattr(message, "guild", None) is not None:
+            if self._control.get("reply_mentions", True):
+                return True, None
+            return False, "mention_replies_disabled"
+        return False, None
+
+    def _cooldown_blocks_reply(self, message, cooldown_for_reply: bool) -> bool:
+        """One predicate for the per-user cooldown gate."""
+        author = getattr(message, "author", None)
+        return bool(
+            cooldown_for_reply
+            and author is not None
+            and not getattr(author, "bot", False)
+            and not self._directly_addressed(message)
+            and not self._is_same_user_interrupt(message)
+        )
+
     def _message_needs_turn_context(self, message) -> bool:
         """True when this receipt can become a model turn.
 
@@ -166,17 +255,8 @@ class MessagesMixin:
                     return False
             elif not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
                 return False
-        channel = getattr(message, "channel", None)
-        if isinstance(channel, discord.DMChannel):
-            if not self._dm_replies_allowed(message):
-                return False
-        elif isinstance(channel, discord.GroupChannel):
-            if not self._control.get("reply_groups", True):
-                return False
-        elif getattr(message, "guild", None) is not None:
-            if not self._control.get("reply_mentions", True):
-                return False
-        else:
+        allowed, _reason = self._channel_gate(message)
+        if not allowed:
             return False
         same = getattr(self, "_is_same_user_interrupt", None)
         if callable(same) and same(message):
@@ -190,13 +270,7 @@ class MessagesMixin:
             reason = self._bot_ping_block_reason(message)
             if reason is not None:
                 return reason
-        if (
-            cooldown_for_reply
-            and author is not None
-            and not getattr(author, "bot", False)
-            and not self._directly_addressed(message)
-            and not self._is_same_user_interrupt(message)
-        ):
+        if self._cooldown_blocks_reply(message, cooldown_for_reply):
             logger.info(
                 "Cooldown skip reply for user %s in %s (still stored to memory)",
                 getattr(author, "id", ""),
@@ -206,15 +280,8 @@ class MessagesMixin:
         channel = getattr(message, "channel", None)
         if isinstance(channel, discord.DMChannel):
             return "dm_replies_disabled"
-        if isinstance(channel, discord.GroupChannel):
-            if not self._control.get("reply_groups", True):
-                return "group_replies_disabled"
-            return None
-        if getattr(message, "guild", None) is not None:
-            if not self._control.get("reply_mentions", True):
-                return "mention_replies_disabled"
-            return None
-        return None
+        _allowed, reason = self._channel_gate(message)
+        return reason
 
     async def _store_live_message(self, message, channel_id: str) -> None:
         """Persist one inbound row without holding the lock across a reply."""
@@ -685,12 +752,11 @@ class MessagesMixin:
         # reach memory. Now it's applied here, AFTER storage but BEFORE
         # an LLM turn — so RAG keeps every message but the bot doesn't
         # burn provider calls replying to every rapid-fire text.
-        if cooldown_for_reply:
-            if not self._directly_addressed(message) and not self._is_same_user_interrupt(message):
-                logger.info(
-                    f"Cooldown skip reply for user {message.author.id} in {channel_id} (still stored to memory)"
-                )
-                return "cooldown"
+        if self._cooldown_blocks_reply(message, cooldown_for_reply):
+            logger.info(
+                f"Cooldown skip reply for user {message.author.id} in {channel_id} (still stored to memory)"
+            )
+            return "cooldown"
 
         if is_user_install_message(message):
             await self._dispatch_reply(message,
@@ -698,25 +764,23 @@ class MessagesMixin:
             directed=True,)
             return
 
+        allowed, gate_reason = self._channel_gate(message)
+        if not allowed:
+            return gate_reason
+
         if isinstance(message.channel, discord.DMChannel):
-            if not self._dm_replies_allowed(message):
-                return "dm_replies_disabled"
             await self._dispatch_reply(message,
             self._content_without_self_mention(message.content, message),
             directed=True,)
             return
 
         if isinstance(message.channel, discord.GroupChannel):
-            if not self._control.get("reply_groups", True):
-                return "group_replies_disabled"
             await self._maybe_live_reply(
                 message, self._content_without_self_mention(message.content, message)
             )
             return
 
         if message.guild:
-            if not self._control.get("reply_mentions", True):
-                return "mention_replies_disabled"
             clean = self._content_without_self_mention(message.content, message)
             # Bare @Maxwell with no extra text: still a turn. Do not
             # invent "look at this" — he should read the room (and any

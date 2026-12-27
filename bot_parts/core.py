@@ -3,15 +3,51 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    ChannelWorkQueues,
+    Config,
+    ConversationMemoryManager,
+    DEFAULT_CONTROL,
+    DISCORD_CHAT_PROTOCOL,
+    InboundDedup,
+    InboxStore,
+    KeyedLocks,
+    MAXWELL_BASE_KNOWLEDGE,
+    MISSING,
+    MessageQuota,
+    Path,
+    PluginManager,
+    ReplyQueue,
+    RequestJournal,
+    TOOL_PROTOCOL,
+    ThreadStore,
+    ToolCircuitBreaker,
+    Watermarks,
+    _BotBase,
+    _current_request_provider,
+    _discord_account_ids,
+    _owner_audio_input_enabled,
+    asyncio,
+    bot_intents,
+    commands,
+    configured_admin_ids,
+    contextlib,
+    discord,
+    drain_inflight,
+    drain_timeout_seconds,
+    fill_identity,
+    identity_values,
+    install_usage_commands,
+    logger,
+    os,
+    parse_birthday,
+    re,
+    shard_launch_kwargs,
+    time,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 class CoreMixin:
     def __init__(self, *, account_kind: str = "bot", planned_kinds: set[str] | None = None):
