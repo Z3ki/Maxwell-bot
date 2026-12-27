@@ -160,7 +160,11 @@ class MessagesMixin:
         if me is not None and getattr(author, "id", None) == me.id:
             return False
         if getattr(author, "bot", False):
-            if self._bot_ping_block_reason(message) is not None:
+            gate = getattr(self, "_bot_ping_block_reason", None)
+            if callable(gate):
+                if gate(message) is not None:
+                    return False
+            elif not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
                 return False
         channel = getattr(message, "channel", None)
         if isinstance(channel, discord.DMChannel):
