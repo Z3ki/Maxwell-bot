@@ -89,6 +89,28 @@ def _live_test_webhook(message):
 
 
 
+def _channel_gate(host, message) -> tuple[bool, str | None]:
+    """Channel-level reply gate shared by admission and its reason.
+
+    Returns (allowed, reason). Unknown channels get (False, None) so the
+    caller keeps its old "not a room we answer in" behaviour.
+    """
+    channel = getattr(message, "channel", None)
+    if isinstance(channel, discord.DMChannel):
+        if host._dm_replies_allowed(message):
+            return True, None
+        return False, "dm_replies_disabled"
+    if isinstance(channel, discord.GroupChannel):
+        if host._control.get("reply_groups", True):
+            return True, None
+        return False, "group_replies_disabled"
+    if getattr(message, "guild", None) is not None:
+        if host._control.get("reply_mentions", True):
+            return True, None
+        return False, "mention_replies_disabled"
+    return False, None
+
+
 class MessagesMixin:
 
     def _author_is_ignored(self, message) -> bool:
@@ -201,27 +223,6 @@ class MessagesMixin:
                 if v and v[-1] > now - 3600
             }
 
-    def _channel_gate(self, message) -> tuple[bool, str | None]:
-        """Channel-level reply gate shared by admission and its reason.
-
-        Returns (allowed, reason). Unknown channels get (False, None) so the
-        caller keeps its old "not a room we answer in" behaviour.
-        """
-        channel = getattr(message, "channel", None)
-        if isinstance(channel, discord.DMChannel):
-            if self._dm_replies_allowed(message):
-                return True, None
-            return False, "dm_replies_disabled"
-        if isinstance(channel, discord.GroupChannel):
-            if self._control.get("reply_groups", True):
-                return True, None
-            return False, "group_replies_disabled"
-        if getattr(message, "guild", None) is not None:
-            if self._control.get("reply_mentions", True):
-                return True, None
-            return False, "mention_replies_disabled"
-        return False, None
-
     def _cooldown_blocks_reply(self, message, cooldown_for_reply: bool) -> bool:
         """One predicate for the per-user cooldown gate."""
         author = getattr(message, "author", None)
@@ -255,7 +256,7 @@ class MessagesMixin:
                     return False
             elif not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
                 return False
-        allowed, _reason = self._channel_gate(message)
+        allowed, _reason = _channel_gate(self, message)
         if not allowed:
             return False
         same = getattr(self, "_is_same_user_interrupt", None)
@@ -280,7 +281,7 @@ class MessagesMixin:
         channel = getattr(message, "channel", None)
         if isinstance(channel, discord.DMChannel):
             return "dm_replies_disabled"
-        _allowed, reason = self._channel_gate(message)
+        _allowed, reason = _channel_gate(self, message)
         return reason
 
     async def _store_live_message(self, message, channel_id: str) -> None:
@@ -764,7 +765,7 @@ class MessagesMixin:
             directed=True,)
             return
 
-        allowed, gate_reason = self._channel_gate(message)
+        allowed, gate_reason = _channel_gate(self, message)
         if not allowed:
             return gate_reason
 
