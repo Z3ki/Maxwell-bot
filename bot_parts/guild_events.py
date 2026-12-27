@@ -3,15 +3,17 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    MaxwellBot,
+    asyncio,
+    channel_watch,
+    contextlib,
+    discord,
+    logger,
+    process_name,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 class GuildEventsMixin:
 

@@ -3,15 +3,27 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    MaxwellBot,
+    Path,
+    SimpleNamespace,
+    _REQUEST_TERMINAL,
+    _atomic_json_write_sync,
+    _current_inbound,
+    _current_inbox_notices,
+    asyncio,
+    contextlib,
+    datetime,
+    discord,
+    inbox_needs_decision,
+    json,
+    logger,
+    time,
+    timezone,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 class RecoveryMixin:
 

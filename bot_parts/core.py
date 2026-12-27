@@ -3,15 +3,53 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    Any,
+    BoundedStateDict,
+    _PER_CHANNEL_STATE_CAPS,
+    ChannelWorkQueues,
+    Config,
+    ConversationMemoryManager,
+    DEFAULT_CONTROL,
+    DISCORD_CHAT_PROTOCOL,
+    InboundDedup,
+    InboxStore,
+    KeyedLocks,
+    MAXWELL_BASE_KNOWLEDGE,
+    MISSING,
+    MessageQuota,
+    Path,
+    PluginManager,
+    ReplyQueue,
+    RequestJournal,
+    TOOL_PROTOCOL,
+    ThreadStore,
+    ToolCircuitBreaker,
+    Watermarks,
+    _BotBase,
+    _current_request_provider,
+    _discord_account_ids,
+    _owner_audio_input_enabled,
+    asyncio,
+    bot_intents,
+    commands,
+    configured_admin_ids,
+    contextlib,
+    discord,
+    drain_inflight,
+    drain_timeout_seconds,
+    fill_identity,
+    identity_values,
+    install_usage_commands,
+    logger,
+    os,
+    parse_birthday,
+    re,
+    shard_launch_kwargs,
+    time,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 class CoreMixin:
     def __init__(self, *, account_kind: str = "bot", planned_kinds: set[str] | None = None):
@@ -112,12 +150,12 @@ class CoreMixin:
         # Channels the bot most recently replied in -> timestamp. Autonomy reads
         # this to avoid re-engaging a conversation the bot already answered (the
         # "bot sees its own 15-min-old reply and posts again" loop).
-        self._last_bot_reply: dict[str, float] = {}
+        self._last_bot_reply: dict[str, float] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_last_bot_reply"])
         # Channel id -> monotonic timestamp of the bot's most recent successful
         # send (or reply). The slowmode handler uses this to compute how long
         # to wait before posting so we don't race Discord's per-channel
         # slowmode timer and get rate-limited (429) on a busy channel.
-        self._last_bot_send: dict[str, float] = {}
+        self._last_bot_send: dict[str, float] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_last_bot_send"])
         # Track calls for diagnostics without limiting or queueing inference.
         # Active calls: asyncio.Task -> "user" | "background"
         self._ai_call_kind: dict[asyncio.Task, str] = {}
@@ -126,7 +164,7 @@ class CoreMixin:
         # or guild cache (common for self-bots in larger servers).
         self._recent_users: dict[
             str, dict[str, str]
-        ] = {}  # channel_id -> {user_id: name}
+        ] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_recent_users"])  # channel_id -> {user_id: name}
         self._custom_status = None
         self._current_game = None
         # Intended Discord status (online/idle/dnd/invisible). Sleep
@@ -135,7 +173,7 @@ class CoreMixin:
         self._current_status = discord.Status.online
         self._sleep_wake_task: asyncio.Task | None = None
         self._sleep_presence_overlay = False
-        self._cooldowns: dict[str, float] = {}
+        self._cooldowns: dict[str, float] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_cooldowns"])
         # Other-bot ping budget: (bot_id, channel_id) -> last answer / recent
         # answer timestamps, for bot_ping_cooldown_seconds and
         # bot_ping_max_per_bot over bot_ping_window_seconds.
@@ -145,9 +183,9 @@ class CoreMixin:
         # lasts ~10s and refreshes while they keep composing. Live replies
         # and autonomy read this so Maxwell can wait instead of talking over
         # someone mid-sentence.
-        self._typing_users: dict[str, dict[str, dict]] = {}
+        self._typing_users: dict[str, dict[str, dict]] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_typing_users"])
         self._active_requests: dict[str, asyncio.Task] = {}
-        self._active_request_user: dict[str, str] = {}
+        self._active_request_user: dict[str, str] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_active_request_user"])
         # Shutdown stops new work, then waits for turns already running.
         self._draining = False
         self._background_workers_armed = False
@@ -166,7 +204,7 @@ class CoreMixin:
         # when channel A's tool posts output. Old code used a single
         # ``self._current_progress``; see _process_native_tool_calls
         # ``run_one`` for the per-channel keying.
-        self._current_progress_by_channel: dict[str, Any] = {}
+        self._current_progress_by_channel: dict[str, Any] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_current_progress_by_channel"])
         # One live `$ cmd` Discord message per user-message turn. Edited in
         # place for later shell calls on that turn; left in the channel when
         # the turn ends. The next user message posts a new one.
@@ -211,16 +249,16 @@ class CoreMixin:
         self._application_emojis: dict[str, str] = {}
         self._standard_stickers: dict[str, Any] = {}
         self._expression_refresh_task: asyncio.Task | None = None
-        self._media_context: dict[str, list[dict]] = {}
+        self._media_context: dict[str, list[dict]] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_media_context"])
         # Latest Discord message snapshots keyed by message id. MESSAGE_UPDATE
         # can arrive after the original turn has started, so keep the newest
         # object around for reply-parent/context refreshes without starting a
         # second answer.
-        self._message_snapshots: dict[str, Any] = {}
+        self._message_snapshots: dict[str, Any] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_message_snapshots"])
         # Per-message edit fingerprints suppress duplicate cached+raw update
         # events and repeated identical embed mutations. The value is
         # (message_fingerprint, media_fingerprint, monotonic_timestamp).
-        self._message_update_state: dict[str, tuple[str, str, float]] = {}
+        self._message_update_state: dict[str, tuple[str, str, float]] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_message_update_state"])
         # In-flight turns use this to notice an embed/media refresh before the
         # provider request is sent. Updates after generation starts are still
         # retained in _message_snapshots and visual memory for the next turn.
@@ -228,7 +266,7 @@ class CoreMixin:
         # channel_id -> emoji-grid cache key already shown there. Keyed by the
         # grid's content hash, so a guild adding an emoji re-shows the sheet
         # instead of Maxwell running on a stale one.
-        self._emoji_grid_shown: dict[str, str] = {}
+        self._emoji_grid_shown: dict[str, str] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_emoji_grid_shown"])
         # Indirect-prompt-injection defense. When the model has just read
         # content from a less-trusted source (fetch_url, web_search, a URL in
         # a user message, etc.), we mark the current message as "tainted" so

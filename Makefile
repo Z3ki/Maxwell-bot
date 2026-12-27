@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: check dependencies lint format-check typecheck audit shell-check test coverage
+.PHONY: check dependencies lock lint format-check typecheck audit shell-check test coverage
 
 CORE_COVERAGE_FAIL_UNDER ?= 86
 
@@ -8,6 +8,9 @@ check: dependencies lint format-check typecheck shell-check coverage audit
 
 dependencies:
 	$(PYTHON) -m pip check
+
+lock:
+	$(PYTHON) -m pip_compile --quiet --strip-extras --output-file=requirements.lock requirements.txt
 
 lint:
 	$(PYTHON) -m ruff check .

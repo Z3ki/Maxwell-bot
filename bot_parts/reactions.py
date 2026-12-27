@@ -3,15 +3,15 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    MaxwellBot,
+    contextlib,
+    format_reactions_annotation,
+    logger,
+    time,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 
 def _reaction_identity_allowed(bot, row: dict) -> bool:

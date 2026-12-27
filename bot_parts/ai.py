@@ -3,15 +3,28 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    DEFAULT_CONTROL,
+    _current_inbound,
+    _safe_int,
+    asyncio,
+    contextlib,
+    datetime,
+    enforced_message_limit,
+    enforced_window_seconds,
+    fill_identity,
+    identity_values,
+    logger,
+    os,
+    parse_birthday,
+    parse_bool,
+    re,
+    time,
+    timezone,
+    typing_resume,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 
 class AIMixin:
 

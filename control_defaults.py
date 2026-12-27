@@ -79,6 +79,220 @@ def audio_input_enabled(owner) -> bool:
 
 # Canonical DEFAULT_CONTROL — both bot and API import this.
 # If you change a value here, it changes everywhere. That's the point.
+
+
+def _safe_object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _coerce_int(value, default) -> int:
+    try:
+        return int(value) if value is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
+def sanitize_control(control):
+    control = _safe_object(control)
+    out = {
+        k: v
+        for k, v in control.items()
+        if k not in DEFAULT_CONTROL and k not in DEAD_CONTROL_KEYS
+    }
+    out.update(DEFAULT_CONTROL)
+    # This setting was retired when site creation stopped using a per-user
+    # quota. Drop it even when it is present in an older control.json.
+    out.pop("create_site_quota_per_user", None)
+    for key, default in DEFAULT_CONTROL.items():
+        value = control.get(key, default)
+        if isinstance(default, bool):
+            out[key] = parse_bool(value, default)
+        elif isinstance(default, int):
+            # Accept "30", 30.0 and "30.0" alike. These two keys reject
+            # non-integral values instead of truncating them; the bot's load
+            # and the dashboard write must agree on what a value means.
+            if key in {"max_response_chars", "live_max_output_tokens"}:
+                out[key] = parse_int(value, default)
+            else:
+                try:
+                    out[key] = int(float(value))
+                except (TypeError, ValueError, OverflowError):
+                    out[key] = default
+        elif isinstance(default, float):
+            try:
+                out[key] = float(value)
+            except (TypeError, ValueError):
+                out[key] = default
+        elif isinstance(default, dict):
+            # {guild_id: channel_id} maps (guild_solo_channel). Ids only, so a
+            # hand-edited control.json cannot smuggle anything into the gate.
+            if key == "guild_disabled_capabilities":
+                allowed = set(GUILD_CAPABILITIES)
+                out[key] = (
+                    {
+                        str(guild_id).strip(): sorted(
+                            {
+                                str(group).strip()
+                                for group in groups
+                                if str(group).strip() in allowed
+                            }
+                        )
+                        for guild_id, groups in value.items()
+                        if str(guild_id).strip().isdigit() and isinstance(groups, list)
+                    }
+                    if isinstance(value, dict)
+                    else {}
+                )
+            elif key == "guild_plugin_overrides":
+                out[key] = (
+                    {
+                        str(guild_id).strip(): {
+                            str(plugin_id).strip(): enabled
+                            for plugin_id, enabled in plugins.items()
+                            if str(plugin_id).strip().isidentifier()
+                            and type(enabled) is bool
+                        }
+                        for guild_id, plugins in value.items()
+                        if str(guild_id).strip().isdigit()
+                        and isinstance(plugins, dict)
+                    }
+                    if isinstance(value, dict)
+                    else {}
+                )
+            else:
+                out[key] = (
+                    {
+                        str(k).strip(): str(v).strip()
+                        for k, v in value.items()
+                        if str(k).strip().isdigit() and str(v).strip().isdigit()
+                    }
+                    if isinstance(value, dict)
+                    else {}
+                )
+        elif isinstance(default, list):
+            if isinstance(value, list):
+                items = [str(x).strip()[:64] for x in value if str(x).strip()]
+                out[key] = (
+                    [x for x in items if x in KNOWN_TOOLS]
+                    if key == "disabled_tools"
+                    else items[:500]
+                )
+            else:
+                out[key] = []
+        else:
+            out[key] = value
+    out["per_user_cooldown_seconds"] = max(
+        0, min(out["per_user_cooldown_seconds"], 3600)
+    )
+    out["bot_ping_cooldown_seconds"] = max(
+        0.0, min(float(out.get("bot_ping_cooldown_seconds") or 0), 3600.0)
+    )
+    out["bot_ping_max_per_bot"] = max(
+        0, min(_coerce_int(out.get("bot_ping_max_per_bot"), 5), 1000)
+    )
+    out["bot_ping_window_seconds"] = max(
+        10, min(_coerce_int(out.get("bot_ping_window_seconds"), 600), 86400)
+    )
+    # 0 = sites never expire; otherwise a year is the ceiling.
+    out["site_ttl_hours"] = max(0, min(_coerce_int(out.get("site_ttl_hours"), 24), 8760))
+    out["max_image_size_mb"] = max(1, min(out["max_image_size_mb"], 25))
+    out["ai_timeout_seconds"] = max(10, min(out["ai_timeout_seconds"], 14400))
+    out["live_turn_timeout_seconds"] = max(1, min(out["live_turn_timeout_seconds"], 14400))
+    # Subagent whole-job budget: 1 min to 4 h, same ceiling provider_limits uses.
+    out["task_workers_timeout_seconds"] = max(
+        60,
+        min(
+            _coerce_int(
+                out.get("task_workers_timeout_seconds"),
+                DEFAULT_CONTROL.get("task_workers_timeout_seconds", 7200),
+            ),
+            14400,
+        ),
+    )
+    out["inbound_retry_attempts"] = max(1, min(out["inbound_retry_attempts"], 5))
+    out["inbound_retry_delay_seconds"] = max(1, min(out["inbound_retry_delay_seconds"], 300))
+    out["gap_recovery_max_messages"] = max(0, min(out["gap_recovery_max_messages"], 100))
+    out["tool_iteration_timeout_seconds"] = max(
+        60,
+        min(_coerce_int(out.get("tool_iteration_timeout_seconds"), 3600), 14400),
+    )
+    # X: the same clamps the bot applies in _load_control, so the dashboard
+    # cannot show a value the bot would quietly refuse.
+    out["x_posts_per_hour"] = max(
+        0, min(_coerce_int(out.get("x_posts_per_hour"), 8), 100)
+    )
+    out["x_cache_seconds"] = max(
+        0, min(_coerce_int(out.get("x_cache_seconds"), 60), 3600)
+    )
+    out["x_mention_poll_seconds"] = max(
+        60, min(_coerce_int(out.get("x_mention_poll_seconds"), 300), 3600)
+    )
+    # History budgets. Clamped so a fat-fingered dashboard value can't zero
+    # the prompt context or ask SQLite for half a million rows per turn.
+    out["memory_history_messages"] = max(0, min(out["memory_history_messages"], 2000))
+    out["memory_context_budget"] = max(1000, min(out["memory_context_budget"], 500000))
+    # The bot's _load_control is the source of truth for these two; parse
+    # the submitted value the same way it does so the dashboard never shows
+    # a number the bot would run differently.
+    out["tool_history_messages"] = max(
+        0,
+        min(
+            parse_int(
+                control.get(
+                    "tool_history_messages",
+                    DEFAULT_CONTROL.get("tool_history_messages", 10),
+                )
+                or 0,
+                0,
+            ),
+            30,
+        ),
+    )
+    default_budget = DEFAULT_CONTROL.get("prompt_context_budget", 96000)
+    out["prompt_context_budget"] = max(
+        10000,
+        min(
+            parse_int(
+                control.get("prompt_context_budget", default_budget)
+                or default_budget,
+                default_budget,
+            ),
+            2000000,
+        ),
+    )
+    out["message_quota_limit"] = max(
+        1,
+        min(
+            _coerce_int(
+                out.get("message_quota_limit"),
+                DEFAULT_CONTROL["message_quota_limit"],
+            ),
+            100_000,
+        ),
+    )
+    out["message_quota_window_seconds"] = max(
+        60,
+        min(
+            _coerce_int(
+                out.get("message_quota_window_seconds"),
+                DEFAULT_CONTROL["message_quota_window_seconds"],
+            ),
+            7 * 24 * 3600,
+        ),
+    )
+    out["live_max_output_tokens"] = max(
+        256, min(_coerce_int(out.get("live_max_output_tokens"), 4096), 32768)
+    )
+    out["max_tool_iterations"] = max(0, min(out["max_tool_iterations"], 100))
+    out["max_response_chars"] = max(80, min(out["max_response_chars"], 8000))
+    out["base_personality"] = DEFAULT_CONTROL["base_personality"]
+    for dead_key in DEAD_CONTROL_KEYS:
+        out.pop(dead_key, None)
+    for key in [name for name in out if str(name).startswith("vc_")]:
+        out.pop(key, None)
+    return out
+
+
 DEFAULT_CONTROL = {
     "bot_enabled": True,
     # Off until bot_control.json turns it on. A saved true is enforced.

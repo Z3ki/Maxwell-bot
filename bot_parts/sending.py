@@ -3,15 +3,20 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-import bot_common as _common
+from bot_common import (
+    MaxwellBot,
+    _current_inbound,
+    _current_inbound_effects,
+    _is_unknown_reference_error,
+    asyncio,
+    discord,
+    logger,
+    re,
+    time,
+    typing_suspend,
+)
 
-# Mechanical split: the methods below were written against bot.py's
-# module globals. Bind every shared name so the bodies run unchanged.
-for _name in dir(_common):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_common, _name))
-del _name
+
 from response_guard import strip_internal_context
 
 
