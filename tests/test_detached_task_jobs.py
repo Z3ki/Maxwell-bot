@@ -3,6 +3,8 @@
 import asyncio
 from datetime import datetime, timezone
 import json
+import logging
+import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -33,8 +35,8 @@ def environment(root):
     return bot, msg, shell, engine, manager
 
 
-async def launch(engine, manager, msg):
-    receipt = json.loads(await engine.execute(msg, tasks=TASKS))
+async def launch(engine, manager, msg, *, route="direct_channel"):
+    receipt = json.loads(await engine.execute(msg, tasks=TASKS, route=route))
     return manager.jobs[receipt["id"]]
 
 
@@ -75,7 +77,9 @@ def test_same_channel_chat_and_reply_queue_remain_available_before_worker_finish
         async def turn(message, content):
             if content == "build":
                 main_answers.append(
-                    json.loads(await engine.execute(message, tasks=TASKS))
+                    json.loads(
+                        await engine.execute(message, tasks=TASKS, route="direct_channel")
+                    )
                 )
                 launched.set()
             else:
@@ -181,7 +185,7 @@ def test_parent_turn_cancellation_does_not_cancel_accepted_job(tmp_path):
         bot._generate_response.side_effect = generate
 
         async def chat():
-            await engine.execute(msg, tasks=TASKS)
+            await engine.execute(msg, tasks=TASKS, route="direct_channel")
             accepted.set()
             await asyncio.Event().wait()
 
@@ -461,12 +465,16 @@ def test_duplicate_delivery_and_capacity_do_not_start_duplicate_jobs(tmp_path):
         try:
             await asyncio.wait_for(entered.wait(), 1)
             assert (
-                json.loads(await engine.execute(msg, tasks=TASKS))["id"]
+                json.loads(
+                    await engine.execute(msg, tasks=TASKS, route="direct_channel")
+                )["id"]
                 == job.row["id"]
             )
             second = SimpleNamespace(**vars(msg))
             second.id = 2
-            assert "already running" in await engine.execute(second, tasks=TASKS)
+            assert "already running" in await engine.execute(
+                second, tasks=TASKS, route="direct_channel"
+            )
             assert len(manager.jobs) == 1 and manager._active == 1
         finally:
             await manager.close()
@@ -485,7 +493,7 @@ def test_failed_metadata_write_never_launches_worker_or_leaks_capacity(
             lambda *a: (_ for _ in ()).throw(OSError("storage unavailable")),
         )
         with pytest.raises(OSError):
-            await engine.execute(msg, tasks=TASKS)
+            await engine.execute(msg, tasks=TASKS, route="direct_channel")
         assert manager._active == 0 and not manager._users and not manager.jobs
         bot._generate_response.assert_not_awaited()
         await manager.close()
@@ -509,7 +517,9 @@ def test_cancel_during_metadata_acceptance_leaves_interrupted_not_live_job(
             return original(*args)
 
         monkeypatch.setattr(manager.store, "create", create)
-        pending = asyncio.create_task(engine.execute(msg, tasks=TASKS))
+        pending = asyncio.create_task(
+            engine.execute(msg, tasks=TASKS, route="direct_channel")
+        )
         await asyncio.wait_for(asyncio.to_thread(entered.wait, 2), 3)
         pending.cancel()
         release.set()
@@ -901,7 +911,9 @@ def test_shutdown_during_admission_never_accepts_an_unowned_job(
                 return True
 
             monkeypatch.setattr(engine, "_eligible", eligible)
-        pending = asyncio.create_task(engine.execute(msg, tasks=TASKS))
+        pending = asyncio.create_task(
+            engine.execute(msg, tasks=TASKS, route="direct_channel")
+        )
         try:
             assert await asyncio.to_thread(entered.wait, 3)
             await manager.close()
@@ -988,7 +1000,9 @@ def test_cancelled_duplicate_submission_preserves_existing_job_state(
             return original(*args)
 
         monkeypatch.setattr(manager.store, "create", create)
-        pending = asyncio.create_task(engine.execute(msg, tasks=TASKS))
+        pending = asyncio.create_task(
+            engine.execute(msg, tasks=TASKS, route="direct_channel")
+        )
         try:
             assert await asyncio.to_thread(entered.wait, 3)
             pending.cancel()
@@ -1000,5 +1014,221 @@ def test_cancelled_duplicate_submission_preserves_existing_job_state(
         finally:
             release.set()
             await manager.close()
+
+    asyncio.run(run())
+
+
+def test_default_route_returns_full_report_to_orchestrator_without_channel_post(
+    tmp_path, caplog
+):
+    async def run():
+        bot, msg, shell, engine, manager = environment(tmp_path)
+        remember = AsyncMock()
+        bot.add_message_to_memory = remember
+        sent_file = AsyncMock(return_value="__FILE_SENT__")
+        bot.tools["send_file"] = SimpleNamespace(execute=sent_file)
+        bot._authorize_tool_execution = lambda *_args, **_kwargs: None
+        assert engine.parameters["properties"]["route"]["default"] == "orchestrator"
+        assert engine.parameters["properties"]["route"]["enum"] == [
+            "orchestrator",
+            "direct_channel",
+        ]
+        report = (
+            "Full worker report start.\n"
+            + ("long detail " * 200)
+            + "\nURL: https://example.test/demo\n"
+            "Published file: /storage/jobs/abcdef/report.pdf\n"
+            "Scratch file: /workspace/out/draft.txt\n"
+            "SENTINEL-END"
+        )
+        bot._generate_response.side_effect = [call(), ProviderResult(report)]
+        with caplog.at_level(logging.INFO, logger="plugins.maxwell_extras.task_jobs"):
+            receipt = json.loads(await engine.execute(msg, tasks=TASKS))
+            job = manager.jobs[receipt["id"]]
+            try:
+                assert receipt["route"] == "orchestrator"
+                assert job.row["route"] == "orchestrator"
+                await join(job)
+                msg.channel.send.assert_not_awaited()
+                sent_file.assert_not_awaited()
+                remember.assert_awaited_once()
+                channel_id, entry, _message = remember.await_args.args
+                assert channel_id == "45"
+                content = entry["content"]
+                assert report in content
+                assert "https://example.test/demo" in content
+                assert "Saved to `/storage/jobs/abcdef/`" in content
+                assert "Kept files: `/storage/jobs/abcdef/report.pdf`" in content
+                assert "/workspace/out/draft.txt" in content
+                assert "already sent" not in content
+                assert "not posted" in content.lower()
+                assert job.row["delivery"] == "reported"
+                stored = manager.store.get(job.row["id"])
+                assert stored["route"] == "orchestrator"
+                assert stored["delivery"] == "reported"
+            finally:
+                await manager.close()
+
+    asyncio.run(run())
+    assert any(
+        "orchestrator" in record.getMessage() for record in caplog.records
+    )
+
+
+def test_direct_channel_route_keeps_channel_post_attachment_and_stamp(tmp_path):
+    async def run():
+        bot, msg, shell, engine, manager = environment(tmp_path)
+        remember = AsyncMock()
+        bot.add_message_to_memory = remember
+        sent_file = AsyncMock(return_value="__FILE_SENT__")
+        bot.tools["send_file"] = SimpleNamespace(execute=sent_file)
+        bot._authorize_tool_execution = lambda *_args, **_kwargs: None
+        report = "Done at https://example.test/demo with /storage/jobs/abcdef/report.pdf"
+        bot._generate_response.side_effect = [call(), ProviderResult(report)]
+        job = await launch(engine, manager, msg, route="direct_channel")
+        try:
+            await join(job)
+            assert job.row["route"] == "direct_channel"
+            msg.channel.send.assert_awaited_once()
+            assert report in msg.channel.send.await_args.args[0]
+            sent_file.assert_awaited_once()
+            assert sent_file.await_args.kwargs["path"] == "/storage/jobs/abcdef/report.pdf"
+            remember.assert_awaited_once()
+            content = remember.await_args.args[1]["content"]
+            assert content.startswith(
+                "Subagent result already sent in this channel. Do not rewrite it.\n"
+            )
+            assert job.row["delivery"] == "sent"
+            assert manager.store.get(job.row["id"])["delivery"] == "sent"
+        finally:
+            await manager.close()
+
+    asyncio.run(run())
+
+
+def test_failed_orchestrator_job_routes_brief_failure_summary_to_memory_only(tmp_path):
+    async def run():
+        bot, msg, shell, engine, manager = environment(tmp_path)
+        remember = AsyncMock()
+        bot.add_message_to_memory = remember
+        bot._generate_response.side_effect = [call(), RuntimeError("boom")]
+        receipt = json.loads(await engine.execute(msg, tasks=TASKS))
+        job = manager.jobs[receipt["id"]]
+        try:
+            assert job.row["route"] == "orchestrator"
+            await join(job)
+            assert job.row["state"] in {"incomplete", "failed"}
+            msg.channel.send.assert_not_awaited()
+            remember.assert_awaited_once()
+            content = remember.await_args.args[1]["content"]
+            assert "not posted" in content.lower()
+            assert "didn't finish" in content
+            assert "The subagent stopped before it finished" in content
+            assert job.row["delivery"] == "reported"
+        finally:
+            await manager.close()
+
+    asyncio.run(run())
+
+
+def test_expired_interaction_does_not_expire_orchestrator_job(tmp_path):
+    async def run():
+        bot, msg, shell, engine, manager = environment(tmp_path)
+        remember = AsyncMock()
+        bot.add_message_to_memory = remember
+        msg.response_visibility = "private"
+        msg.interaction = SimpleNamespace(
+            channel_id=45,
+            is_expired=lambda: True,
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        bot._generate_response.side_effect = [call(), ProviderResult("result")]
+        receipt = json.loads(await engine.execute(msg, tasks=TASKS))
+        job = manager.jobs[receipt["id"]]
+        try:
+            await join(job)
+            assert job.row["delivery"] == "reported"
+            assert manager.store.get(job.row["id"])["delivery"] == "reported"
+            msg.interaction.followup.send.assert_not_awaited()
+            msg.channel.send.assert_not_awaited()
+            remember.assert_awaited_once()
+        finally:
+            await manager.close()
+
+    asyncio.run(run())
+
+
+def test_old_job_row_migrates_to_direct_channel_and_posts_directly(tmp_path):
+    path = tmp_path / "plugins/maxwell_extras/task_jobs.sqlite3"
+    path.parent.mkdir(parents=True)
+    now = datetime.now(timezone.utc).timestamp()
+    db = sqlite3.connect(path)
+    with db:
+        db.execute(
+            "CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, source_id TEXT NOT NULL, "
+            "channel_id TEXT NOT NULL, guild_id TEXT NOT NULL, private INTEGER NOT NULL, "
+            "kinds TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL, "
+            "state TEXT NOT NULL, effects INTEGER NOT NULL DEFAULT 0, "
+            "delivery TEXT NOT NULL DEFAULT 'pending', tool_calls INTEGER NOT NULL DEFAULT 0, "
+            "UNIQUE(user_id,source_id))"
+        )
+        db.execute(
+            "INSERT INTO jobs(id,user_id,source_id,channel_id,guild_id,private,kinds,"
+            "created_at,updated_at,state,delivery,effects) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "abcdef123456",
+                "123",
+                "1",
+                "77",
+                "",
+                0,
+                "task",
+                now,
+                now,
+                "completed",
+                "pending",
+                0,
+            ),
+        )
+    db.close()
+    from plugins.maxwell_extras.task_jobs import Job, WorkerMessage
+
+    destination = SimpleNamespace(id=77, send=AsyncMock())
+    message = SimpleNamespace(
+        author=SimpleNamespace(id=123, bot=False),
+        channel=destination,
+        guild=None,
+        id=1,
+        created_at=datetime.fromtimestamp(now, timezone.utc),
+        content="",
+        attachments=[],
+        response_visibility="public",
+    )
+    bot = SimpleNamespace(_control={}, tools={})
+    manager = TaskJobs(bot, path)
+    row = manager.store.get("abcdef123456")
+    assert row["route"] == "direct_channel"
+    engine = SimpleNamespace(_eligible=AsyncMock(return_value=True))
+    job = Job(
+        row,
+        WorkerMessage(message),
+        engine,
+        reports=[{"status": "reported", "report": "Legacy result"}],
+    )
+    asyncio.run(manager.deliver(job))
+    destination.send.assert_awaited_once()
+    assert "Legacy result" in destination.send.await_args.args[0]
+    assert job.row["delivery"] == "sent"
+
+
+def test_invalid_route_is_rejected_without_creating_a_job(tmp_path):
+    async def run():
+        bot, msg, shell, engine, manager = environment(tmp_path)
+        result = await engine.execute(msg, tasks=TASKS, route="bogus")
+        assert "route" in result
+        assert manager.store.list("123") == []
+        assert not manager.jobs and manager._active == 0 and not manager._users
+        bot._generate_response.assert_not_awaited()
+        await manager.close()
 
     asyncio.run(run())

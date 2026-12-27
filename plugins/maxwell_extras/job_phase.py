@@ -25,6 +25,7 @@ class JobPhase(Enum):
 class DeliveryPhase(Enum):
     PENDING = "pending"
     ATTEMPTING = "attempting"
+    REPORTED = "reported"
     SENT = "sent"
     SUPPRESSED = "suppressed"
     EXPIRED = "expired"
@@ -74,12 +75,14 @@ def delivery_transition(current: str, target: str) -> str:
     allowed = {
         DeliveryPhase.PENDING: {
             DeliveryPhase.ATTEMPTING,
+            DeliveryPhase.REPORTED,
             DeliveryPhase.SUPPRESSED,
             DeliveryPhase.EXPIRED,
             DeliveryPhase.FAILED,
             DeliveryPhase.SENT,
         },
         DeliveryPhase.ATTEMPTING: {
+            DeliveryPhase.REPORTED,
             DeliveryPhase.SENT,
             DeliveryPhase.SUPPRESSED,
             DeliveryPhase.EXPIRED,
