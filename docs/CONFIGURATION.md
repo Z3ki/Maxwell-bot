@@ -24,6 +24,13 @@ never treated as application owners, even when their display name matches an
 owner or their id is listed in the admin set.
 
 Set `reply_to_bots` to false to ignore other bots and webhooks again.
+
+Bot-ping limits live beside the switch: `bot_ping_cooldown_seconds` (default 3)
+is the minimum gap between answers to the same bot in one channel,
+`bot_ping_max_per_bot` (default 5) caps answered pings from one bot per channel
+within `bot_ping_window_seconds` (default 600), and `bot_ping_allowed_guilds`
+(default empty = every guild) is the list of guild ids where bot pings are
+answered at all. DMs are not affected by the guild list.
 `LIVE_TEST_WEBHOOK_IDS` and `LIVE_TEST_CHANNEL_IDS` are comma-separated Discord
 IDs, both empty by default. When `reply_to_bots` is off and both lists contain
 a message's webhook ID and channel ID, that paired webhook may still receive
@@ -347,6 +354,10 @@ Frequently used controls include:
 | `disabled_tools` | Per-tool deny list |
 | `require_direct_response` | Require an answer/acknowledgement for eligible direct requests |
 | `reply_to_bots` | Answer other bots and webhooks on mention, reply, or DM (default on). Maxwell still never answers himself |
+| `bot_ping_cooldown_seconds` | Seconds between answers to the same bot in one channel (default 3; 0 disables) |
+| `bot_ping_max_per_bot` | Most answered pings from one bot per channel within the window (default 5; 0 = unlimited) |
+| `bot_ping_window_seconds` | Rolling window for `bot_ping_max_per_bot` in seconds (default 600) |
+| `bot_ping_allowed_guilds` | Guild ids where bot pings are answered (default empty = every guild) |
 | `respond_to_edited_mentions` | Allow a newly added direct mention to start one request |
 | `max_tool_iterations` | Tool-loop iteration cap (default 50) |
 | `tool_iteration_timeout_seconds` | Tool-loop timeout |

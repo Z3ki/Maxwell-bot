@@ -161,6 +161,15 @@ def _sanitize_control(control):
     out["per_user_cooldown_seconds"] = max(
         0, min(out["per_user_cooldown_seconds"], 3600)
     )
+    out["bot_ping_cooldown_seconds"] = max(
+        0.0, min(float(out.get("bot_ping_cooldown_seconds") or 0), 3600.0)
+    )
+    out["bot_ping_max_per_bot"] = max(
+        0, min(_safe_int(out.get("bot_ping_max_per_bot"), 5), 1000)
+    )
+    out["bot_ping_window_seconds"] = max(
+        10, min(_safe_int(out.get("bot_ping_window_seconds"), 600), 86400)
+    )
     # 0 = sites never expire; otherwise a year is the ceiling.
     out["site_ttl_hours"] = max(0, min(_safe_int(out.get("site_ttl_hours"), 24), 8760))
     out["max_image_size_mb"] = max(1, min(out["max_image_size_mb"], 25))

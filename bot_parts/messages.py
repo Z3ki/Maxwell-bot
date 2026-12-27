@@ -47,6 +47,103 @@ class MessagesMixin:
             control.get("ignore_users") or []
         )
 
+    def _bot_ping_number(self, key: str, default: float, low: float, high: float) -> float:
+        try:
+            value = float(self._control.get(key, default) or 0)
+        except (TypeError, ValueError):
+            value = default
+        if not math.isfinite(value):
+            value = default
+        return max(low, min(value, high))
+
+    def _bot_ping_key(self, message):
+        author = getattr(message, "author", None)
+        channel = getattr(message, "channel", None)
+        return (str(getattr(author, "id", "")), str(getattr(channel, "id", "")))
+
+    def _bot_ping_block_reason(self, message, *, now=None):
+        """Why another bot's message should not start a reply turn, or None.
+
+        reply_to_bots is the master switch. The rest bound how chatty Maxwell
+        can get with other bots: an allowed-guild list, a per-bot cooldown,
+        and a rolling cap on answered pings per bot per channel.
+        """
+        author = getattr(message, "author", None)
+        if author is None or not getattr(author, "bot", False):
+            return None
+        if _live_test_webhook(message):
+            return None
+        if not self._control.get("reply_to_bots", True):
+            return "bot_author"
+        guild = getattr(message, "guild", None)
+        allowed_guilds = {
+            str(x).strip()
+            for x in (self._control.get("bot_ping_allowed_guilds") or [])
+            if str(x).strip()
+        }
+        if (
+            guild is not None
+            and allowed_guilds
+            and str(getattr(guild, "id", "")) not in allowed_guilds
+        ):
+            return "bot_guild_not_allowed"
+        now = time.monotonic() if now is None else now
+        key = self._bot_ping_key(message)
+        cooldown = self._bot_ping_number(
+            "bot_ping_cooldown_seconds", 3.0, 0.0, 3600.0
+        )
+        last = (getattr(self, "_bot_ping_last", None) or {}).get(key)
+        if cooldown > 0 and last is not None and now - last < cooldown:
+            return "bot_cooldown"
+        window = self._bot_ping_number(
+            "bot_ping_window_seconds", 600.0, 10.0, 86400.0
+        )
+        cap = int(self._bot_ping_number("bot_ping_max_per_bot", 5, 0, 1000))
+        if cap > 0:
+            hits = [
+                t
+                for t in (
+                    (getattr(self, "_bot_ping_hits", None) or {}).get(key) or []
+                )
+                if now - t < window
+            ]
+            if len(hits) >= cap:
+                return "bot_rate_limited"
+        return None
+
+    def _note_bot_ping(self, message, *, now=None) -> None:
+        """Record that Maxwell answered a bot ping (for cooldown and the cap)."""
+        author = getattr(message, "author", None)
+        if author is None or not getattr(author, "bot", False):
+            return
+        now = time.monotonic() if now is None else now
+        if not hasattr(self, "_bot_ping_last"):
+            self._bot_ping_last = {}
+        if not hasattr(self, "_bot_ping_hits"):
+            self._bot_ping_hits = {}
+        key = self._bot_ping_key(message)
+        self._bot_ping_last[key] = now
+        window = self._bot_ping_number(
+            "bot_ping_window_seconds", 600.0, 10.0, 86400.0
+        )
+        hits = [t for t in (self._bot_ping_hits.get(key) or []) if now - t < window]
+        hits.append(now)
+        cap = int(self._bot_ping_number("bot_ping_max_per_bot", 5, 0, 1000))
+        if cap > 0 and len(hits) > cap:
+            hits = hits[-cap:]
+        self._bot_ping_hits[key] = hits
+        if len(self._bot_ping_last) > 2000:
+            cutoff = now - 3600
+            self._bot_ping_last = {
+                k: v for k, v in self._bot_ping_last.items() if v > cutoff
+            }
+        if len(self._bot_ping_hits) > 2000:
+            self._bot_ping_hits = {
+                k: v
+                for k, v in self._bot_ping_hits.items()
+                if v and v[-1] > now - 3600
+            }
+
     def _message_needs_turn_context(self, message) -> bool:
         """True when this receipt can become a model turn.
 
@@ -63,7 +160,7 @@ class MessagesMixin:
         if me is not None and getattr(author, "id", None) == me.id:
             return False
         if getattr(author, "bot", False):
-            if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
+            if self._bot_ping_block_reason(message) is not None:
                 return False
         channel = getattr(message, "channel", None)
         if isinstance(channel, discord.DMChannel):
@@ -86,8 +183,9 @@ class MessagesMixin:
         """Why a receipt that cannot start a turn is not answered."""
         author = getattr(message, "author", None)
         if author is not None and getattr(author, "bot", False):
-            if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
-                return "bot_author"
+            reason = self._bot_ping_block_reason(message)
+            if reason is not None:
+                return reason
         if (
             cooldown_for_reply
             and author is not None
@@ -573,8 +671,10 @@ class MessagesMixin:
         await self._cache_background_media(message, channel_id)
 
         if message.author.bot:
-            if not self._control.get("reply_to_bots", True) and not _live_test_webhook(message):
-                return "bot_author"
+            bot_reason = self._bot_ping_block_reason(message)
+            if bot_reason is not None:
+                return bot_reason
+            self._note_bot_ping(message)
 
         # 2026-07-31: per-user cooldown was previously an early-return at
         # bot.py:2823 that ate ~2/3 of channel traffic before it could

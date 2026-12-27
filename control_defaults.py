@@ -136,6 +136,15 @@ DEFAULT_CONTROL = {
     # rules as people. Maxwell never answers his own messages. Set this
     # false to ignore other bots and webhooks again.
     "reply_to_bots": True,
+    # Limits on answering other bots (reply_to_bots is the master switch):
+    # seconds between answers to the same bot in one channel,
+    # max answered bot pings per bot per channel within the window below.
+    "bot_ping_cooldown_seconds": 3.0,
+    "bot_ping_max_per_bot": 5,
+    "bot_ping_window_seconds": 600,
+    # Guild ids where bot pings are answered. Empty = every guild; DMs are
+    # not affected by this list.
+    "bot_ping_allowed_guilds": [],
     # Unused for starting turns. Reactions are stored on the message and
     # shown in context; they never kick off a live reply.
     "reaction_replies": False,
