@@ -4,15 +4,11 @@ Split out of bot.py; methods keep their original bodies.
 """
 
 from bot_common import (
-    DEAD_CONTROL_KEYS,
     DEFAULT_CONTROL,
-    FREE_MESSAGE_LIMIT,
-    FREE_WINDOW_SECONDS,
     Path,
     _atomic_json_write_sync,
     _owner_audio_input_enabled,
     _read_json,
-    _safe_int,
     _str_set,
     asyncio,
     configured_admin_ids,
@@ -21,8 +17,6 @@ from bot_common import (
     discord,
     json,
     logger,
-    parse_bool,
-    parse_int,
     re,
     shutil,
     site_backend,
@@ -32,7 +26,7 @@ from bot_common import (
 )
 
 from utils import FileLock
-from control_defaults import HISTORY_DEFAULT_MIGRATION, migrate_history_default
+from control_defaults import HISTORY_DEFAULT_MIGRATION, migrate_history_default, sanitize_control
 
 
 class SettingsMixin:
@@ -265,52 +259,9 @@ class SettingsMixin:
                         logger.info("Migrated history override %s: %s -> %s",
                                     change["key"], change["from"], change["to"])
                 mtime = path.stat().st_mtime
-            control = dict(DEFAULT_CONTROL)
-            control.update(loaded)
-            # The shared Maxwell persona is code-owned. Ignore values written by
-            # old tools, dashboard versions, or a stale bot_control.json.
-            control["base_personality"] = DEFAULT_CONTROL["base_personality"]
-            for dead_key in DEAD_CONTROL_KEYS:
-                control.pop(dead_key, None)
-            for key, default in DEFAULT_CONTROL.items():
-                if isinstance(default, bool):
-                    control[key] = parse_bool(control.get(key), default)
-            control["max_response_chars"] = max(
-                80,
-                min(
-                    parse_int(control.get("max_response_chars", 4000) or 4000, 4000),
-                    8000,
-                ),
-            )
-            control["tool_history_messages"] = max(
-                0, min(parse_int(control.get("tool_history_messages", 10) or 0, 0), 30)
-            )
-            default_budget = DEFAULT_CONTROL["prompt_context_budget"]
-            control["prompt_context_budget"] = max(
-                10000,
-                min(
-                    parse_int(
-                        control.get("prompt_context_budget", default_budget)
-                        or default_budget,
-                        default_budget,
-                    ),
-                    2000000,
-                ),
-            )
-            control["message_quota_limit"] = max(
-                1,
-                min(
-                    _safe_int(control.get("message_quota_limit"), FREE_MESSAGE_LIMIT),
-                    100_000,
-                ),
-            )
-            control["message_quota_window_seconds"] = max(
-                60,
-                min(_safe_int(control.get("message_quota_window_seconds"), FREE_WINDOW_SECONDS), 7 * 24 * 3600),
-            )
-            control["live_max_output_tokens"] = max(
-                256, min(parse_int(control.get("live_max_output_tokens"), 4096), 32768)
-            )
+            # One sanitizer for dashboard writes and bot loads; see
+            # control_defaults.sanitize_control for the ranges and defaults.
+            control = sanitize_control({**DEFAULT_CONTROL, **loaded})
             self._control = control
             self._sync_audio_input_flags()
             # 2026-07-22: the old global progress_messages re-apply is gone —
