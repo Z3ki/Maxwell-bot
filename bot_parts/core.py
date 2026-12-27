@@ -136,6 +136,11 @@ class CoreMixin:
         self._sleep_wake_task: asyncio.Task | None = None
         self._sleep_presence_overlay = False
         self._cooldowns: dict[str, float] = {}
+        # Other-bot ping budget: (bot_id, channel_id) -> last answer / recent
+        # answer timestamps, for bot_ping_cooldown_seconds and
+        # bot_ping_max_per_bot over bot_ping_window_seconds.
+        self._bot_ping_last: dict[tuple[str, str], float] = {}
+        self._bot_ping_hits: dict[tuple[str, str], list[float]] = {}
         # channel_id -> user_id -> {name, expires_at}. Discord TYPING_START
         # lasts ~10s and refreshes while they keep composing. Live replies
         # and autonomy read this so Maxwell can wait instead of talking over

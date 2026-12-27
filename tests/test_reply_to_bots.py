@@ -230,3 +230,83 @@ def test_other_bots_are_labeled_in_history_and_the_live_turn():
             assert "[bot]" in line
         if "human said hello" in line:
             assert "[bot]" not in line
+
+
+def test_bot_ping_guild_allowlist_blocks_unlisted_guild(tmp_path):
+    bot = _bot(tmp_path)
+    bot._control["bot_ping_allowed_guilds"] = ["999"]
+    message = _message(bot, content="hey maxwell")
+    message.author.bot = True
+    message.author.display_name = "OtherBot"
+
+    _run(bot, message)
+
+    row = bot._request_journal.get(message.id)
+    assert (row["status"], row["reason"]) == ("suppressed", "bot_guild_not_allowed")
+    assert message.channel.sent == []
+
+
+def test_bot_ping_guild_allowlist_allows_listed_guild(tmp_path):
+    bot = _bot(tmp_path)
+    bot._control["bot_ping_allowed_guilds"] = ["33"]
+    message = _message(bot, content="hey maxwell")
+    message.author.bot = True
+    message.author.display_name = "OtherBot"
+
+    _run(bot, message)
+
+    row = bot._request_journal.get(message.id)
+    assert row["status"] == "delivered"
+    assert len(message.channel.sent) == 1
+
+
+def test_bot_ping_cooldown_suppresses_rapid_second_ping(tmp_path):
+    bot = _bot(tmp_path)
+    bot._control["bot_ping_cooldown_seconds"] = 60
+    first = _message(bot, mid=101, content="hey maxwell")
+    first.author.bot = True
+    first.author.display_name = "OtherBot"
+    _run(bot, first)
+    second = _message(bot, mid=102, content="hey again")
+    second.author.bot = True
+    second.author.display_name = "OtherBot"
+    _run(bot, second)
+
+    assert bot._request_journal.get(first.id)["status"] == "delivered"
+    row = bot._request_journal.get(second.id)
+    assert (row["status"], row["reason"]) == ("suppressed", "bot_cooldown")
+
+
+def test_bot_ping_max_per_bot_window(tmp_path):
+    bot = _bot(tmp_path)
+    bot._control["bot_ping_cooldown_seconds"] = 0
+    bot._control["bot_ping_max_per_bot"] = 2
+    bot._control["bot_ping_window_seconds"] = 600
+    for mid in (101, 102, 103):
+        message = _message(bot, mid=mid, content=f"ping {mid}")
+        message.author.bot = True
+        message.author.display_name = "OtherBot"
+        _run(bot, message)
+
+    assert bot._request_journal.get(101)["status"] == "delivered"
+    assert bot._request_journal.get(102)["status"] == "delivered"
+    row = bot._request_journal.get(103)
+    assert (row["status"], row["reason"]) == ("suppressed", "bot_rate_limited")
+
+
+def test_bot_ping_limits_are_per_bot(tmp_path):
+    bot = _bot(tmp_path)
+    bot._control["bot_ping_cooldown_seconds"] = 60
+    first = _message(bot, mid=101, content="hey maxwell")
+    first.author.bot = True
+    first.author.id = 42
+    first.author.display_name = "BotA"
+    _run(bot, first)
+    second = _message(bot, mid=102, content="hey maxwell")
+    second.author.bot = True
+    second.author.id = 43
+    second.author.display_name = "BotB"
+    _run(bot, second)
+
+    assert bot._request_journal.get(101)["status"] == "delivered"
+    assert bot._request_journal.get(102)["status"] == "delivered"
