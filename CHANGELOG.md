@@ -5,6 +5,17 @@
 - Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is opt-in and guarded (see 0.1.16). See `docs/STANDBY.md`.
 - Export sparse `bot_control.json` overrides by merging primary defaults, and merge `blacklist.json` into standby `ignore_users`. Missing or malformed blacklist input fails closed.
 
+## 0.1.19 — 2026-12-27
+
+- Fix two provider-layer bugs: a BYOK base URL pasted with `/chat/completions` no longer doubles the path and 404s, and `reasoning_effort: "none"` is retried as `"off"` when a provider rejects it with 400.
+- Pin the yt-cipher image by digest in both music compose files so YouTube playback keeps working (`:master` returned `addOnDisposeCallback is not a function` on the current player script); a test guards the pin.
+- Scheduled channel posts no longer prepend `⏰ @owner **name**`; a failed run DMs the owner a short note instead of posting worker internals in the channel. Empty successful results say `Nothing to report.` Existing schedule rows need no migration.
+- Close dashboard auth review findings: the Basic-auth rate limit is checked before credentials, so an over-limit request returns 429 whatever was guessed; `MAXWELL_TRUSTED_PROXIES` (IPs/CIDRs) gates `X-Forwarded-For` (legacy `MAXWELL_TRUST_PROXY` trusts loopback only); `plugins_enable`/`plugins_disable`/`plugins_install` parse booleans properly; non-ASCII admin passwords authenticate.
+- `delegate_task` worker reports now return to the orchestrator's memory by default (`route="orchestrator"`); nothing posts to the channel, and the orchestrator decides how to answer. `route="direct_channel"` keeps the old post-and-attach behavior; schedules still deliver directly. New `DeliveryPhase.REPORTED`; the `route` column migrates in place.
+- Bound bot-to-bot replies: `bot_ping_cooldown_seconds` (3), `bot_ping_max_per_bot` (5), `bot_ping_window_seconds` (600), `bot_ping_allowed_guilds` (default all, DMs unaffected). `reply_to_bots` stays the master switch; blocked receipts carry explicit reasons (`bot_cooldown`, `bot_rate_limited`, `bot_guild_not_allowed`).
+- Replace the `bot_parts` `globals()` import injection with explicit `bot_common` imports (lint ignores removed for the whole directory), collapse the three copies of the channel/bot gate into one `_channel_gate` helper, and bound per-channel state dicts.
+- Pin runtime dependencies in `requirements.lock` (`make lock`), add an `image` CI job that builds the runtime image and exercises its entrypoint on PRs, add `CONTRIBUTING.md`, move the old audit notes into `docs/history/`, and temporarily ignore the unfixed pillow CVE-2026-137940 in `pip-audit`.
+
 ## 0.1.18 — 2026-12-18
 
 - Answer other Discord bots and webhooks when they @mention Maxwell, reply to him, or DM him, using the same rules as people. `reply_to_bots` now defaults on; set it false to ignore them again. Maxwell still never replies to his own messages. Bot and webhook authors cannot use owner or admin tools, even if a display name matches an owner or the id is listed as an admin.
