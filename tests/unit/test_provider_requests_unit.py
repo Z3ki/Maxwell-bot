@@ -49,6 +49,7 @@ def _no_sleep_no_env(monkeypatch):
     for name in (
         "AI_EMPTY_RESPONSE_RETRIES",
         "OLLAMA_EMPTY_RESPONSE_RETRIES",
+        "AI_OPENROUTER_PROVIDER_SORT",
         "AI_ENDPOINT_COOLDOWN_SECONDS",
         "OLLAMA_ENDPOINT_COOLDOWN_SECONDS",
         "OPENCODE_SESSION",
@@ -357,6 +358,22 @@ def test_payload_omits_stream_usage_for_endpoints_that_rejected_it():
     p = provider()
     p._endpoints_without_stream_usage.add("primary")
     assert "stream_options" not in _payload(p)
+
+
+def test_payload_openrouter_requests_cheapest_provider(monkeypatch):
+    p = OpenAICompatibleProvider("https://openrouter.ai/api/v1", "vendor/model", 64)
+    assert _payload(p)["provider"] == {"sort": "price"}
+    monkeypatch.setenv("AI_OPENROUTER_PROVIDER_SORT", "throughput")
+    assert _payload(p)["provider"] == {"sort": "throughput"}
+    monkeypatch.setenv("AI_OPENROUTER_PROVIDER_SORT", "off")
+    assert "provider" not in _payload(p)
+    monkeypatch.setenv("AI_OPENROUTER_PROVIDER_SORT", "bogus")
+    assert _payload(p)["provider"] == {"sort": "price"}
+
+
+def test_payload_non_openrouter_host_omits_provider_routing():
+    p = provider()
+    assert "provider" not in _payload(p)
 
 
 def test_payload_drops_fields_the_host_rejected(monkeypatch):

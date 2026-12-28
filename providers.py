@@ -110,6 +110,39 @@ _REJECTED_BODY_FIELDS: dict[tuple[str, str], set[str]] = {}
 # model like _REJECTED_BODY_FIELDS because BYOK builds a new client per call.
 _REASONING_EFFORT_OFF: set[tuple[str, str]] = set()
 
+# OpenRouter serves a model from many upstream providers at different prices.
+# A request-level `provider` object with sort "price" steers a request to the
+# cheapest endpoint for the model while OpenRouter still drops endpoints that
+# are unreliable or rate limited. Only OpenRouter hosts get the field; other
+# OpenAI-compatible servers may reject unknown body keys. Override with
+# AI_OPENROUTER_PROVIDER_SORT=price|throughput|latency; blank or "off" restores
+# OpenRouter's default balanced routing.
+DEFAULT_OPENROUTER_PROVIDER_SORT = "price"
+_OPENROUTER_SORT_DISABLED = frozenset({"", "off", "none", "default", "false", "0"})
+_OPENROUTER_SORTS = frozenset({"price", "throughput", "latency"})
+
+
+def _openrouter_provider_sort(base_url: str) -> str:
+    """Return the provider-routing sort for an OpenRouter endpoint, else ""."""
+    from urllib.parse import urlsplit
+
+    try:
+        host = (urlsplit(base_url).hostname or "").lower()
+    except ValueError:
+        return ""
+    if host != "openrouter.ai" and not host.endswith(".openrouter.ai"):
+        return ""
+    raw = (
+        os.getenv("AI_OPENROUTER_PROVIDER_SORT", DEFAULT_OPENROUTER_PROVIDER_SORT) or ""
+    )
+    value = raw.strip().lower()
+    if value in _OPENROUTER_SORT_DISABLED:
+        return ""
+    if value not in _OPENROUTER_SORTS:
+        return DEFAULT_OPENROUTER_PROVIDER_SORT
+    return value
+
+
 # When an endpoint returns a 429 (rate-limited / usage-exhausted), we temporarily
 # steer traffic away from it for this long instead of retrying it in the same
 # request. This avoids hammering a shared upstream pool (e.g. OpenRouter's
@@ -726,6 +759,9 @@ class OpenAICompatibleProvider(ChatProvider):
             # OpenAI/OpenRouter omit streaming usage unless asked. Without it
             # completion_tokens is 0 and TPS is guessed or missing.
             data["stream_options"] = {"include_usage": True}
+        provider_sort = _openrouter_provider_sort(endpoint.base_url)
+        if provider_sort:
+            data["provider"] = {"sort": provider_sort}
         constraint = (endpoint.base_url, str(data.get("model") or ""))
         for field in _REJECTED_BODY_FIELDS.get(constraint, ()):
             data.pop(field, None)

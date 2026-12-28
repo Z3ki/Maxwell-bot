@@ -47,6 +47,16 @@ attributes remain snapshots for external Python integrations; internal Maxwell
 code reads `Config.AI_*`. `OllamaProvider = OpenAICompatibleProvider` remains a
 deprecated import alias. No removal date is imposed on existing deployments.
 
+## OpenRouter provider routing
+
+OpenRouter serves one model from many upstream providers at different prices.
+Requests to `openrouter.ai` endpoints carry `"provider": {"sort": "price"}`,
+which makes OpenRouter prefer the cheapest endpoint for the model while it
+still drops endpoints that are unreliable or rate limited. Set
+`AI_OPENROUTER_PROVIDER_SORT=throughput` or `latency` to sort by speed instead;
+blank or `off` restores OpenRouter's default balanced routing. Other
+OpenAI-compatible hosts never receive the field.
+
 ## Prompt caching diagnostics
 
 The leading system instructions and history precede volatile turn context.
