@@ -13,6 +13,7 @@ from bot_parts import tool_hints
 from bot_parts.luna import Luna
 from bot_parts.tool_calls import _loaded_native_tools
 from maxwell_core.providers.models import ProviderResult
+from maxwell_core.tools.registry import get_global_registry
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
 from plugins.music.tools import MusicInfoTool
 from providers import OpenAICompatibleProvider
@@ -63,6 +64,18 @@ def room(monkeypatch, tmp_path):
     }
     bot.tools["music_info"] = MusicInfoTool(bot, None)
     monkeypatch.setattr("tool_schemas._PLUGIN_RESULT_TOOL_NAMES", {"music_info"})
+    # The live registry outranks the legacy name set, and an unrelated plugin
+    # publication owner being collected can rewrite that set mid-test. Pin the
+    # result contract in the canonical registry so the turn decision is stable.
+    registry = get_global_registry()
+    previous_spec = registry.get("music_info")
+    owned_spec = previous_spec is None
+    if owned_spec:
+        registry.register_tool(
+            bot.tools["music_info"], name="music_info", plugin="test-tool-hints"
+        )
+    else:
+        monkeypatch.setattr(previous_spec, "returns_result", True)
     bot._current_progress_by_channel = {}
     bot._last_bot_reply = {}
     bot._ai_call_kind = {}
@@ -82,6 +95,8 @@ def room(monkeypatch, tmp_path):
     )
     bot.ai_provider.generate_response = AsyncMock(return_value=ProviderResult("answer"))
     yield bot
+    if owned_spec:
+        registry.unregister_plugin("test-tool-hints", force=True)
     bot._request_journal.close()
 
 
