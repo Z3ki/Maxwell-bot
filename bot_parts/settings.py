@@ -273,6 +273,7 @@ class SettingsMixin:
             logger.info("Loaded dashboard control settings")
         except Exception as e:
             logger.error(f"Failed to load control settings: {e}")
+            return False
 
     def _sync_audio_input_flags(self) -> None:
         """Keep every provider's audio flag in lockstep with process_audio."""
