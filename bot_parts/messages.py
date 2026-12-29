@@ -3,6 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
+from bot_parts import followups
 from bot_common import (
     Any,
     BYOK_TOOL_CALL_LIMIT,
@@ -386,6 +387,10 @@ class MessagesMixin:
             processing.add(message_id)
             acquired = True
             directed = self._directly_addressed(message)
+            with contextlib.suppress(Exception):
+                service = followups.configured(self)
+                if service:
+                    service.receive(message, directed)
             if journal is not None:
                 try:
                     inserted = await journal.submit(journal.accept, message_id,
@@ -468,6 +473,13 @@ class MessagesMixin:
             row = (await MaxwellBot._request_state(self, message))
             if row.get("status") == "received":
                 await MaxwellBot._record_request_outcome(self, message, "suppressed", reason or "not_addressed")
+            # Optional work is never recoverable. Only a newly admitted, ordinary
+            # unaddressed line can enter the debounce after receipt completion.
+            if (not directed and reason is None and
+                    (journal is None or (inserted and row.get("status") == "received"))):
+                with contextlib.suppress(Exception):
+                    if self._followups:
+                        self._followups.admit(message)
         except asyncio.CancelledError:
             await MaxwellBot._record_request_outcome(self, message, "deferred", "admission_cancelled")
             raise
@@ -1421,6 +1433,7 @@ class MessagesMixin:
                         break
             if transitioned:
                 await typing_suspend(self, message.channel)
+        sent = None
         reply_delivered = bool(transitioned)
         async with self._reply_typing(message.channel, response, message=message):
             for i, chunk in enumerate(chunks):
@@ -1456,7 +1469,15 @@ class MessagesMixin:
                     if sent is None:
                         break
                     reply_delivered = True
+        await MessagesMixin._followup_delivered(self, message, sent)
         return response, reply_delivered
+
+    async def _followup_delivered(self, message, sent):
+        service = getattr(self, "_followups", None)
+        if service and sent is not None and _current_request_provider.get() is None:
+            with contextlib.suppress(Exception):
+                async with asyncio.timeout(0.5):
+                    await service.delivered(message, sent)
 
     async def _handle_message(self, message, content: str | None = None):
         token = _loaded_native_tools.set(set())

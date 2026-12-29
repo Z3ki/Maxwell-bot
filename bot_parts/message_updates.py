@@ -3,6 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
+from bot_parts import followups
 from bot_common import (
     Any,
     LATE_EMBED_WAIT_SECONDS,
@@ -871,6 +872,8 @@ class MessageUpdatesMixin:
 
     async def on_message_edit(self, before, after):
         """Refresh context; only newly added direct mentions can start a turn."""
+        if getattr(before, "content", None) != getattr(after, "content", None):
+            followups.invalidate(self, getattr(getattr(after, "channel", None), "id", ""), {getattr(after, "id", None)})
         if not MaxwellBot._dev_scope_allows(self, after):
             return
         self._dispatch_plugin_event("on_message_edit", before, after)
@@ -888,6 +891,8 @@ class MessageUpdatesMixin:
 
     async def on_raw_message_edit(self, payload):
         """Handle embeds for messages not present in discord.py's cache."""
+        if "content" in (getattr(payload, "data", None) or {}):
+            followups.invalidate(self, getattr(payload, "channel_id", ""), {getattr(payload, "message_id", None)})
         if not MaxwellBot._dev_scope_allows(self, payload):
             return
         try:

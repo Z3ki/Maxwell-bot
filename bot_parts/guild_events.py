@@ -3,6 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
+from bot_parts import followups
 from bot_common import (
     MaxwellBot,
     asyncio,
@@ -135,11 +136,13 @@ class GuildEventsMixin:
         self._dispatch_plugin_event("on_presence_update", before, after)
 
     async def on_message_delete(self, message):
+        followups.invalidate(self, getattr(getattr(message, "channel", None), "id", ""), {getattr(message, "id", None)})
         self._dispatch_plugin_event("on_message_delete", message)
         await self._record_discord_deletion(message)
 
     async def on_raw_message_delete(self, payload):
         """Uncached deletes have no body to copy. Mark a stored row if we have one."""
+        followups.invalidate(self, getattr(payload, "channel_id", ""), {getattr(payload, "message_id", None)})
         if getattr(payload, "cached_message", None) is not None:
             return
         await self._record_discord_deletion(
@@ -150,6 +153,7 @@ class GuildEventsMixin:
 
     async def on_bulk_message_delete(self, messages):
         for message in list(messages or [])[:100]:
+            followups.invalidate(self, getattr(getattr(message, "channel", None), "id", ""), {getattr(message, "id", None)})
             await self._record_discord_deletion(message)
 
     async def on_raw_bulk_message_delete(self, payload):
@@ -160,6 +164,7 @@ class GuildEventsMixin:
         channel_id = getattr(payload, "channel_id", "")
         guild_id = getattr(payload, "guild_id", "") or ""
         ids = list(getattr(payload, "message_ids", None) or [])[:100]
+        followups.invalidate(self, channel_id, set(ids))
         for message_id in ids:
             if str(message_id) in cached:
                 continue

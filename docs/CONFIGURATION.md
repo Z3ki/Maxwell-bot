@@ -7,6 +7,8 @@ Maxwell has two configuration layers:
 
 Keep `.env` and `data/` private.
 
+See [GPT-6 Luna and optional Discord follow-ups](LUNA_FOLLOWUPS.md) for the main provider settings, enrollment, privacy gates and cost limits. Follow-ups default to off.
+
 ## Music
 
 Music uses the existing Lavalink connection settings; playback is controlled through conversation, not music panels or slash commands. No music UI environment variables are required. See [MUSIC.md](MUSIC.md) for setup and permissions.

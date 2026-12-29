@@ -829,6 +829,14 @@ class OpenAICompatibleProvider(ChatProvider):
             # OpenAI/OpenRouter omit streaming usage unless asked. Without it
             # completion_tokens is 0 and TPS is guessed or missing.
             data["stream_options"] = {"include_usage": True}
+        if effective_model == "gpt-6-luna" and endpoint.base_url == "https://api.openai.com/v1":
+            # Chat Completions only supports Luna functions at effort none.
+            data.pop("thinking", None)
+            data.pop("reasoning", None)
+            data["reasoning_effort"] = (
+                "low" if not tools and data.get("reasoning_effort") == "low" else "none"
+            )
+            data["max_completion_tokens"] = data.pop("max_tokens")
         provider_sort = _openrouter_provider_sort(endpoint.base_url)
         if provider_sort:
             data["provider"] = {"sort": provider_sort}
@@ -1394,7 +1402,8 @@ class OpenAICompatibleProvider(ChatProvider):
                     data.pop("stream_options", None)
             context_limit = context_output_limits.get((endpoint.name, data["model"]))
             if context_limit is not None:
-                data["max_tokens"] = min(data["max_tokens"], context_limit)
+                cap_key = "max_completion_tokens" if "max_completion_tokens" in data else "max_tokens"
+                data[cap_key] = min(data[cap_key], context_limit)
             if byok_request:
                 # Avoid showing any response fragment in progress UI before
                 # the complete body has passed the credential scrubber.
@@ -1427,7 +1436,7 @@ class OpenAICompatibleProvider(ChatProvider):
                 len(chat_messages),
                 media_parts,
                 timeout,
-                data.get("max_tokens"),
+                data.get("max_completion_tokens", data.get("max_tokens")),
                 data.get("reasoning_effort") == "none"
                 or (
                     isinstance(data.get("thinking"), dict)
@@ -1678,7 +1687,7 @@ class OpenAICompatibleProvider(ChatProvider):
                                 f"policy and no fallback endpoint was available",
                                 cooldown=True,
                             )
-                        current_output = int(data.get("max_tokens", self.max_tokens))
+                        current_output = int(data.get("max_completion_tokens", data.get("max_tokens", self.max_tokens)))
                         safe_context_output = (
                             context_output_limit(
                                 resp.status, raw_error_text, current_output

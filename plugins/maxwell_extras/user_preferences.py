@@ -249,6 +249,18 @@ class UserPreferenceStore:
             row = root["users"].get(str(user_id), {})
             return float(started_at) > float(row.get("deleted_at") or 0)
 
+    def explicit_history_allowed(self, user_id, started_at):
+        """Optional conversations require both the saved choice and its consent."""
+        uid = str(user_id)
+        with _LOCK:
+            row = self._read()["users"].get(uid) or {}
+            return (
+                row.get("storage_choice_version") == STORAGE_VERSION
+                and (row.get("defaults") or {}).get("tracking") == "on"
+                and self.content_allowed(uid, started_at)
+                and self.consents.granted(uid, "history", STORAGE_VERSION, "optional_storage")
+            )
+
     def explicitly_disallows_content(self, user_id):
         """Identify saved opt-outs without treating a missing choice as deletion."""
         with _LOCK:
