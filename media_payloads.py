@@ -31,6 +31,29 @@ def sanitize_media_memory(value):
     return value
 
 
+def merge_cached_images(current: list[dict], cached: list[dict]) -> list[dict]:
+    """Keep every current attachment, including deliberate repeated uploads.
+
+    Reply-chain extraction can supply a picture already in the visual cache.
+    Compare the bounded cache against this turn only. Match provenance before
+    comparing bytes so unrelated large images never need to be hashed.
+    """
+    if not current or not cached:
+        return current + cached
+
+    def key(item):
+        return (
+            str(item.get("message_id")),
+            item.get("filename"),
+            item.get("mime_type"),
+            item.get("source"),
+            item.get("b64"),
+        )
+
+    fresh = [key(item) for item in current if item.get("message_id") and item.get("b64")]
+    return current + [item for item in cached if key(item) not in fresh]
+
+
 def merge_followup_media(
     original_media: list[dict], tool_media: list[dict], tool_images: list[str]
 ) -> list[dict]:

@@ -23,6 +23,7 @@ from bot_common import (
 )
 
 from context_hydration import requester_can_read_history
+from media_payloads import merge_cached_images
 from utils import actor_is_admin
 
 
@@ -540,7 +541,7 @@ class MessageUpdatesMixin:
             not current_images or self._should_mix_cached_with_current(content)
         ):
             cached_media = self._get_media_context(channel_id)
-        active_media = current_images + cached_media + self._current_binary_media(media)
+        active_media = merge_cached_images(current_images, cached_media) + self._current_binary_media(media)
         media_summary = self._format_media_summary(media, active_media)
         state["message"] = message
         state["content"] = content
