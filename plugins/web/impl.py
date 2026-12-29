@@ -1,31 +1,32 @@
-"""Tool implementations for the web plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the web plugin."""
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import logging
+import re
 import time
-from maxwell.usage import metrics as usage_metrics
+from pathlib import Path
+from urllib.parse import urlparse
 
-from tooling import helpers as _helpers
-from tools import Tool
+from discord import Message
+
 from maxwell.discord.media import clean_media_url
+from maxwell.identity import process_name
+from maxwell.usage import metrics as usage_metrics
+from maxwell.web.page_text import extract_page_text
 from maxwell.web.references import record_web_search_hits
 from maxwell.web.search import SearchService
-from maxwell.web.page_text import extract_page_text
+from plugins.media.impl import SeeImageTool, SeeVideoTool, _authorize_nested_media
+from tooling.network import (
+    _fetch_public_url, _fetch_via_jina_reader, _is_safe_url, _is_too_large_error,
+)
+from tooling.search import _format_web_hits, _sanitize_web_query, _web_search_backends
+from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+logger = logging.getLogger(__name__)
 
-from plugins.media.impl import SeeImageTool, SeeVideoTool, _authorize_nested_media  # noqa: E402
 
 # Hard cap on a fetched body. fetch_url hands the bytes to the media tools and
 # to the text decoder, so an unbounded read let a model-invoked fetch on a URL

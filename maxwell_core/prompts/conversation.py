@@ -22,11 +22,9 @@ from maxwell_core.context_budget import BudgetPlan, fit_lines
 from maxwell.control_defaults import DEFAULT_CONTROL, audio_input_enabled
 from maxwell.discord.threads import is_discord_thread
 from maxwell.identity import process_name
-from tooling.helpers import (
-    _guild_access_line,
-    _guild_room_context,
-    _permission_context_line,
-    _user_access_line,
+from tooling.listings import _guild_room_context
+from tooling.permissions import (
+    _guild_access_line, _permission_context_line, _user_access_line,
 )
 from maxwell.discord.user_install import is_user_install_message, merge_user_install_history
 from maxwell.discord.context_hydration import (

@@ -496,7 +496,7 @@ async def resolve_thread_channel(bot: Any, message: Any, thread_id: str | None) 
 
 def _thread_create_allowed(message: Any) -> str:
     """Do not lend the bot's thread-creation rights to the requester."""
-    from tooling.helpers import _member_channel_perms, _resolve_requester_member
+    from tooling.permissions import _member_channel_perms, _resolve_requester_member
 
     guild = getattr(message, "guild", None)
     channel = getattr(message, "channel", None)
@@ -519,7 +519,7 @@ def _thread_edit_allowed(message: Any, channel: Any) -> str:
     The thread owner may still rename or archive their own thread when the
     bot has manage_threads. Anyone who can merely view the thread cannot.
     """
-    from tooling.helpers import _missing_cap
+    from tooling.permissions import _missing_cap
 
     guild = getattr(channel, "guild", None)
     author_id = getattr(getattr(message, "author", None), "id", None)
@@ -535,7 +535,7 @@ def _thread_edit_allowed(message: Any, channel: Any) -> str:
 
 
 def _requester_channel_permissions(message: Any, channel: Any) -> Any:
-    from tooling.helpers import _member_channel_perms, _resolve_requester_member
+    from tooling.permissions import _member_channel_perms, _resolve_requester_member
 
     interaction = getattr(message, "interaction", None)
     source = getattr(interaction, "channel", None)

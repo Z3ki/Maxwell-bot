@@ -1,21 +1,31 @@
-"""Tool implementations for the media plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the media plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
-from tools import Tool
-from maxwell.discord.media import clean_media_url, discord_attachment_key, discord_message_link, resolve_discord_message
+import asyncio
+import base64
+import contextlib
+import os
+import re
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+import aiohttp
+from discord import File, Message
+
+from maxwell.control_defaults import parse_bool
+from maxwell.discord.media import (
+    clean_media_url, discord_attachment_key, discord_message_link,
+    resolve_discord_message,
+)
+from tooling.files import deliver_attachment, media_attachment_filename
+from tooling.network import (
+    _get_shared_session, _is_safe_url, _is_youtube_url, _read_response_limited,
+)
+from tools import Tool
+from utils import is_direct_image_url, is_gif_page_url
+
 
 def _authorize_nested_media(bot: Any, message: Any, tool_name: str, url: str):
     """Apply the normal dispatcher policy before an internal tool delegation."""

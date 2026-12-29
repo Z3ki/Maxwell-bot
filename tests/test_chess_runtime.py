@@ -90,7 +90,7 @@ def test_native_followups_are_text_only_and_discord_keeps_the_board(
         rendered.append(game.fen)
         return render(game)
 
-    monkeypatch.setattr("tooling.helpers._chess_render_safe", track_render)
+    monkeypatch.setattr("tooling.chess._chess_render_safe", track_render)
 
     async def run():
         msg = message()
@@ -111,7 +111,7 @@ def test_native_followups_are_text_only_and_discord_keeps_the_board(
         def no_render(_game):
             pytest.fail("state/resign/error results must not render a model image")
 
-        monkeypatch.setattr("tooling.helpers._chess_render_safe", no_render)
+        monkeypatch.setattr("tooling.chess._chess_render_safe", no_render)
         monkeypatch.setattr(impl, "_chess_render_safe", no_render)
         state = await call(msg, "chess_state", native=True)
         assert f"FEN: {manager.active('10').fen}" in state
@@ -133,7 +133,7 @@ def test_failed_discord_board_still_returns_text_position(runtime, monkeypatch, 
     manager, message, call = runtime
     msg = message()
     if failure == "render":
-        monkeypatch.setattr("tooling.helpers._chess_render_safe", lambda _game: None)
+        monkeypatch.setattr("tooling.chess._chess_render_safe", lambda _game: None)
     else:
         response = SimpleNamespace(status=403, reason="Forbidden")
         msg.channel.send.side_effect = discord.Forbidden(response, "Missing Permissions")
@@ -205,7 +205,7 @@ def test_dispatch_lifecycle_multiple_channels_and_restart(runtime, tmp_path):
 
 def test_missing_optional_dependency_disables_registration(runtime, monkeypatch):
     manager, message, call = runtime
-    monkeypatch.setattr("tooling.helpers.__CHESS_IMPORTED__", False)
+    monkeypatch.setattr("tooling.chess.__CHESS_IMPORTED__", False)
     assert setup(SimpleNamespace(config=None)) == []
     # The existing registered tool also fails usefully if availability changes.
     monkeypatch.setattr(impl, "__CHESS_IMPORTED__", False)

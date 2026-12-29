@@ -1,26 +1,31 @@
-"""Tool implementations for the images plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the images plugin."""
 from __future__ import annotations
 
+import asyncio
+import base64
+import json
+import logging
 import os
+import re
 import stat
 import threading
+from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlparse
 
-from tooling import helpers as _helpers
-from tools import Tool
-from tooling.generated_artifacts import generated_file, register_generated_file
+import aiohttp
+from discord import Message
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+from tooling.files import (
+    _IMAGE_FETCH_UA, _is_path_allowed, _persist_public_image, _public_image_target,
+    _sniff_image_mime,
+)
+from tooling.generated_artifacts import generated_file, register_generated_file
+from tooling.network import _get_shared_session, _is_safe_url, _read_response_limited
+from tools import Tool
+
+logger = logging.getLogger(__name__)
+
 
 _OWNED_IMAGE_PATHS: dict[str, str] = {}
 _OWNED_IMAGE_LOCK = threading.Lock()

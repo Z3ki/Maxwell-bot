@@ -1,21 +1,21 @@
-"""Tool implementations for the chess plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the chess plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
-from tooling.helpers import __CHESS_IMPORTED__
+import logging
+
+from discord import Message
+
+from tooling.chess import (
+    _CHESS_MAX_MISSES, __CHESS_IMPORTED__, _chess, _chess_bot_name,
+    _chess_choose_bot_move, _chess_clear_misses, _chess_color_name, _chess_game_result,
+    _chess_get_manager, _chess_is_bot_resign, _chess_miss_count, _chess_note_miss,
+    _chess_post_board, _chess_record, _chess_render_safe as _chess_render_safe,
+    _chess_resolve_player, _chess_state_text,
+)
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+logger = logging.getLogger(__name__)
+
 
 class ChessStartTool(Tool):
     """Start a new chess game in this channel against a chosen player."""

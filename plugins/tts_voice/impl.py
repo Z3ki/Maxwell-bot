@@ -311,7 +311,7 @@ def _attachment_size(sent: Any) -> int | None:
 
 
 def _upload_url_ok(url: str) -> bool:
-    from tooling.helpers import _is_safe_url
+    from tooling.network import _is_safe_url
 
     if not _is_safe_url(url):
         return False
@@ -434,7 +434,7 @@ async def deliver_speech(bot: Any, message: Any, audio: bytes) -> Any:
                     _safe_reason(exc),
                 )
     from discord import File
-    from tooling.helpers import deliver_attachment
+    from tooling.files import deliver_attachment
 
     payload = BytesIO(audio)
     payload.seek(0)

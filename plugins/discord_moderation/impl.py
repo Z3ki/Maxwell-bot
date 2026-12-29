@@ -1,20 +1,26 @@
-"""Tool implementations for the discord_moderation plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the discord_moderation plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+from datetime import datetime, timedelta, timezone
+
+import discord
+from discord import Message
+
+from maxwell.control_defaults import parse_bool
+from tooling.listings import _render_role_list
+from tooling.permissions import (
+    _actor_role_block, _channel_label, _clean_discord_name, _colour_from_text,
+    _find_category, _find_role, _get_guild_channel, _guild_me, _is_guild_owner,
+    _lock_target, _member_channel_perms, _missing_cap, _mod_reason, _moderation_block,
+    _parse_duration_seconds, _parse_overwrite_pairs, _parse_snowflake,
+    _permissions_from_names, _refuse_permissions_above_actor, _resolve_guild,
+    _resolve_member, _resolve_requester_member, _role_label,
+)
+from tooling.roles import (
+    _move_role_hierarchy, _parse_role_placement, _role_blocked, _role_is_everyone,
+)
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class KickMemberTool(Tool):
     tool_name = 'kick_member'

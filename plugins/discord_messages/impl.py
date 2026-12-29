@@ -1,25 +1,36 @@
-"""Tool implementations for the discord_messages plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the discord_messages plugin."""
 from __future__ import annotations
-from tooling.generated_artifacts import generated_file
 
+import asyncio
+import base64
+import contextlib
+import logging
+import re
+from datetime import timedelta
+from io import BytesIO
 from types import SimpleNamespace
+from typing import Any
+from urllib.parse import urlparse
 
-from tooling import helpers as _helpers
-from tools import Tool
-from maxwell.discord.response_guard import strip_internal_context
+import aiohttp
+import discord
+from discord import File, Message
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+from maxwell.control_defaults import parse_bool
 from maxwell.discord.account import application_client_id, bot_oauth_install_urls
+from maxwell.discord.response_guard import strip_internal_context
+from tooling.files import _safe_attachment_filename, deliver_attachment
+from tooling.generated_artifacts import generated_file
+from tooling.network import _get_shared_session
+from tooling.permissions import (
+    _caller_is_admin, _channel_label, _destination_is_current_chat, _find_guild,
+    _get_guild_channel, _guild_me, _is_private_chat, _missing_cap, _mod_reason,
+    _parse_snowflake, _resolve_requester_member,
+)
+from tooling.replies import _tool_reply_typing, resolve_send_reply_target
+from tools import Tool
+
+logger = logging.getLogger(__name__)
 
 
 class ReactTool(Tool):

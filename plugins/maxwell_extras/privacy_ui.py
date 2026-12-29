@@ -82,7 +82,7 @@ class PrivacySupport(discord.ui.Modal, title="Send private privacy request"):
         if not await self.panel.authorized(interaction):
             return
         await _acknowledge(interaction, thinking=True)
-        from tooling.helpers import notify_owner
+        from tooling.diagnostics import notify_owner
 
         result = await notify_owner(
             self.panel.bot,

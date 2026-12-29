@@ -374,7 +374,7 @@ class RequestPipelineMixin:
             guild = getattr(message, "guild", None)
             if guild is None:
                 return "refused: this tool requires a server permission context"
-            from tooling.helpers import _missing_cap
+            from tooling.permissions import _missing_cap
 
             for permission in required_perms:
                 denial = _missing_cap(

@@ -95,7 +95,7 @@ def test_fetch_public_url_follows_redirects(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     final, ctype, raw = _run(
         _fetch_public_url("https://ex.com/old", max_bytes=1024)
     )
@@ -118,7 +118,7 @@ def test_fetch_public_url_refuses_redirect_to_private(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     try:
         _run(_fetch_public_url("https://ex.com/jump", max_bytes=1024))
         raise AssertionError("expected private-redirect refusal")
@@ -143,7 +143,7 @@ def test_fetch_url_returns_page_text_after_redirect(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     bot = SimpleNamespace(mark_message_tainted=lambda *_a, **_k: None)
     tool = FetchUrlTool(bot)
     msg = SimpleNamespace(id=1, channel=SimpleNamespace(id=2), guild=None)
@@ -167,7 +167,7 @@ def test_fetch_url_taints_on_untrusted_page(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     bot = SimpleNamespace(
         mark_message_tainted=lambda *_a, **_k: tainted.setdefault("ok", True)
     )
@@ -240,7 +240,7 @@ def test_fetch_url_returns_complete_multi_megabyte_text(monkeypatch):
     async def get_session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", get_session)
+    monkeypatch.setattr("tooling.network._get_shared_session", get_session)
     message = SimpleNamespace(id=1, channel=SimpleNamespace(id=2))
     assert _run(FetchUrlTool(None).execute(message, url="https://ex.com/large")) == text
 
@@ -270,7 +270,7 @@ def test_fetch_url_forbidden_source_falls_back_to_jina(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     bot = SimpleNamespace(mark_message_tainted=lambda *_a, **_k: None)
     result = _run(
         FetchUrlTool(bot).execute(
@@ -312,7 +312,7 @@ def test_fetch_url_jina_fallback_failure_is_clean(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     bot = SimpleNamespace(mark_message_tainted=lambda *_a, **_k: None)
     result = _run(
         FetchUrlTool(bot).execute(
@@ -343,7 +343,7 @@ def test_fetch_fragment_preserves_deep_source_section(monkeypatch):
     async def shared():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", shared)
+    monkeypatch.setattr("tooling.network._get_shared_session", shared)
     result = _run(FetchUrlTool(SimpleNamespace()).execute(None, url=page, max_length="1000"))
     assert result.startswith("Supported devices")
     assert "New phone & support" in result
@@ -360,7 +360,7 @@ def test_fetch_redirect_removes_reader_credentials_on_changed_origin(monkeypatch
     async def shared():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", shared)
+    monkeypatch.setattr("tooling.network._get_shared_session", shared)
     _run(_fetch_public_url("https://r.jina.ai/a", max_bytes=100, extra_headers={"Authorization": "Bearer secret", "Cookie": "private"}))
     assert "Authorization" in session.calls[0][1]["headers"]
     assert "Authorization" not in session.calls[1][1]["headers"]
@@ -377,14 +377,14 @@ def test_blocked_source_uses_jina_without_weakening_ssrf_checks(monkeypatch):
     async def shared():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", shared)
+    monkeypatch.setattr("tooling.network._get_shared_session", shared)
     result = _run(FetchUrlTool(SimpleNamespace()).execute(None, url=page))
     assert result == "readable source"
     assert len(session.calls) == 2
 
 
 def test_fetch_redirects_share_one_deadline(monkeypatch):
-    import tooling.helpers as helpers
+    import tooling.network as helpers
 
     session = FakeSession({
         "https://example.org/old": FakeResp(302, headers={"Location": "/new"}),
@@ -395,7 +395,7 @@ def test_fetch_redirects_share_one_deadline(monkeypatch):
     async def shared():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", shared)
+    monkeypatch.setattr("tooling.network._get_shared_session", shared)
     # Patch only the helper module's time binding, not asyncio's global clock.
     monkeypatch.setattr(helpers, "time", SimpleNamespace(monotonic=lambda: next(clocks)))
     _run(_fetch_public_url("https://example.org/old", max_bytes=100, timeout=5))
@@ -417,7 +417,7 @@ def test_fetch_url_authorizes_content_type_detected_image(monkeypatch):
     async def _session():
         return session
 
-    monkeypatch.setattr("bot_tools._get_shared_session", _session)
+    monkeypatch.setattr("tooling.network._get_shared_session", _session)
     bot = SimpleNamespace(
         mark_message_tainted=lambda *_a, **_k: None,
         tools={"see_image": object()},

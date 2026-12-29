@@ -1,20 +1,13 @@
-"""Tool implementations for the diagnostics plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the diagnostics plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+import asyncio
+
+from discord import Message
+
+from tooling.diagnostics import collect_debug_stats, notify_owner
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class UsageTool(Tool):
     """Read the requesting user's current Maxwell message allowance."""

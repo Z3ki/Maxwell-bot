@@ -4,7 +4,7 @@ from urllib.parse import urljoin, urlsplit
 import aiohttp
 
 from maxwell.discord.media import clean_media_url
-from tooling.helpers import _get_shared_session, _is_safe_url
+from tooling.network import _get_shared_session, _is_safe_url
 
 
 

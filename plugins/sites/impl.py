@@ -1,22 +1,49 @@
-"""Tool implementations for the sites plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the sites plugin."""
 from __future__ import annotations
 
-from maxwell.sites import validate as site_validate
-from tooling import helpers as _helpers
+import asyncio
+import base64
+import contextlib
+import json
+import logging
+import os
+import random
+import re
+import shutil
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, unquote, urlparse
+
+import aiohttp
+from discord import Message
+
+from maxwell.control_defaults import parse_bool
+from maxwell.sites import (
+    backend as site_backend, routes as site_routes, server as site_server,
+    validate as site_validate,
+)
+from tooling.files import (
+    _blob_looks_like_html, _filename_from_url, _host_file_slug, _public_files_target,
+    _title_from_html,
+)
+from tooling.network import (
+    _fetch_public_url, _get_shared_session, _is_safe_url, _read_response_limited,
+)
+from tooling.permissions import _caller_is_admin
+from tooling.sites import (
+    SITE_MAX_TOTAL_BYTES, SITE_MUTATING_ACTIONS, SiteTestTool as SiteTestTool,
+    _SiteOwnedTool, _decode_site_file, _elided_site_payload_error, _inject_site_csp,
+    _locked_site_action, _normalize_site_body_text_escapes, _parse_site_files,
+    _parse_site_patches, _safe_site_relpath, _site_api_path_warnings, _site_child_path,
+    _site_graph_note, _site_placeholder_warnings, _site_start_line, _site_tree,
+    _write_site_file, format_site_file_read, site_expiry_label, site_read_loop_guard,
+)
 from tools import Tool
+from utils import FileLock, _atomic_json_write_sync
 
-
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+logger = logging.getLogger(__name__)
 
 
 def _private_request(message: Any) -> bool:

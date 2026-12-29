@@ -1,20 +1,17 @@
-"""Tool implementations for the discord_presence plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the discord_presence plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+import re
+from datetime import datetime, timedelta, timezone
+
+import aiohttp
+import discord
+from discord import Activity, Message, Status
+
+from tooling.network import _get_shared_session, _is_safe_url, _read_response_limited
+from tooling.permissions import _caller_is_admin
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class ChangePresenceTool(Tool):
     """Change bot online status"""

@@ -1,20 +1,29 @@
-"""Tool implementations for the discord_guild plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the discord_guild plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+import contextlib
+import re
+from typing import Any, cast
+
+import aiohttp
+import discord
+from discord import Message
+
+from maxwell.control_defaults import parse_bool
+from maxwell.identity import process_name
+from tooling.listings import (
+    _format_member_roles_detail, _guild_server_line, _render_channel_map,
+    _render_member_list, _render_role_list,
+)
+from tooling.network import _get_shared_session, _is_safe_url, _read_response_limited
+from tooling.permissions import (
+    _caller_is_admin, _channel_label, _clean_channel_name, _clean_discord_name,
+    _find_category, _find_guild, _get_guild_channel, _guild_access_detail,
+    _missing_cap, _mod_reason, _parse_snowflake, _resolve_guild,
+    _resolve_listing_guild, _visible_to,
+)
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class LeaveServerTool(Tool):
     """Leave a Discord server by name or ID."""

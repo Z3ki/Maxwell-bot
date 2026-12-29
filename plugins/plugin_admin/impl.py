@@ -1,20 +1,14 @@
-"""Tool implementations for the plugin_admin plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the plugin_admin plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+import re
+
+from discord import Message
+
+from maxwell.control_defaults import parse_bool
+from tooling.permissions import _caller_is_admin
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class ManagePluginTool(Tool):
     """Manage Maxwell modular plugins (enable, disable, list, status)."""

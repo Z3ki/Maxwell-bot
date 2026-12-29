@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import tooling.helpers as helpers
+import tooling.permissions as helpers
 from bot import MaxwellBot, _current_byok_tool_budget, _current_request_provider
 from bot_parts.common import OPERATOR_MAILBOX_TOOLS, PUBLIC_RUNTIME_BLOCKED_TOOLS
 

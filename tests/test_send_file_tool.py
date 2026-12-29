@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
-import bot_tools
 from bot_tools import SendFileTool
 from bot_tools import SendMediaTool
 from bot_tools import SendMemeTool
@@ -254,8 +253,8 @@ def test_media_delivery_only_records_confirmed_sends(monkeypatch, tool_class, fo
     async def read(*_args):
         return b"image"
 
-    monkeypatch.setattr(bot_tools, "_get_shared_session", session)
-    monkeypatch.setattr(bot_tools, "_read_response_limited", read)
+    monkeypatch.setattr("plugins.media.impl._get_shared_session", session)
+    monkeypatch.setattr("plugins.media.impl._read_response_limited", read)
     message = FakeMessage()
     if forbidden:
         async def denied(**_kwargs):

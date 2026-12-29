@@ -1,20 +1,12 @@
-"""Tool implementations for the inbox plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the inbox plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
+import re
+
+from discord import Message
+
 from tools import Tool
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
 
 class InboxListTool(Tool):
     """List unread inbox items (friend requests, notices)."""

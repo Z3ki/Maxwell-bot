@@ -1,11 +1,10 @@
 """Interactive per-user GitHub repository tools with isolated workspaces."""
 from __future__ import annotations
 
-import asyncio, base64, contextlib, hashlib, hmac, json, os, re, secrets, shlex, time, uuid
+import asyncio, base64, contextlib, hashlib, hmac, json, os, re, secrets, time, uuid
 from urllib.parse import urlencode
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Callable, ClassVar
 
 import aiohttp
