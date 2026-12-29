@@ -16,6 +16,7 @@ import os
 import sys
 from importlib.util import find_spec
 from pathlib import Path
+from urllib.parse import urlsplit
 
 APP_ROOT = Path(__file__).resolve().parent
 
@@ -55,6 +56,10 @@ def check_core_packages() -> None:
         "aiohttp": "aiohttp",
         "aiofiles": "aiofiles",
         "dotenv": "python-dotenv",
+        "cryptography": "cryptography",
+        "jsonschema": "jsonschema",
+        "ddgs": "ddgs",
+        "lavalink": "lavalink",
         "chess": "python-chess",
         "PIL": "pillow",
     }
@@ -76,6 +81,22 @@ def check_env_file() -> None:
         problems.append("create a .env (./setup.sh)")
 
 
+
+def endpoint_origin(url: str) -> str:
+    """Show only the origin; provider URLs may embed credentials in the path/query."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        if parts.scheme not in {"http", "https"} or not host:
+            return "[invalid endpoint URL]"
+        if ":" in host:
+            host = f"[{host}]"
+        port = parts.port
+        return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
+    except (TypeError, ValueError):
+        return "[invalid endpoint URL]"
+
+
 def check_required_settings(cfg) -> None:
     if cfg is None:
         return
@@ -95,7 +116,7 @@ def check_required_settings(cfg) -> None:
         )
         problems.append("set DISCORD_BOT_TOKEN in .env")
     if cfg.AI_BASE_URL and cfg.AI_MODEL:
-        line("ok", "model endpoint", f"{cfg.AI_MODEL} @ {cfg.AI_BASE_URL}")
+        line("ok", "model endpoint", f"{cfg.AI_MODEL} @ {endpoint_origin(cfg.AI_BASE_URL)}")
     else:
         line("bad", "model endpoint incomplete", "set AI_BASE_URL and AI_MODEL")
         problems.append("set AI_BASE_URL and AI_MODEL in .env")
@@ -270,7 +291,7 @@ async def _probe_chat(cfg) -> tuple[str, str]:
 
     from providers import normalize_base_url
 
-    # Same URL the bot itself builds, so a green line here means the bot works.
+    # A model-list request verifies reachability/authentication, not chat or tool support.
     url = f"{normalize_base_url(cfg.AI_BASE_URL)}/models"
     headers = {"Authorization": f"Bearer {cfg.AI_API_KEY}"} if cfg.AI_API_KEY else {}
     try:
@@ -278,20 +299,20 @@ async def _probe_chat(cfg) -> tuple[str, str]:
             async with session.get(
                 url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)
             ) as resp:
-                if resp.status < 400:
-                    return "ok", f"HTTP {resp.status} from {url}"
-                return "bad", f"HTTP {resp.status} from {url}"
+                detail = f"HTTP {resp.status} from {endpoint_origin(url)}"
+                return ("ok" if 200 <= resp.status < 300 else "bad"), detail
     except Exception as e:
-        return "bad", f"{type(e).__name__}: {e}"
+        # Exceptions from HTTP clients can embed the full credential-bearing URL.
+        return "bad", f"{type(e).__name__} contacting {endpoint_origin(url)}"
 
 
 
 def probe(cfg) -> None:
     if cfg is None:
         return
-    head("Live endpoint probe")
+    head("Live model-list probe (not a chat test)")
     state, detail = asyncio.run(_probe_chat(cfg))
-    line(state, "chat endpoint", detail)
+    line(state, "model-list endpoint", detail)
     if state == "bad":
         problems.append("the model endpoint is unreachable — check AI_BASE_URL/API key")
 
@@ -301,10 +322,11 @@ def main() -> int:
     parser.add_argument(
         "--probe",
         action="store_true",
-        help="also call the configured chat model endpoints",
+        help="also probe the configured endpoint model list",
     )
     args = parser.parse_args()
 
+    problems.clear()
     print(f"{BOLD}Maxwell install check{RESET}  {DIM}{APP_ROOT}{RESET}")
     check_python()
     check_core_packages()
@@ -331,7 +353,7 @@ def main() -> int:
         for item in problems:
             print(f"  {RED}→{RESET} {item}")
         return 1
-    print(f"  {GREEN}Ready.{RESET} Start with: docker compose up -d")
+    print(f"  {GREEN}Local prerequisites passed.{RESET} Start with: docker compose up -d")
     if not args.probe:
         print(f"  {DIM}Run `python3 doctor.py --probe` to test the endpoints too.{RESET}")
     return 0

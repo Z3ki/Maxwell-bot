@@ -21,13 +21,22 @@ REQUIRED = (
 
 
 def release_blockers(root):
+    """Return actionable blockers even for incomplete or malformed reviews."""
     try:
-        data = json.loads((root / "release-readiness.json").read_text())
+        data = json.loads((root / "release-readiness.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ["Missing or unreadable release review"]
+    if not isinstance(data, dict):
+        return ["Release review must be a JSON object"]
+
     blockers = []
-    if data.get("candidate") != (root / "VERSION").read_text().strip():
-        blockers.append("Review does not match VERSION")
+    try:
+        version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        blockers.append("Missing or unreadable VERSION")
+    else:
+        if not version or data.get("candidate") != version:
+            blockers.append("Review does not match VERSION")
     if data.get("reviewed") is not True or data.get("status") != "approved":
         blockers.append("Operator review is not approved")
     evidence = data.get("evidence", {})
@@ -42,14 +51,25 @@ def release_blockers(root):
             )
         ):
             blockers.append("Missing reviewed evidence: " + name)
-    if data.get("blockers"):
-        blockers.extend(str(item) for item in data["blockers"])
+
+    declared_blockers = data.get("blockers")
+    if not isinstance(declared_blockers, list) or any(
+        not isinstance(item, str) or not item.strip() for item in declared_blockers
+    ):
+        blockers.append("Review must contain a blockers list (empty when resolved)")
+    else:
+        blockers.extend(declared_blockers)
     for name in ("terms", "privacy", "contact"):
-        text = (root / "web" / name / "index.html").read_text()
+        try:
+            text = (root / "web" / name / "index.html").read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            blockers.append(f"Missing or unreadable {name} page")
+            continue
         if (
-            "review pending" in text.lower()
+            not text.strip()
+            or "review pending" in text.lower()
             or "release candidate has not completed" in text.lower()
-            or "[Governing law:" in text
+            or "[governing law:" in text.lower()
         ):
             blockers.append(f"{name} page still marked for operator review")
     return blockers

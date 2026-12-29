@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import clean_env
+from env_helpers import clean_env
 
 import config as config_module
 from providers import normalize_base_url

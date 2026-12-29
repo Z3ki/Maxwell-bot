@@ -7,8 +7,7 @@ on:
     paths: ['VERSION', 'release-readiness.json', '.github/workflows/release.yml']
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
   group: release-${{ github.repository }}
@@ -45,6 +44,7 @@ jobs:
           if python scripts/check_release_readiness.py; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
+            echo "::warning::Release publication blocked: operator review is incomplete."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Check release tag before publication
@@ -70,6 +70,9 @@ jobs:
 
   release:
     needs: prepare
+    permissions:
+      contents: write
+      packages: write
     if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -85,12 +88,12 @@ jobs:
       - name: Install repository inspection dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends git ripgrep
+          sudo apt-get install -y --no-install-recommends git ripgrep ffmpeg
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pip check
-      - run: ruff check .
-      - run: python scripts/check_shell_syntax.py
-      - run: python -m pytest -W error::RuntimeWarning --cov --cov-report=term-missing:skip-covered
+      # Do not publish a tag/image before the same quality gates used by PR CI.
+      - run: make lint format-check typecheck shell-check audit
+      - run: make coverage
       - name: Build runtime image
         run: docker build -f docker/maxwell.Dockerfile --build-arg MAXWELL_BUILD_COMMIT="$GITHUB_SHA" -t "$IMAGE" .
       - name: Exercise release image entrypoint

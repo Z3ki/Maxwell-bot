@@ -22,7 +22,20 @@
       if (open) nav.querySelector("a")?.focus({ preventScroll: true });
     });
     nav.addEventListener("click", (event) => {
-      if (event.target.closest("a")) setOpen(false);
+      const link = event.target.closest("a");
+      if (!link) return;
+      const wasOpen = bar.classList.contains("open");
+      setOpen(false);
+      // Closing the mobile menu hides its focused link. For an in-page
+      // destination, transfer keyboard/screen-reader focus to the section,
+      // letting the browser handle history and scrolling normally.
+      if (wasOpen && link.origin === location.origin && link.pathname === location.pathname && link.hash) {
+        const target = document.getElementById(link.hash.slice(1));
+        if (target) {
+          if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+          target.focus({ preventScroll: true });
+        }
+      }
     });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !bar.classList.contains("open")) return;
@@ -34,7 +47,13 @@
     };
     document.addEventListener("click", closeOutside);
     document.addEventListener("focusin", closeOutside);
-    window.matchMedia("(min-width: 961px)").addEventListener("change", () => setOpen(false));
+    const wide = window.matchMedia("(min-width: 1001px)");
+    listenMedia(wide, () => setOpen(false));
+  }
+
+  function listenMedia(query, callback) {
+    if (query.addEventListener) query.addEventListener("change", callback);
+    else if (query.addListener) query.addListener(callback);
   }
 
   function copyButton(button) {
@@ -154,7 +173,7 @@
     const narrow = window.matchMedia("(max-width: 900px)");
     const sync = () => { box.open = !narrow.matches; };
     sync();
-    narrow.addEventListener("change", sync);
+    listenMedia(narrow, sync);
 
     const links = Array.from(box.querySelectorAll('a[href^="#"]'));
     links.forEach((link) => link.addEventListener("click", () => {

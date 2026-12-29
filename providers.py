@@ -3,12 +3,15 @@
 import asyncio
 import copy
 from functools import wraps
+import hmac
 import ipaddress
 import json
 import logging
 import os
+import secrets
 import time
-from collections import deque
+from collections import OrderedDict, deque
+from dataclasses import dataclass, field
 from typing import Any
 
 import random as _random
@@ -101,14 +104,33 @@ from maxwell_core.providers.protocol import (
 
 logger = logging.getLogger(__name__)
 
-# Learned per base URL and model. BYOK builds a new client for every request,
-# so an instance dict would make every message repeat the same 422.
+# Operator-configured clients may reuse compatibility hints across sessions.
 _REJECTED_BODY_FIELDS: dict[tuple[str, str], set[str]] = {}
-
-# Hosts that validate reasoning_effort against an enum without "none"
-# (Command Code: off|low|medium|high|xhigh|max). Learned per base URL and
-# model like _REJECTED_BODY_FIELDS because BYOK builds a new client per call.
 _REASONING_EFFORT_OFF: set[tuple[str, str]] = set()
+
+
+@dataclass
+class _CompatibilityHints:
+    rejected_fields: set[str] = field(default_factory=set)
+    reasoning_effort_off: bool = False
+
+
+# Personal clients are created for each request. Keep reuse within an identical
+# credential/endpoint/model only, without allowing an untrusted endpoint or
+# account to mutate another user's settings (or the operator's settings). The
+# process-local keyed digest retains neither credentials nor personal URLs and
+# model names. Bound entries even if users supply arbitrarily many endpoints.
+_BYOK_COMPATIBILITY_LIMIT = 512
+_BYOK_COMPATIBILITY_SECRET = secrets.token_bytes(32)
+_BYOK_COMPATIBILITY: OrderedDict[bytes, _CompatibilityHints] = OrderedDict()
+
+
+def _byok_compatibility_key(
+    endpoint: ProviderEndpoint, model: str, scope: bytes
+) -> bytes:
+    identity = json.dumps([endpoint.base_url, model, endpoint.api_key]).encode()
+    return hmac.digest(_BYOK_COMPATIBILITY_SECRET, scope + identity, "sha256")
+
 
 # OpenRouter serves a model from many upstream providers at different prices.
 # A request-level `provider` object with sort "price" steers a request to the
@@ -293,6 +315,13 @@ class OpenAICompatibleProvider(ChatProvider):
         config: ProviderConfig | None = None,
     ):
         self._policy = policy or ProviderPolicy()
+        # An injected credential source may rotate independently of api_key;
+        # do not share its learned hints with another client instance.
+        self._compatibility_scope = (
+            secrets.token_bytes(32)
+            if self.policy.sensitive_credentials and authentication is not None
+            else b""
+        )
         self.authentication = authentication or BearerAuthentication(api_key.strip())
         self.config = config
         self.name = config.name if config else "primary"
@@ -435,6 +464,48 @@ class OpenAICompatibleProvider(ChatProvider):
         # public-unicast rule here as for addresses returned by DNS.
         if not _ip_is_public(address):
             raise ValueError("Provider address must be public")
+
+    def _personal_compatibility_hints(
+        self, endpoint: ProviderEndpoint, model: str, *, create: bool = False
+    ) -> _CompatibilityHints:
+        key = _byok_compatibility_key(endpoint, model, self._compatibility_scope)
+        hints = _BYOK_COMPATIBILITY.get(key)
+        if hints is not None:
+            _BYOK_COMPATIBILITY.move_to_end(key)
+            return hints
+        hints = _CompatibilityHints()
+        if create:
+            _BYOK_COMPATIBILITY[key] = hints
+            while len(_BYOK_COMPATIBILITY) > _BYOK_COMPATIBILITY_LIMIT:
+                _BYOK_COMPATIBILITY.popitem(last=False)
+        return hints
+
+    def _reasoning_off_learned(self, endpoint: ProviderEndpoint, model: str) -> bool:
+        if self.policy.sensitive_credentials:
+            return self._personal_compatibility_hints(endpoint, model).reasoning_effort_off
+        return (endpoint.base_url, model) in _REASONING_EFFORT_OFF
+
+    def _learn_reasoning_off(self, endpoint: ProviderEndpoint, model: str) -> bool:
+        if self._reasoning_off_learned(endpoint, model):
+            return False
+        if self.policy.sensitive_credentials:
+            hints = self._personal_compatibility_hints(endpoint, model, create=True)
+            hints.reasoning_effort_off = True
+        else:
+            _REASONING_EFFORT_OFF.add((endpoint.base_url, model))
+        return True
+
+    def _rejected_fields(
+        self, endpoint: ProviderEndpoint, model: str, *, create: bool = False
+    ) -> set[str]:
+        if self.policy.sensitive_credentials:
+            return self._personal_compatibility_hints(
+                endpoint, model, create=create
+            ).rejected_fields
+        key = (endpoint.base_url, model)
+        if create:
+            return _REJECTED_BODY_FIELDS.setdefault(key, set())
+        return _REJECTED_BODY_FIELDS.get(key, set())
 
     async def _auth_headers(self, endpoint: ProviderEndpoint) -> dict[str, str]:
         headers = self._headers(endpoint)
@@ -732,8 +803,7 @@ class OpenAICompatibleProvider(ChatProvider):
             # works across compatible servers without destination presets.
             disabled_effort = (
                 "off"
-                if (endpoint.base_url, str(data.get("model") or ""))
-                in _REASONING_EFFORT_OFF
+                if self._reasoning_off_learned(endpoint, effective_model)
                 else "none"
             )
             data["reasoning_effort"] = disabled_effort
@@ -762,9 +832,8 @@ class OpenAICompatibleProvider(ChatProvider):
         provider_sort = _openrouter_provider_sort(endpoint.base_url)
         if provider_sort:
             data["provider"] = {"sort": provider_sort}
-        constraint = (endpoint.base_url, str(data.get("model") or ""))
-        for field in _REJECTED_BODY_FIELDS.get(constraint, ()):
-            data.pop(field, None)
+        for name in self._rejected_fields(endpoint, effective_model):
+            data.pop(name, None)
         return data
 
     async def _get_session(self):
@@ -1129,10 +1198,14 @@ class OpenAICompatibleProvider(ChatProvider):
         vision_ok = bool(getattr(getattr(self, "capabilities", None), "vision", True))
         audio_ok = bool(getattr(self, "enable_audio_input", False))
         payload_media: list[dict] = []
+        requested_media = 0
+        attached = 0
         for item in all_media:
             if not item.get("b64"):
                 continue
             mime = str(item.get("mime_type", ""))
+            if mime.startswith(("image/", "audio/", "video/")):
+                requested_media += 1
             if mime.startswith(("image/", "video/")) and vision_ok:
                 payload_media.append(item)
             elif mime.startswith("audio/") and audio_ok:
@@ -1170,7 +1243,6 @@ class OpenAICompatibleProvider(ChatProvider):
                     if isinstance(existing_content, list)
                     else [{"type": "text", "text": existing_content}]
                 )
-                attached = 0
                 for m in payload_media:
                     mime = m["mime_type"]
                     b64 = m["b64"]
@@ -1210,6 +1282,26 @@ class OpenAICompatibleProvider(ChatProvider):
                 logger.warning(
                     f"No user message found to attach {len(payload_media)} multimodal item(s)"
                 )
+
+        omitted = requested_media - attached
+        if omitted:
+            # A provider that cannot forward any requested attachment must not
+            # return a seemingly successful answer while a capable fallback is
+            # available. Partial media (such as video frames without audio)
+            # remains useful, but tell the model exactly that some was omitted.
+            if attached == 0 and not allow_media_degrade:
+                raise ProviderMediaUnsupportedError(
+                    "Provider cannot accept any supplied media"
+                )
+            chat_messages.append({
+                "role": "system",
+                "content": (
+                    f"{omitted} supplied media part(s) were not delivered to the model; "
+                    f"{attached} supplied media part(s) were delivered. "
+                    "Do not describe, transcribe, or claim to have inspected any "
+                    "undelivered media. Explain this limitation if it affects the answer."
+                ),
+            })
 
         session = await self._get_session()
         last_error = None
@@ -1643,12 +1735,7 @@ class OpenAICompatibleProvider(ChatProvider):
                             reasoning_effort_rejected(resp.status, raw_error_text)
                             and data.get("reasoning_effort") == "none"
                         ):
-                            constraint = (
-                                endpoint.base_url,
-                                str(data.get("model") or ""),
-                            )
-                            if constraint not in _REASONING_EFFORT_OFF:
-                                _REASONING_EFFORT_OFF.add(constraint)
+                            if self._learn_reasoning_off(endpoint, data["model"]):
                                 logger.warning(
                                     "Provider endpoint %s rejected reasoning_effort=none; resending with off",
                                     endpoint.name,
@@ -1657,10 +1744,18 @@ class OpenAICompatibleProvider(ChatProvider):
                                     max_attempts = attempt + 1
                                 recovery_endpoint = endpoint
                                 continue
-                        rejected = forbidden_body_fields(resp.status, raw_error_text)
+                        # An upstream error is untrusted data. Only learn names
+                        # of fields actually transmitted, never arbitrary error
+                        # locations that could carry secrets or exhaust memory.
+                        rejected = [
+                            name
+                            for name in forbidden_body_fields(resp.status, raw_error_text)
+                            if name in data
+                        ]
                         if rejected:
-                            constraint = (endpoint.base_url, str(data.get("model") or ""))
-                            known = _REJECTED_BODY_FIELDS.setdefault(constraint, set())
+                            known = self._rejected_fields(
+                                endpoint, data["model"], create=True
+                            )
                             new_fields = [name for name in rejected if name not in known]
                             if new_fields:
                                 known.update(new_fields)

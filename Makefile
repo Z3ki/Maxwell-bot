@@ -23,7 +23,8 @@ typecheck:
 	$(PYTHON) -m mypy
 
 audit:
-	$(PYTHON) -m pip_audit -r requirements.txt -r requirements-dev.txt
+	# Match the temporary upstream-Pillow exception documented in CI.
+	$(PYTHON) -m pip_audit --ignore-vuln CVE-2026-137940 -r requirements.txt -r requirements-dev.txt
 	$(PYTHON) -m bandit -q -r . -ll -ii -x ./tests,./.venv,./venv,./data,./temp,./shelldocker -b .bandit-baseline.json
 
 shell-check:

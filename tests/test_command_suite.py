@@ -829,3 +829,31 @@ def test_large_context_can_be_saved_and_reused_by_app_commands(tmp_path, monkeyp
     assert "Last 1000 messages" in edits[-1]["embed"].description
     select = next(item for item in panel.children if isinstance(item, command_suite._ConfigValueSelect))
     assert next(option for option in select.options if option.value == "1000").default
+
+
+def test_config_reports_private_failure_after_acknowledged_preference_read():
+    events = []
+
+    def failed_read(_uid):
+        assert events == ["deferred"]
+        raise RuntimeError("private preference path")
+
+    class Response:
+        def is_done(self):
+            return "deferred" in events
+
+        async def defer(self, *, ephemeral, thinking):
+            assert ephemeral is True and thinking is True
+            events.append("deferred")
+
+    async def send(text, *, ephemeral, **_):
+        assert ephemeral is True
+        assert "unavailable" in text
+        assert "private preference path" not in text
+        events.append("sent")
+
+    interaction = SimpleNamespace(data={"name": "config"}, user=SimpleNamespace(id=100),
+                                  response=Response(), followup=SimpleNamespace(send=send))
+    bot = SimpleNamespace(_user_preferences=SimpleNamespace(get=failed_read))
+    assert asyncio.run(command_suite._handle_config(bot, interaction))
+    assert events == ["deferred", "sent"]

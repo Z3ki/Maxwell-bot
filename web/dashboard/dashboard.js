@@ -46,7 +46,7 @@ const VIEWS = {
   overview: ["Just for you", "Overview", "Your plan, your usage and what Maxwell can do for you."],
   settings: ["Just for you", "Reply settings", "Make Maxwell feel familiar. Your choices stay in sync with Discord."],
   ai: ["Just for you", "AI connection", "Optional: point chat or subagents at your own AI provider."],
-  files: ["Premium storage", "Files", "Your /storage folder. It survives sandbox wipes, and public/ is your website."],
+  files: ["File storage", "Files", "Manage persistent /storage files and your public folder where available."],
   schedules: ["Premium wake-ups", "Schedules", "Maxwell wakes up on time, runs the task in the background and sends you the result."],
 };
 const TEXT_FILE = /\.(html?|css|m?js|json|txt|md|csv|tsv|xml|svg|py|ya?ml|toml|ini|cfg|conf|sh|ts|tsx|jsx|lua|gd|mcfunction|mcmeta|lang|log)$/i;
@@ -234,7 +234,10 @@ function showPanel(id) {
 }
 function highlight() {
   document.querySelectorAll(".menu .nav").forEach((node) => {
-    node.classList.toggle("active", !selected && node.dataset.view === view);
+    const active = !selected && node.dataset.view === view;
+    node.classList.toggle("active", active);
+    if (active) node.setAttribute("aria-current", "page");
+    else node.removeAttribute("aria-current");
   });
   renderServers();
 }
@@ -265,8 +268,12 @@ function applyPlan(data) {
   const premium = data.plan === "premium";
   $("plan-pill").textContent = premium ? "Premium" : "Free";
   $("plan-pill").classList.toggle("premium", premium);
-  $("files-badge").hidden = premium;
-  $("schedules-badge").hidden = premium;
+  const storageAvailable = data.storage.enabled && data.storage.quota_bytes > 0;
+  const scheduleAvailable = data.features.some((row) => row.id === "schedules" && row.on);
+  $("files-badge").hidden = storageAvailable;
+  $("files-badge").textContent = data.storage.enabled ? "Locked" : "Off";
+  $("schedules-badge").hidden = scheduleAvailable;
+  $("schedules-badge").textContent = data.schedules.enabled ? "Premium" : "Off";
 }
 
 // ---------------------------------------------------------------- overview
@@ -278,15 +285,27 @@ async function loadOverview() {
   const premium = data.plan === "premium";
   $("plan-name").textContent = premium ? "Premium" : "Free";
   $("plan-note").textContent = premium
-    ? "Everything below is unlocked for you."
-    : "Chat, tools, the shell and your reply settings are all yours. Premium extras are granted by the bot operator.";
+    ? "You have Premium. Available features still depend on what the operator has enabled."
+    : "Start with chat and the tools enabled on this deployment. Premium extras are granted by the bot operator.";
   document.querySelector(".plan-card").classList.toggle("premium", premium);
   $("feature-list").replaceChildren(
     ...data.features.map((row) => {
       const item = el("li", row.on ? "on" : "", row.label);
+      item.setAttribute("aria-label", row.label + (row.on ? " — available" : " — not available"));
       return item;
     }),
   );
+
+  // Only suggest premium tools when the plan reports the relevant capability.
+  // These are starter prompts, not promises a particular tool is configured.
+  const available = new Set(data.features.filter((row) => row.on).map((row) => row.id));
+  for (const example of document.querySelectorAll("[data-example-feature]")) {
+    const feature = example.dataset.exampleFeature;
+    const permitted = available.has(feature)
+      && (!(feature === "storage" || feature === "hosting") || (data.storage.enabled && data.storage.quota_bytes > 0))
+      && (feature !== "schedules" || data.schedules.enabled);
+    example.hidden = !permitted;
+  }
 
   const messages = data.messages;
   // An API process that predates the percent-only payload still sends used/limit.
@@ -312,16 +331,12 @@ async function loadOverview() {
   }
 
   const storage = data.storage;
-  if (!storage.enabled) {
-    $("store-value").textContent = "Off";
-    meter($("store-bar"), 0, 0);
-    $("store-note").textContent = "The operator turned persistent storage off.";
-  } else if (storage.quota_bytes <= 0) {
-    $("store-value").textContent = storage.files ? bytes(storage.used_bytes) : "Premium";
+  if (!storage.enabled || storage.quota_bytes <= 0) {
+    $("store-value").textContent = storage.files ? bytes(storage.used_bytes) : storage.enabled ? "Unavailable" : "Off";
     meter($("store-bar"), 0, 0);
     $("store-note").textContent = storage.files
-      ? "Kept read-only from an earlier plan. You can download or delete it."
-      : "Premium keeps builds in /storage so the 10-minute sandbox wipe can’t eat them.";
+      ? "Existing files are kept read-only. You can view, download or delete them in Files."
+      : storage.enabled ? "No storage quota is assigned to your account." : "The operator turned persistent storage off.";
   } else {
     $("store-value").textContent = bytes(storage.used_bytes) + " / " + bytes(storage.quota_bytes);
     meter($("store-bar"), storage.used_bytes, storage.quota_bytes);
@@ -330,14 +345,21 @@ async function loadOverview() {
 
   const root = listing.public_root;
   $("site-value").replaceChildren();
-  if (root && premium) {
+  if (root && storage.quota_bytes > 0) {
     const anchor = el("a", "", root.replace(/^https?:\/\//, ""));
     anchor.href = root;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
     $("site-value").append(anchor);
+    $("site-note").textContent = storage.enabled
+      ? "Files in /storage/public/ can be opened by anyone with their link."
+      : "Publishing is read-only, but existing public links may remain accessible.";
+  } else if (available.has("hosting")) {
+    $("site-value").textContent = "Pick an address in Files";
+    $("site-note").textContent = "Choose a public handle before publishing files.";
   } else {
-    $("site-value").textContent = premium ? "Pick an address in Files" : "Premium";
+    $("site-value").textContent = storage.enabled ? "Unavailable" : "Off";
+    $("site-note").textContent = "Publishing requires an enabled storage quota and a configured public address.";
   }
 }
 
@@ -566,31 +588,51 @@ async function loadFiles() {
 function hasFolder(path) {
   return !path || files.entries.some((row) => row.type === "dir" && row.path === path);
 }
+function filesWritable(listing = files) {
+  return Boolean(listing?.enabled && listing.status.quota_bytes > 0);
+}
 function renderFiles(listing) {
   files = listing;
   const status = listing.status;
-  const writable = listing.enabled && status.quota_bytes > 0;
-  const locked = !writable && !status.files;
+  const writable = filesWritable(listing);
+  const hosting = writable && (listing.hosting_enabled ?? Boolean(plan?.features.some((row) => row.id === "hosting" && row.on)));
+  const hasEntries = status.files > 0 || listing.entries.length > 0;
+  const locked = !writable && !hasEntries;
+  $("files-badge").hidden = writable;
+  $("files-badge").textContent = listing.enabled ? "Locked" : "Off";
   $("files-locked").hidden = writable;
-  $("files-locked").querySelector("h2").textContent = listing.enabled
-    ? status.files
-      ? "Your files are kept read-only"
-      : "Persistent storage is part of Premium"
-    : "Persistent storage is turned off on this bot";
+  $("files-locked").querySelector("h2").textContent = hasEntries
+    ? "Your files are kept read-only"
+    : listing.enabled ? "No storage quota assigned" : "Persistent storage is turned off on this bot";
+  $("files-locked-detail").textContent = hasEntries
+    ? "Existing files remain available to view, download or delete. Uploading, editing and new publishing are unavailable."
+    : "Persistent /storage requires the operator to enable storage and assign a quota to your account.";
+  $("files-locked-note").textContent = hasEntries && status.quota_bytes > 0 && listing.public_root
+    ? "Previously published public links may remain accessible. Delete public files if you want them removed."
+    : "Contact the operator if you expected storage access.";
   $("files-console").hidden = locked;
-  if (locked) return;
+  if (locked) { closeEditor(); return; }
   for (const id of ["new-folder", "new-file"]) $(id).disabled = !writable;
   $("upload-input").disabled = !writable;
   document.querySelector(".upload-button").hidden = !writable;
-  handleForm.hidden = !writable;
+  handleForm.hidden = !hosting;
+  $("editor-path").readOnly = !writable;
+  $("editor-text").readOnly = !writable;
+  $("editor-save").hidden = !writable;
 
   const link = $("public-link");
-  if (listing.public_root) {
+  if (listing.public_root && status.quota_bytes > 0) {
     link.href = listing.public_root;
     link.textContent = listing.public_root;
+    $("public-folder-note").textContent = hosting
+      ? "Files under public/ are visible to anyone with their link. A folder with index.html is a web page. Pages run sandboxed."
+      : "Publishing is read-only, but existing public links may remain accessible.";
   } else {
     link.removeAttribute("href");
-    link.textContent = writable ? "Choose an address to publish public/" : "No public address";
+    link.textContent = hosting ? "Choose an address to publish public/" : "Public publishing unavailable";
+    $("public-folder-note").textContent = hosting
+      ? "Pick a public handle to set up your website. Keep private files outside public/."
+      : "Publishing needs a storage quota and a configured public address.";
   }
   if (!dirtyForms.has(handleForm.id)) field(handleForm, "handle").value = status.handle || "";
 
@@ -625,15 +667,16 @@ function renderRows() {
     .sort((a, b) => (a.type === b.type ? base(a.path).localeCompare(base(b.path)) : a.type === "dir" ? -1 : 1));
   $("file-rows").replaceChildren(...rows.map(fileRow));
   $("files-empty").hidden = rows.length > 0;
-  $("files-empty").textContent =
-    !cwd && !rows.length
-      ? "Nothing stored yet. Upload here, or ask Maxwell to save a build to /storage. Put pages in public/ to host them."
+  $("files-empty").textContent = !filesWritable()
+    ? "This folder is empty. New uploads are unavailable."
+    : !cwd && !rows.length
+      ? "Nothing stored yet. Upload here, or ask Maxwell to save a build to /storage."
       : "This folder is empty. Drop files here or ask Maxwell to save something.";
 }
 function fileRow(row) {
   const name = base(row.path),
     dir = row.type === "dir",
-    writable = files.enabled && files.status.quota_bytes > 0;
+    writable = filesWritable();
   const tr = el("tr");
   const nameCell = el("td"),
     wrap = el("div", "fname");
@@ -644,12 +687,12 @@ function fileRow(row) {
     action(() => (dir ? goTo(row.path) : TEXT_FILE.test(name) && row.size <= 512 * 1024 ? editFile(row.path) : download(row.path)), open),
   );
   wrap.append(open);
-  if (row.public_url) wrap.append(el("span", "public-tag", "PUBLIC"));
+  if (row.public_url && files.status.quota_bytes > 0) wrap.append(el("span", "public-tag", "PUBLIC"));
   nameCell.append(wrap);
   const size = el("td", "num", dir ? "—" : bytes(row.size));
   const when = el("td", "when", moment(row.mtime));
   const actions = el("td", "act");
-  if (row.public_url) {
+  if (row.public_url && files.status.quota_bytes > 0) {
     const visit = el("a", "mini secondary", "Open");
     visit.href = dir && !row.public_url.endsWith("/") ? row.public_url + "/" : row.public_url;
     visit.target = "_blank";
@@ -669,9 +712,9 @@ async function shareLink(path) {
   const { url } = await api("files/link", "POST", { path });
   try {
     await navigator.clipboard.writeText(url);
-    notice("Link copied. Private links expire after an hour; public/ links don’t.", false, url);
+    notice("Link copied. Private links expire after an hour; public links depend on what stays published.", false, url);
   } catch {
-    notice("Here’s your link. Private links expire after an hour; public/ links don’t.", false, url);
+    notice("Here’s your link. Private links expire after an hour; public links depend on what stays published.", false, url);
   }
 }
 async function download(path) {
@@ -699,6 +742,7 @@ async function remove(path, dir) {
   notice("Deleted " + path + ".");
 }
 async function uploadAll(list) {
+  if (!filesWritable()) throw new Error("Storage is read-only. New uploads are unavailable.");
   const chosen = Array.from(list || []);
   if (!chosen.length) return;
   const limit = files.upload_limit;
@@ -721,19 +765,19 @@ $("upload-input").addEventListener("change", (event) => {
 });
 const dropzone = $("dropzone");
 dropzone.addEventListener("dragover", (event) => {
-  if (!files || !(files.status.quota_bytes > 0)) return;
   event.preventDefault();
+  if (!filesWritable()) return;
   dropzone.classList.add("over");
 });
 dropzone.addEventListener("dragleave", () => dropzone.classList.remove("over"));
 dropzone.addEventListener("drop", (event) => {
   event.preventDefault();
   dropzone.classList.remove("over");
-  action(() => uploadAll(event.dataTransfer?.files));
+  if (filesWritable()) action(() => uploadAll(event.dataTransfer?.files));
 });
 $("new-folder").addEventListener("click", (event) =>
   action(async () => {
-    const name = window.prompt("Folder name:", cwd ? "" : "public");
+    const name = window.prompt("Folder name:", "");
     if (!name || !name.trim()) return;
     const path = join(cwd, name.trim().replace(/^\/+|\/+$/g, ""));
     renderFiles(await api("files/mkdir", "POST", { path }));
@@ -745,7 +789,11 @@ $("new-folder").addEventListener("click", (event) =>
 function openEditor(path, text, existing) {
   editing = existing ? path : null;
   $("editor").hidden = false;
-  $("editor-title").textContent = existing ? "Edit " + base(path) : "New file";
+  const writable = filesWritable();
+  $("editor-title").textContent = existing ? (writable ? "Edit " : "View ") + base(path) : "New file";
+  $("editor-path").readOnly = !writable;
+  $("editor-text").readOnly = !writable;
+  $("editor-save").hidden = !writable;
   $("editor-path").value = path;
   $("editor-text").value = text;
   checkpoint("editor");
@@ -766,7 +814,9 @@ async function editFile(path) {
 }
 $("new-file").addEventListener("click", () => {
   if (dirtyForms.has("editor") && !window.confirm("Discard unsaved file changes?")) return;
-  openEditor(join(cwd || "public", "index.html"), "", false);
+  // Do not default a newly created file to a public path. Creating a web page
+  // remains possible by choosing public/ explicitly.
+  openEditor(join(cwd, "untitled.txt"), "", false);
 });
 $("editor-cancel").addEventListener("click", () => {
   if (dirtyForms.has("editor") && !window.confirm("Discard unsaved file changes?")) return;
@@ -774,6 +824,7 @@ $("editor-cancel").addEventListener("click", () => {
 });
 $("editor-save").addEventListener("click", (event) =>
   action(async () => {
+    if (!filesWritable()) throw new Error("Storage is read-only. Editing is unavailable.");
     const path = $("editor-path").value.trim().replace(/^\/+/, "");
     if (!path) throw new Error("Give the file a path, like public/index.html.");
     const blob = new Blob([$("editor-text").value], { type: "text/plain" });
@@ -815,7 +866,9 @@ async function loadSchedules() {
 function renderSchedules(data) {
   schedules = data;
   const allowed = data.premium && data.enabled;
-  $("schedules-locked").hidden = data.premium && data.enabled;
+  $("schedules-locked").hidden = allowed;
+  $("schedules-badge").hidden = allowed;
+  $("schedules-badge").textContent = data.enabled ? "Premium" : "Off";
   $("schedules-locked").querySelector("h2").textContent = data.enabled
     ? "Scheduled wake-ups are part of Premium"
     : "Schedules are turned off on this bot";
@@ -973,6 +1026,7 @@ function renderServers() {
       const node = el("button", "nav");
       node.type = "button";
       node.classList.toggle("active", selected === server.id);
+      if (selected === server.id) node.setAttribute("aria-current", "page");
       const text = el("div", "", server.name);
       if (!server.installed) text.append(el("small", "", "Add Maxwell"));
       node.append(text);
@@ -1038,6 +1092,7 @@ async function openServer(server) {
         client_id: clientId,
         scope: "bot applications.commands",
         guild_id: server.id,
+        permissions: "0",
         disable_guild_select: "true",
       });
   } else {
