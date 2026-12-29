@@ -14,8 +14,6 @@ class ManagePluginTool(Tool):
     """Manage Maxwell modular plugins (enable, disable, list, status)."""
     tool_name = 'manage_plugin'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (

@@ -62,7 +62,6 @@ from bot_parts.common import (
     parse_bool,
     re,
     reference_payload_usable,
-    render_discord_context_text,
     time,
     timezone,
     trim_tool_tail,
@@ -917,37 +916,6 @@ class MessagesMixin:
         if callable(loader):
             loader(force=True)
 
-    def _get_reply_context(self, message) -> str:
-        if not message.reference or not isinstance(
-            message.reference, discord.MessageReference
-        ):
-            return ""
-        if message_reference_is_forward(message):
-            return ""
-        ref = cast(Any, message.reference.resolved)
-        if not ref or not hasattr(ref, "author"):
-            return ""
-        ch_id = str(
-            getattr(
-                message,
-                "channel_id",
-                getattr(getattr(message, "channel", None), "id", "") or "",
-            )
-        )
-        ref_content = render_discord_context_text(
-            ref, ref.content or "", known_users=self._recent_users.get(ch_id, {})
-        )
-        if ref.attachments:
-            ref_content = (ref_content + " [media attached]").strip()
-        if not ref_content:
-            return ""
-        ref_author_id = str(getattr(ref.author, "id", "unknown"))
-        if self.user and ref.author.id == self.user.id:
-            ref_label = f"you/Maxwell({ref_author_id})"
-        else:
-            ref_label = f"{ref.author.display_name}({ref_author_id})"
-        return f"\n[Latest message replies to {ref_label}: {ref_content[:500]}]"
-
     def _get_music_context(self, message) -> str:
         parts = [
             f"[Spotify {match.group(1)}: open.spotify.com/{match.group(1)}/{match.group(2)}]"
@@ -992,41 +960,6 @@ class MessagesMixin:
         return "\n".join(parts)
 
 
-
-    def _visible_event_content(self, message, content: str | None = None) -> str:
-        text = render_discord_context_text(
-            message,
-            content if content is not None else (getattr(message, "content", "") or ""),
-            known_users=self._recent_users.get(
-                str(getattr(getattr(message, "channel", None), "id", "") or ""), {}
-            ),
-        )
-        text = re.sub(
-            r"<think\b[^>]*>.*?</think>", "", str(text), flags=re.IGNORECASE | re.DOTALL
-        ).strip()
-        parts = [text] if text else []
-        for attachment in self._payload_attr_list(message, "attachments", 5):
-            content_type = getattr(attachment, "content_type", "") or ""
-            if content_type.startswith("image/"):
-                kind = "image"
-            elif content_type.startswith("audio/"):
-                kind = "audio"
-            elif content_type.startswith("video/"):
-                kind = "video"
-            else:
-                kind = "file"
-            parts.append(f"[{kind}]")
-        if any(getattr(src, "embeds", None) for src in iter_message_payloads(message)):
-            parts.append("[embed]")
-        return " ".join(p for p in parts if p).strip()
-
-
-    def _channel_turn_active(self, channel_id: str) -> bool:
-        """True when a reply/tool turn is in-flight for this channel."""
-        active = (getattr(self, "_active_requests", None) or {}).get(channel_id)
-        if active is not None and not active.done():
-            return True
-        return channel_id in (getattr(self, "_replying_channels", None) or set())
 
     async def _command_queue_loop(self):
         path = Path(self.config.DATA_DIR) / "bot_commands.json"

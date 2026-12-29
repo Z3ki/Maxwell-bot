@@ -27,16 +27,6 @@ from bot_parts.common import (
 
 class RecoveryMixin:
 
-    def _missed_message_scan_limit(self) -> int:
-        """Per-room page size; unfinished pages continue on the next tick."""
-        raw = (getattr(self, "_control", None) or {}).get(
-            "gap_recovery_max_messages", 20
-        )
-        try:
-            return max(0, min(int(raw), 100))
-        except (TypeError, ValueError):
-            return 20
-
     def _capture_recovery_snapshot(self) -> None:
         cursors = getattr(self, "_recovery_cursors", None)
         if cursors is None:

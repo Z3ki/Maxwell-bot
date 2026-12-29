@@ -405,9 +405,6 @@ _current_inbound_effects: ContextVar[Any] = ContextVar(
 )
 _REQUEST_TERMINAL = TERMINAL_STATUSES
 
-# Retained briefly so stale pre-migration confirmation state can expire.
-_CONFIRM_TTL_SECONDS = 120.0
-
 # Message ids remembered as "read untrusted content this turn". One turn's
 # worth is all that is ever consulted; the cap only stops the dict growing
 # for the life of the process.

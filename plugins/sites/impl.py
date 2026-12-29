@@ -160,7 +160,6 @@ class CreateSiteTool(Tool):
     """Publish a website — one page or a whole directory, static or backed."""
     tool_name = 'create_site'
     returns_result = True
-    ends_turn = False
 
 
     MAX_CONTENT_SIZE = 3000000  # 3MB for big single-file 3D scenes, full movie recreations, complex interactive demos etc. (use base64 encoding in tool call for safety)
@@ -669,30 +668,11 @@ class CreateSiteTool(Tool):
                 self.bot._sites_mtime = path.stat().st_mtime
             return True
 
-    async def _save_sites(self):
-        try:
-            path = Path(self.bot.config.DATA_DIR) / "sites.json"
-
-            # Cross-process lock so the API's site_update/site_delete and this
-            # write can't interleave and lose an entry.
-            def _locked_write():
-                with FileLock(path, timeout=15.0):
-                    _atomic_json_write_sync(path, self.bot._sites)
-                    return path.stat().st_mtime if path.exists() else 0.0
-
-            mtime = await asyncio.to_thread(_locked_write)
-            if hasattr(self.bot, "_sites_mtime"):
-                self.bot._sites_mtime = mtime
-        except Exception as e:
-            logger.error(f"Failed to save sites: {e}")
-            raise
-
 class EditSiteTool(_SiteOwnedTool):
     """Change a published site in place — a file, a line, or its settings."""
     tool_name = 'edit_site'
     returns_result = True
     ends_turn = False
-
 
     def get_description(self):
         return (
@@ -988,7 +968,6 @@ class DeleteSiteTool(_SiteOwnedTool):
     tool_name = 'delete_site'
     returns_result = True
     ends_turn = False
-
 
     def get_description(self):
         return (
@@ -1427,8 +1406,6 @@ class ListSitesTool(Tool):
     """List your published sites, with slug, lifetime, and backend state."""
     tool_name = 'list_sites'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -1497,7 +1474,6 @@ class HostFileTool(Tool):
     """Publish a file (HTML, image, pdf, …) at a stable public URL."""
     tool_name = 'host_file'
     returns_result = True
-    ends_turn = False
 
 
     concurrency_class = "site"
@@ -1647,7 +1623,6 @@ class SiteGuideTool(Tool):
 
     tool_name = "site_guide"
     returns_result = True
-    ends_turn = False
     side_effects = False
 
     def get_description(self):

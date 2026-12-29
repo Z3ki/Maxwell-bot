@@ -56,32 +56,6 @@ _SETUP_TIMEOUT = 120.0
 _TEARDOWN_TIMEOUT = 15.0
 
 
-def _topo_sort(nodes: dict[str, list[str]]) -> list[str]:
-    """Return a dependency-respecting order. Raises ValueError on cycles."""
-    incoming: dict[str, int] = dict.fromkeys(nodes, 0)
-    edges: dict[str, list[str]] = {name: [] for name in nodes}
-    for name, deps in nodes.items():
-        for dep in deps:
-            if dep not in nodes:
-                continue
-            edges[dep].append(name)
-            incoming[name] += 1
-    queue = sorted(name for name, count in incoming.items() if count == 0)
-    out: list[str] = []
-    while queue:
-        name = queue.pop(0)
-        out.append(name)
-        for child in edges[name]:
-            incoming[child] -= 1
-            if incoming[child] == 0:
-                queue.append(child)
-                queue.sort()
-    if len(out) != len(nodes):
-        leftover = [name for name, count in incoming.items() if count]
-        raise ValueError(f"dependency cycle among plugins: {', '.join(leftover)}")
-    return out
-
-
 class PluginManager:
     """Manages dynamic modular plugins for Maxwell."""
 
@@ -1279,27 +1253,6 @@ class PluginManager:
             directory_name=plugin_name,
             path=manifest_file,
         )
-
-    def _load_manifest(self, plugin_dir: Path, plugin_name: str) -> Dict[str, Any]:
-        try:
-            return self._load_typed_manifest(plugin_dir, plugin_name).raw or {
-                "name": plugin_name,
-                "description": f"Maxwell plugin: {plugin_name}",
-                "version": "1.0.0",
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-            }
-        except ManifestError as exc:
-            logger.error("Invalid plugin.json in %s: %s", plugin_dir, exc)
-            return {
-                "name": plugin_name,
-                "description": f"Maxwell plugin: {plugin_name}",
-                "version": "1.0.0",
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-            }
 
     # ------------------------------------------------------------------ #
     # scoping

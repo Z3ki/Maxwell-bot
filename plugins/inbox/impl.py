@@ -12,10 +12,8 @@ class InboxListTool(Tool):
     """List unread inbox items (friend requests, notices)."""
     tool_name = 'inbox_list'
     returns_result = True
-    ends_turn = False
     requires_admin = True
     side_effects = False
-
 
     def get_description(self):
         return (
@@ -57,9 +55,7 @@ class InboxActTool(Tool):
     """Accept, decline, or dismiss an inbox item."""
     tool_name = 'inbox_act'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return (

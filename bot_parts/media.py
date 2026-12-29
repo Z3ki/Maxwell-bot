@@ -3,6 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
+from utils import IMAGE_EXTENSIONS
 from bot_parts.common import (
     MIME_MAP,
     MaxwellBot,
@@ -119,21 +120,6 @@ class MediaMixin:
         images = []
         media = []
         max_size = self._max_media_bytes()
-        image_exts = {
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".webp",
-            ".bmp",
-            ".tif",
-            ".tiff",
-            ".heic",
-            ".heif",
-            ".avif",
-            ".apng",
-        }
-        media_exts = set(MIME_MAP.keys())
         wrapper_att_ids = {
             id(item) for item in list(getattr(message, "attachments", None) or [])
         }
@@ -144,13 +130,13 @@ class MediaMixin:
                 if "." in attachment.filename
                 else ""
             )
-            is_media = ext in media_exts or content_type.startswith(
+            is_media = ext in MIME_MAP or content_type.startswith(
                 ("image/", "video/", "audio/")
             )
             is_known_text = _is_text_attachment(attachment.filename, content_type)
             hinted_mime = content_type.split(";", 1)[0].strip().lower() or MIME_MAP.get(ext, "")
             if not is_known_text:
-                if (hinted_mime.startswith("image/") or ext in image_exts) and not proc_img and not hinted_mime.startswith(("audio/", "video/")):
+                if (hinted_mime.startswith("image/") or ext in MediaMixin._LINK_IMAGE_EXTS) and not proc_img and not hinted_mime.startswith(("audio/", "video/")):
                     continue
                 if hinted_mime.startswith("audio/") and not proc_aud:
                     continue
@@ -230,7 +216,7 @@ class MediaMixin:
                     # the complete provider-safe representation.
                     continue
                 is_image = mime.startswith("image/") or (
-                    ext in image_exts and not mime.startswith(("audio/", "text/"))
+                    ext in MediaMixin._LINK_IMAGE_EXTS and not mime.startswith(("audio/", "text/"))
                 )
                 text = ""
                 b64 = ""
@@ -1278,22 +1264,7 @@ class MediaMixin:
     # Extensions worth pulling out of a bare link in message text. Videos are
     # fetched too, but _extract_linked_media immediately runs them through
     # ffmpeg; a raw video_url part is rejected by several provider endpoints.
-    _LINK_IMAGE_EXTS = frozenset(
-        {
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".webp",
-            ".bmp",
-            ".tif",
-            ".tiff",
-            ".heic",
-            ".heif",
-            ".avif",
-            ".apng",
-        }
-    )
+    _LINK_IMAGE_EXTS = IMAGE_EXTENSIONS
     _LINK_AUDIO_EXTS = frozenset(
         {".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".flac", ".aac", ".wma"}
     )

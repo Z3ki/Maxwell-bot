@@ -15,7 +15,6 @@ from bot_parts.common import (
     REPLY_BURST_TOOL_NAMES,
     RESULT_TOOL_NAMES,
     TOOL_PROTOCOL,
-    _CONFIRM_TTL_SECONDS,
     _GATED_MOD_TOOLS,
     _GLOBAL_IDENTITY_TOOLS,
     _MAX_TAINTED_MESSAGES,
@@ -488,26 +487,6 @@ class ToolCallsMixin:
             result=result_text,
         )
         return f"Tool {name}: {result_text}"
-
-    def _consume_destructive_confirm(self, author_id: str) -> bool:
-        """Return True (one-shot) if `author_id` has a live confirmation token.
-
-        Expired tokens are reaped as a side effect. One-shot: a successful
-        consume removes the token so a single confirmation authorizes exactly one
-        destructive call, not a chain of them.
-        """
-        if not author_id:
-            return False
-        now = asyncio.get_running_loop().time()
-        # Reap expired entries to keep the dict bounded.
-        if self._destructive_confirm:
-            self._destructive_confirm = {
-                a: t
-                for a, t in self._destructive_confirm.items()
-                if now - t < _CONFIRM_TTL_SECONDS
-            }
-        ts = self._destructive_confirm.pop(author_id, None)
-        return ts is not None and (now - ts) < _CONFIRM_TTL_SECONDS
 
     async def _remember_tool_call(self, message, name: str, params: dict, result: str):
         if not self._control.get("store_memory", True):
@@ -1129,10 +1108,6 @@ class ToolCallsMixin:
         cleaned = strip_tool_payload_leaks(response or "")
         return (cleaned, [], []) if include_images else (cleaned, [])
 
-    def _consume_native_tool_calls(self) -> list:
-        """Deprecated: shared provider state cannot safely dispatch tools."""
-        return []
-
     def _native_calls_from(self, response) -> list:
         """Read only tool calls belonging to this request's result."""
         calls = getattr(response, "tool_calls", None)
@@ -1208,38 +1183,24 @@ class ToolCallsMixin:
         path = Path(self.config.DATA_DIR) / "llm_traces.json"
         now = datetime.now(timezone.utc).isoformat()
         async with self._trace_lock:
-            try:
-                traces = await asyncio.to_thread(
-                    lambda: (
-                        json.loads(path.read_text(encoding="utf-8"))
-                        if path.exists()
-                        else []
-                    )
-                )
-                if not isinstance(traces, list):
-                    traces = []
-            except Exception:
-                traces = []
-            traces.append(
-                {
-                    "ts": now,
-                    "message_id": str(getattr(message, "id", "") or ""),
-                    "channel_id": str(
-                        getattr(getattr(message, "channel", None), "id", "")
-                    ),
-                    "user_id": str(getattr(getattr(message, "author", None), "id", "")),
-                    "platform": self._message_tool_platform(message),
-                    "privacy_metadata_only": True,
-                    "recorded_at": time.time(),
-                    "payload": {"tool": str((payload or {}).get("tool") or "")[:80]},
-                }
-            )
+            trace = {
+                "ts": now,
+                "message_id": str(getattr(message, "id", "") or ""),
+                "channel_id": str(getattr(getattr(message, "channel", None), "id", "")),
+                "user_id": str(getattr(getattr(message, "author", None), "id", "")),
+                "platform": self._message_tool_platform(message),
+                "privacy_metadata_only": True,
+                "recorded_at": time.time(),
+                "payload": {"tool": str((payload or {}).get("tool") or "")[:80]},
+            }
+
             def write_trace():
                 with FileLock(path, timeout=5):
-                    # Load again under the cross-process deletion lock.
+                    # Read and append under the same lock used by cross-process deletion.
                     current = json.loads(path.read_text("utf-8")) if path.is_file() else []
                     current = current if isinstance(current, list) else []
-                    _atomic_json_write_sync(path, (current + [traces[-1]])[-300:])
+                    _atomic_json_write_sync(path, (current + [trace])[-300:])
+
             await asyncio.to_thread(write_trace)
 
     def _message_tool_platform(self, message) -> str:
@@ -1248,30 +1209,6 @@ class ToolCallsMixin:
     def _compatible_tool_names(self, _platform: str) -> set[str]:
         """Discord is the only public transport; every published tool is offered."""
         return set(self.tools)
-
-    # Words that mean the turn wants something DONE, not discussed. Any hit and
-    # the full catalog ships. Deliberately over-inclusive: a false positive
-    # costs tokens, a false negative costs the model a tool it needed.
-    _ACTION_TOOL_HINT_RE = re.compile(
-        r"(?i)\b("
-        r"make|build|create|generate|draw|render|design|code|write|program|"
-        r"deploy|publish|host|ship|"
-        r"site|website|webpage|web\s*page|page|html|css|landing|portfolio|"
-        r"dashboard|app|backend|api|server|"
-        r"edit|update|change|fix|patch|rewrite|redo|tweak|delete|remove|"
-        r"rename|move|clear|purge|wipe|reset|"
-        r"send|post|upload|attach|share|forward|dm|email|mail|inbox|"
-        r"ban|kick|mute|unmute|timeout|unban|warn|jail|"
-        r"role|roles|perm|perms|permission|channel|category|thread|invite|"
-        r"server|guild|nick|nickname|avatar|status|presence|activity|playing|"
-        r"emoji|sticker|poll|pin|pinned|"
-        r"run|exec|execute|shell|bash|script|command|install|"
-        r"file|files|attachment|download|"
-        r"sleep|nap|wake|"
-        r"remember|forget|memory|personality|prompt|"
-        r"tool|tools"
-        r")\b"
-    )
 
     def _lean_chat_turn(self, message, content: str | None = None) -> bool:
         """Gated catalogs are gone: every turn sees every registered tool.

@@ -22,10 +22,27 @@ from tooling.roles import (
 from tools import Tool
 
 
+async def _moderation_target(bot, message, guild_id, user_id, *, action, capability):
+    """Check the guild permission before looking up the member or testing hierarchy."""
+    guild, error = await _resolve_guild(bot, message, guild_id)
+    if error:
+        return None, None, error
+    missing = _missing_cap(guild, capability, message)
+    if missing:
+        return None, None, missing
+    member, error = await _resolve_member(guild, user_id)
+    if error:
+        return None, None, error
+    blocked = _moderation_block(
+        guild, _guild_me(guild), member, action=action,
+        actor=_resolve_requester_member(guild, message),
+    )
+    return guild, member, blocked
+
+
 class KickMemberTool(Tool):
     tool_name = 'kick_member'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -41,21 +58,11 @@ class KickMemberTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
-        if error:
-            return error
-        missing = _missing_cap(guild, "kick_members", message)
-        if missing:
-            return missing
-        member, error = await _resolve_member(guild, user_id)
-        if error:
-            return error
-        blocked = _moderation_block(
-            guild, _guild_me(guild), member, action="kick",
-            actor=_resolve_requester_member(guild, message),
+        guild, member, error = await _moderation_target(
+            self.bot, message, guild_id, user_id, action="kick", capability="kick_members"
         )
-        if blocked:
-            return blocked
+        if error:
+            return error
         try:
             await member.kick(
                 reason=_mod_reason(message) if not reason else str(reason)[:512]
@@ -69,7 +76,6 @@ class KickMemberTool(Tool):
 class BanMemberTool(Tool):
     tool_name = 'ban_member'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -87,21 +93,11 @@ class BanMemberTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
-        if error:
-            return error
-        missing = _missing_cap(guild, "ban_members", message)
-        if missing:
-            return missing
-        member, error = await _resolve_member(guild, user_id)
-        if error:
-            return error
-        blocked = _moderation_block(
-            guild, _guild_me(guild), member, action="ban",
-            actor=_resolve_requester_member(guild, message),
+        guild, member, error = await _moderation_target(
+            self.bot, message, guild_id, user_id, action="ban", capability="ban_members"
         )
-        if blocked:
-            return blocked
+        if error:
+            return error
         try:
             seconds = max(
                 0,
@@ -136,7 +132,6 @@ class BanMemberTool(Tool):
 class UnbanMemberTool(Tool):
     tool_name = 'unban_member'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -178,8 +173,6 @@ class SoftbanMemberTool(Tool):
     """Ban then unban to kick and delete recent messages."""
     tool_name = 'softban_member'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -197,21 +190,11 @@ class SoftbanMemberTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
-        if error:
-            return error
-        missing = _missing_cap(guild, "ban_members", message)
-        if missing:
-            return missing
-        member, error = await _resolve_member(guild, user_id)
-        if error:
-            return error
-        blocked = _moderation_block(
-            guild, _guild_me(guild), member, action="ban",
-            actor=_resolve_requester_member(guild, message),
+        guild, member, error = await _moderation_target(
+            self.bot, message, guild_id, user_id, action="ban", capability="ban_members"
         )
-        if blocked:
-            return blocked
+        if error:
+            return error
         try:
             seconds = max(
                 0,
@@ -255,7 +238,6 @@ class SoftbanMemberTool(Tool):
 class ListBansTool(Tool):
     tool_name = 'list_bans'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -299,7 +281,6 @@ class ListBansTool(Tool):
 class TimeoutMemberTool(Tool):
     tool_name = 'timeout_member'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -317,21 +298,11 @@ class TimeoutMemberTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
-        if error:
-            return error
-        missing = _missing_cap(guild, "moderate_members", message)
-        if missing:
-            return missing
-        member, error = await _resolve_member(guild, user_id)
-        if error:
-            return error
-        blocked = _moderation_block(
-            guild, _guild_me(guild), member, action="timeout",
-            actor=_resolve_requester_member(guild, message),
+        guild, member, error = await _moderation_target(
+            self.bot, message, guild_id, user_id, action="timeout", capability="moderate_members"
         )
-        if blocked:
-            return blocked
+        if error:
+            return error
         seconds = _parse_duration_seconds(duration, None)
         if seconds is None:
             return "Error: duration like 10m, 1h, 2d, or 0/clear to remove"
@@ -357,8 +328,6 @@ class ListTimeoutsTool(Tool):
     """List members currently timed out."""
     tool_name = 'list_timeouts'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -405,7 +374,6 @@ class ListTimeoutsTool(Tool):
 class ManageRoleTool(Tool):
     tool_name = 'manage_role'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -589,7 +557,6 @@ class ManageRoleTool(Tool):
 class VoiceModTool(Tool):
     tool_name = 'voice_mod'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -673,7 +640,6 @@ class VoiceModTool(Tool):
 class LockChannelTool(Tool):
     tool_name = 'lock_channel'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -742,8 +708,6 @@ class LockdownTool(Tool):
     """Lock or unlock a category or the whole server."""
     tool_name = 'lockdown'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -817,7 +781,6 @@ class LockdownTool(Tool):
 class SetChannelPermissionsTool(Tool):
     tool_name = 'set_channel_permissions'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -905,7 +868,6 @@ class SetChannelPermissionsTool(Tool):
 class SetMemberNicknameTool(Tool):
     tool_name = 'set_member_nickname'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -923,21 +885,11 @@ class SetMemberNicknameTool(Tool):
     ) -> str:
         if not nickname:
             return "Error: nickname is required"
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
-        if error:
-            return error
-        missing = _missing_cap(guild, "manage_nicknames", message)
-        if missing:
-            return missing
-        member, error = await _resolve_member(guild, user_id)
-        if error:
-            return error
-        blocked = _moderation_block(
-            guild, _guild_me(guild), member, action="nick",
-            actor=_resolve_requester_member(guild, message),
+        guild, member, error = await _moderation_target(
+            self.bot, message, guild_id, user_id, action="nick", capability="manage_nicknames"
         )
-        if blocked:
-            return blocked
+        if error:
+            return error
         nick = None if str(nickname).strip().lower() == "reset" else str(nickname)[:32]
         try:
             await member.edit(nick=nick, reason=_mod_reason(message))

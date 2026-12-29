@@ -136,22 +136,6 @@ class AddressingMixin:
         """@everyone / @here — room-wide, not a personal or role ping."""
         return bool(getattr(message, "mention_everyone", False))
 
-    def _addressing_someone_else(self, message) -> bool:
-        """@ someone other than Maxwell, and not also @ Maxwell."""
-        mentions = list(getattr(message, "mentions", None) or [])
-        if not mentions:
-            return False
-        getter = getattr(self, "_self_ids", None)
-        me_ids = set(getter()) if callable(getter) else set()
-        uid = getattr(getattr(self, "user", None), "id", None)
-        if uid is not None:
-            me_ids.add(uid)
-        if not me_ids:
-            return False
-        others = [u for u in mentions if getattr(u, "id", None) not in me_ids]
-        me = any(getattr(u, "id", None) in me_ids for u in mentions)
-        return bool(others) and not me
-
     def _reply_parent(self, message):
         if message_reference_is_forward(message):
             return None
@@ -433,12 +417,3 @@ class AddressingMixin:
             ),
             "reply_to_content": quoted,
         }
-
-    def _replying_to_other(self, message) -> bool:
-        """True when this is a Discord reply to someone who is not Maxwell."""
-        meta = self._reply_meta_from_message(message)
-        if not meta:
-            return False
-        if meta.get("reply_to_self"):
-            return False
-        return bool(meta.get("reply_to_author_id"))

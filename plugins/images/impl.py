@@ -143,7 +143,6 @@ class HDImageGeneratorTool(Tool):
     """
     tool_name = 'hd_image'
     returns_result = True
-    ends_turn = False
     accepts_input_images = True
     file_prefix = "hd"
     file_label = "HD image"

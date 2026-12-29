@@ -87,11 +87,6 @@ class SettingsMixin:
             logger.error(f"Failed to load auto channels: {e}")
             self._auto_channels = set()
 
-    def _save_auto_channels(self):
-        self._save_str_set(
-            "auto_channels.json", self._auto_channels, "Failed to save auto channels"
-        )
-
     def _load_ticket_greeting_servers(self, quiet: bool = False):
         try:
             ids = self._try_load_str_set("ticket_greeting_servers.json")
@@ -105,14 +100,6 @@ class SettingsMixin:
         except Exception as e:
             logger.error(f"Failed to load ticket greeting servers: {e}")
             self._ticket_greeting_servers = set()
-
-    def _save_ticket_greeting_servers(self):
-        self._save_str_set(
-            "ticket_greeting_servers.json",
-            self._ticket_greeting_servers,
-            "Failed to save ticket greeting servers",
-            sort=True,
-        )
 
     def _ticket_greeting_enabled(self, server_id: str) -> bool:
         """Auto-hello in new ticket channels. OFF unless enabled for the server."""
@@ -188,13 +175,6 @@ class SettingsMixin:
         except Exception as e:
             logger.error(f"Failed to load shell whitelist: {e}")
             self._shell_whitelist = set()
-
-    def _save_shell_whitelist(self):
-        self._save_str_set(
-            "shell_whitelist.json",
-            self._shell_whitelist,
-            "Failed to save shell whitelist",
-        )
 
     def _save_blacklist(self):
         self._save_str_set(

@@ -40,7 +40,6 @@ class WebSearchTool(Tool):
     """Model-requested search with optional HTTP providers and ddgs fallback."""
     tool_name = 'web_search'
     returns_result = True
-    ends_turn = False
     side_effects = False
 
     def __init__(self, bot):
@@ -180,9 +179,7 @@ class FetchUrlTool(Tool):
     """Fetch and extract text content from a URL"""
     tool_name = 'fetch_url'
     returns_result = True
-    ends_turn = False
     side_effects = False
-
 
     def get_description(self):
         return (

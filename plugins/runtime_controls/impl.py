@@ -20,7 +20,6 @@ class SleepTool(Tool):
     conversation is genuinely winding down — not as a generic
     goodbye."""
     tool_name = 'sleep'
-    returns_result = False
     ends_turn = True
 
     # set_sleep() is process-wide: any caller could silence every guild for
@@ -65,7 +64,6 @@ class ClearSleepTool(Tool):
     immediately needs a reply."""
     tool_name = 'clear_sleep'
     returns_result = True
-    ends_turn = False
 
 
     is_destructive: bool = False
@@ -94,8 +92,6 @@ class WaitTool(Tool):
     sleep suspends the bot for minutes and ends dispatch.
     """
     tool_name = 'wait'
-    returns_result = False
-    ends_turn = False
 
 
     is_destructive: bool = False
@@ -141,8 +137,6 @@ class MoreToolsTool(Tool):
     """
     tool_name = 'more_tools'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (

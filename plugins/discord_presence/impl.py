@@ -17,9 +17,7 @@ class ChangePresenceTool(Tool):
     """Change bot online status"""
     tool_name = 'change_presence'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return "Set your online availability/status dot. Params: status (online/idle/dnd/invisible). Use set_activity for the visible custom status text."
@@ -43,9 +41,7 @@ class SetActivityTool(Tool):
     """Set bot activity/custom status"""
     tool_name = 'set_activity'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return (
@@ -127,9 +123,7 @@ class SetNicknameTool(Tool):
     """Change the bot's own nickname in the server"""
     tool_name = 'set_nickname'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return (
@@ -167,9 +161,7 @@ class ChangeAvatarTool(Tool):
     """Change the bot's own profile picture"""
     tool_name = 'change_avatar'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return (

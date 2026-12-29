@@ -6,8 +6,6 @@ Split out of bot.py; methods keep their original bodies.
 from bot_parts.common import (
     MaxwellBot,
     MemoryRequester,
-    asyncio,
-    contextlib,
     logger,
     parse_bool,
     re,
@@ -44,30 +42,6 @@ class SitesMixin:
         except Exception as e:
             logger.debug("graph prompt skipped: %s", e)
             return ""
-
-    async def _backfill_site_graph(self) -> None:
-        """Index published sites into the graph once at boot (ast scan, no LLM)."""
-        if not parse_bool(
-            (getattr(self, "_control", None) or {}).get(
-                "knowledge_graph_enabled", True
-            ),
-            True,
-        ):
-            return
-        try:
-            from maxwell.sites.knowledge_graph import refresh_site
-
-            slugs = list((getattr(self, "_sites", None) or {}) or [])
-            n = 0
-            for slug in slugs:
-                with contextlib.suppress(Exception):
-                    note = await asyncio.to_thread(refresh_site, self, slug)
-                    if note:
-                        n += 1
-            if n:
-                logger.info("Knowledge graph: indexed %s/%s sites", n, len(slugs))
-        except Exception as e:
-            logger.debug("site graph backfill skipped: %s", e)
 
     _SITE_REQUEST_RE = re.compile(
         r"\b(make|build|create|code|design|generate|spin\s*up|throw\s*together|cobble|craft|put\s*together)\b"

@@ -1,7 +1,5 @@
-"""Conversation memory storage, memory cleanup loops and emoji helpers.
+"""Discord bot initialization, provider selection and process lifecycle."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
 
 from bot_parts.common import (
     Any,
@@ -267,25 +265,8 @@ class CoreMixin:
         # grid's content hash, so a guild adding an emoji re-shows the sheet
         # instead of Maxwell running on a stale one.
         self._emoji_grid_shown: dict[str, str] = BoundedStateDict(_PER_CHANNEL_STATE_CAPS["_emoji_grid_shown"])
-        # Indirect-prompt-injection defense. When the model has just read
-        # content from a less-trusted source (fetch_url, web_search, a URL in
-        # a user message, etc.), we mark the current message as "tainted" so
-        # the destructive shell tool requires explicit user
-        # confirmation before running. Taint is cleared on every new user
-        # message so it's strictly per-turn: a clean follow-up resets the flag.
-        # `message_id -> bool` lets us be precise when multiple replies are
-        # in flight on different channels.
-        # message id -> when it was tainted. Bounded: nothing ever removed an
-        # id (a turn clears its own message, which was never in here), so a
-        # process that ran for months grew one entry per tainted turn forever.
+        # Mark fetched content by message ID so unrelated turns stay independent.
         self._tainted_messages: dict[str, float] = {}
-        # Out-of-band user confirmation for destructive tools on tainted turns.
-        # author_id -> monotonic timestamp of a confirmation event. Consumed
-        # (one-shot) by the destructive-tool gate in _execute_tool_by_name, and
-        # expired after _CONFIRM_TTL_SECONDS. This is the ONLY legitimate source
-        # of `_confirmed=True` — model-supplied `_confirmed` is stripped in the
-        # dispatcher so the model can no longer self-confirm.
-        self._destructive_confirm: dict[str, float] = {}
         self._control = dict(DEFAULT_CONTROL)
         # 2026-07-22: progress messages are now per-server (see
         # self._progress_servers + _progress_enabled). The old global
@@ -365,8 +346,6 @@ class CoreMixin:
                 return str(name)
         return None
 
-    _TYPING_TTL_SECONDS = 10.0
-
     def _track_task(self, task: Any) -> Any:
         """Add a fire-and-forget task to self._tasks, periodically sweeping
         completed entries to keep the list bounded.
@@ -382,10 +361,6 @@ class CoreMixin:
             self._last_task_sweep = now
             self._tasks = [t for t in self._tasks if not t.done()]
         return task
-
-    def _sweep_tasks(self) -> None:
-        """Drop completed task handles. Called on a soft cadence; cheap."""
-        self._tasks = [t for t in self._tasks if not t.done()]
 
     def _active_chat_model_line(self) -> str:
         """Name the model that will answer this turn, including a personal one."""
@@ -637,12 +612,6 @@ class CoreMixin:
             return await pusher(**kwargs)
         return await super().change_presence(**kwargs)
 
-    _MAX_REPLY_CHAIN = 6
-
-    _MAX_REACTION_MESSAGES = 500
-
-    _MAX_REACTORS_PER_MESSAGE = 40
-
     async def setup_hook(self):
         tree = getattr(self, "tree", None)
         if tree is not None:
@@ -792,73 +761,6 @@ class CoreMixin:
 
         task.add_done_callback(_on_done)
 
-    _SITE_REQUEST_RE = re.compile(
-        r"\b(make|build|create|code|design|generate|spin\s*up|throw\s*together|cobble|craft|put\s*together)\b"
-        r"[^\.!?\n]{0,40}\b(site|website|web\s*page|page|landing\s*page|landing|portfolio|webapp|web\s*app|dashboard|storefront|homepage|home\s*page|webview)\b",
-        re.IGNORECASE,
-    )
-
-    _HTML_DOC_HINTS = (
-        "<!doctype html",
-        "<html",
-        "<head",
-        "<body",
-        "<style",
-        "<script",
-        "<canvas",
-    )
-
-    _GRID_CELL = 72  # icon box, px
-
-    _GRID_LABEL_H = 14  # label strip under each icon, px
-
-    _GRID_COLS = 8
-
-    _GRID_MAX_EMOJIS = 48
-
-    _GRID_MAX_STICKERS = 12
-
-    _EMOJI_MARKUP_RE = re.compile(r"<(a)?:([A-Za-z0-9_]{2,32}):(\d{15,25})>")
-
-    _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9_-]+")
-
-    _MAX_INLINE_EMOJIS = 3
-
-    _MAX_INLINE_STICKERS = 3
-
-    _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-
-    _MAX_MEDIA_REDIRECTS = 3
-
-    _META_TAG_RE = re.compile(r"<meta\s+[^>]*>", re.I)
-
-    _META_ATTR_RE = re.compile(r"""([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
-
-    _LINK_IMAGE_EXTS = frozenset(
-        {
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".webp",
-            ".bmp",
-            ".tif",
-            ".tiff",
-            ".heic",
-            ".heif",
-            ".avif",
-            ".apng",
-        }
-    )
-
-    _LINK_AUDIO_EXTS = frozenset(
-        {".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".flac", ".aac", ".wma"}
-    )
-
-    _LINK_VIDEO_EXTS = frozenset(
-        {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".mpeg", ".mpg", ".3gp"}
-    )
-
     _ACTION_TOOL_HINT_RE = re.compile(
         r"(?i)\b("
         r"make|build|create|generate|draw|render|design|code|write|program|"
@@ -879,10 +781,3 @@ class CoreMixin:
         r"tool|tools"
         r")\b"
     )
-
-    _ECHO_OPENER_WORDS = 4
-
-    _ECHO_LOOKBACK = 8
-
-    _ECHO_MIN_REPEATS = 3
-

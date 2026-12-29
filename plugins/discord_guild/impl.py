@@ -29,9 +29,7 @@ class LeaveServerTool(Tool):
     """Leave a Discord server by name or ID."""
     tool_name = 'leave_server'
     returns_result = True
-    ends_turn = False
     requires_admin = True
-
 
     def get_description(self):
         return (
@@ -75,8 +73,6 @@ class LookupUserTool(Tool):
     """Look up information about a Discord user including bio, roles, and banner"""
     tool_name = 'lookup_user'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -168,8 +164,6 @@ class ListServersTool(Tool):
     """List all servers and group chats the bot is in"""
     tool_name = 'list_servers'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -187,8 +181,6 @@ class ListAdminServersTool(Tool):
     """List servers where Maxwell has useful admin permissions."""
     tool_name = 'list_admin_servers'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -212,8 +204,6 @@ class ListChannelsTool(Tool):
     """List a guild's channels with ids and settings."""
     tool_name = 'list_channels'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -251,8 +241,6 @@ class ListRolesTool(Tool):
     """Read-only role listing with ids, counts, and elevated perms."""
     tool_name = 'list_roles'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -279,8 +267,6 @@ class ListMembersTool(Tool):
     """List guild members with nicks, roles, status, and voice."""
     tool_name = 'list_members'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -323,8 +309,6 @@ class CreateCategoryTool(Tool):
     """Create a Discord category channel."""
     tool_name = 'create_category'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -380,8 +364,6 @@ class CreateChannelTool(Tool):
     """Create text, voice, announcement, forum, or stage channels."""
     tool_name = 'create_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -491,8 +473,6 @@ class EditChannelTool(Tool):
     """Rename/move/update basic channel settings."""
     tool_name = 'edit_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -608,8 +588,6 @@ class DeleteChannelTool(Tool):
     """Delete a Discord channel with name confirmation."""
     tool_name = 'delete_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -658,8 +636,6 @@ class EditCategoryTool(Tool):
     """Rename/reorder a Discord category."""
     tool_name = 'edit_category'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -723,8 +699,6 @@ class MoveChannelTool(Tool):
     """Move a channel into or out of a category."""
     tool_name = 'move_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -783,8 +757,6 @@ class CloneChannelTool(Tool):
     """Clone a channel, including permission overwrites."""
     tool_name = 'clone_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -845,8 +817,6 @@ class SyncChannelTool(Tool):
     """Sync channel permission overwrites with the parent category."""
     tool_name = 'sync_channel'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -905,8 +875,6 @@ class ListPermissionsTool(Tool):
     """Show permission overwrites on a channel or category."""
     tool_name = 'list_permissions'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -969,8 +937,6 @@ class ManageInvitesTool(Tool):
     """List or revoke server invites."""
     tool_name = 'manage_invites'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -1050,7 +1016,6 @@ class ManageInvitesTool(Tool):
 class EditServerTool(Tool):
     tool_name = 'edit_server'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1193,7 +1158,6 @@ class EditServerTool(Tool):
 class AuditLogTool(Tool):
     tool_name = 'audit_log'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1236,7 +1200,6 @@ class AuditLogTool(Tool):
 class ManageEmojiTool(Tool):
     tool_name = 'manage_emoji'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (

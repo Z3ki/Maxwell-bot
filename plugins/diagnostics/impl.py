@@ -14,7 +14,6 @@ class UsageTool(Tool):
 
     tool_name = 'usage'
     returns_result = True
-    ends_turn = False
     side_effects = False
 
     def get_description(self):
@@ -40,8 +39,6 @@ class ReportTool(Tool):
     """DM the configured owner with a report or error."""
     tool_name = 'report'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -71,8 +68,6 @@ class DebugTool(Tool):
     """Report last-call TTFT, TPS, and token counts."""
     tool_name = 'debug'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (

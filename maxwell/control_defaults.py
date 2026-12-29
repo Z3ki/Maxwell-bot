@@ -663,14 +663,7 @@ def _known_tools() -> list[str]:
         discovered = discover_tool_names()
     except Exception:
         discovered = []
-    seen: set[str] = set()
-    out: list[str] = []
-    for name in list(discovered) + list(_FALLBACK_KNOWN_TOOLS):
-        if name in seen:
-            continue
-        seen.add(name)
-        out.append(name)
-    return out
+    return list(dict.fromkeys([*discovered, *_FALLBACK_KNOWN_TOOLS]))
 
 
 # Dashboard disable-list and API sanitizer. Derived from plugin manifests

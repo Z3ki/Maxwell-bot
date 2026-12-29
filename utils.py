@@ -52,7 +52,7 @@ GIF_PAGE_URL_RE = re.compile(
     re.IGNORECASE,
 )
 
-_DIRECT_IMAGE_EXTS = frozenset(
+IMAGE_EXTENSIONS = frozenset(
     {
         ".png",
         ".jpg",
@@ -66,9 +66,9 @@ _DIRECT_IMAGE_EXTS = frozenset(
         ".heif",
         ".avif",
         ".apng",
-        ".gifv",
     }
 )
+_DIRECT_IMAGE_EXTS = IMAGE_EXTENSIONS | {".gifv"}
 
 
 def is_gif_page_url(url: str) -> bool:

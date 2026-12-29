@@ -44,7 +44,6 @@ class ShellTool(Tool):
     """Execute commands in a tenant-scoped gVisor sandbox."""
     tool_name = 'shell'
     returns_result = True
-    ends_turn = False
     # The sandbox is a tenant capability. Guild administrators gain no host or
     # application-owner authority from using it.
     requires_admin = False

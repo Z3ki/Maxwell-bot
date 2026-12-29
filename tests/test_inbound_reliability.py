@@ -768,6 +768,31 @@ def test_llm_trace_has_inbound_message_id(tmp_path):
     assert traces[-1]["channel_id"] == "22"
 
 
+def test_trace_append_reads_once_and_retains_only_recent_metadata(tmp_path, monkeypatch):
+    bot = _bot(tmp_path)
+    bot.config = SimpleNamespace(DATA_DIR=str(tmp_path))
+    bot._trace_lock = asyncio.Lock()
+    path = tmp_path / "llm_traces.json"
+    path.write_text(json.dumps([{"id": i} for i in range(300)]))
+    read_text = type(path).read_text
+    reads = []
+
+    def track_read(file, *args, **kwargs):
+        if file == path:
+            reads.append(file)
+        return read_text(file, *args, **kwargs)
+
+    monkeypatch.setattr(type(path), "read_text", track_read)
+    payload = {"tool": "search", "arguments": "private input"}
+    asyncio.run(bot._record_llm_trace(_message(bot), payload))
+    assert reads == [path]
+    traces = json.loads(read_text(path))
+    assert len(traces) == 300
+    assert traces[0] == {"id": 1}
+    assert traces[-1]["payload"] == {"tool": "search"}
+    assert "private input" not in json.dumps(traces)
+
+
 def test_reliability_logs_have_ids_not_message_contents(tmp_path, caplog):
     bot = _bot(tmp_path)
     message = _message(bot, content="private-inbound-content-sentinel")

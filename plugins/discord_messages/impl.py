@@ -38,7 +38,6 @@ class ReactTool(Tool):
 
     tool_name = "react"
     returns_result = True
-    ends_turn = False
     produces_visible_output = True
 
     def get_description(self):
@@ -320,7 +319,6 @@ async def _download_gif(session, url: str) -> bytes:
 
 class SendGifTool(Tool):
     tool_name = "send_gif"
-    returns_result = False
     ends_turn = True
     produces_visible_output = True
 
@@ -412,8 +410,6 @@ class EditMessageTool(Tool):
     """Edit one of the bot's own messages"""
     tool_name = 'edit_message'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -491,8 +487,6 @@ class DeleteMessageTool(Tool):
     """Delete a message. Own messages always; others need manage_messages."""
     tool_name = 'delete_message'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -562,9 +556,7 @@ class CreatePollTool(Tool):
     """Create a poll in the channel"""
     tool_name = 'create_poll'
     returns_result = True
-    ends_turn = False
     produces_visible_output = True
-
 
     def get_description(self):
         return (
@@ -643,8 +635,6 @@ class ForwardMessageTool(Tool):
     """Forward a message to another channel"""
     tool_name = 'forward_message'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return "Forward a message to another channel. Params: message_id (required), channel_id (required)."
@@ -719,9 +709,6 @@ class ForwardMessageTool(Tool):
 class TypingTool(Tool):
     """Trigger typing indicator in the channel"""
     tool_name = 'typing'
-    returns_result = False
-    ends_turn = False
-
 
     def get_description(self):
         return "Trigger typing indicator. No params."
@@ -737,10 +724,8 @@ class TypingTool(Tool):
 class SendMessageTool(Tool):
     """Send a reply to the current message with Discord markdown formatting."""
     tool_name = 'send_message'
-    returns_result = False
     ends_turn = True
     produces_visible_output = True
-
 
     def get_description(self):
         return (
@@ -1052,7 +1037,6 @@ class SendFileTool(Tool):
     """Create and send an arbitrary file attachment, or send an existing file from disk."""
     tool_name = 'send_file'
     returns_result = True
-    ends_turn = False
     produces_visible_output = True
 
 
@@ -1153,7 +1137,6 @@ class SendFileTool(Tool):
 class PinMessageTool(Tool):
     tool_name = 'pin_message'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1414,7 +1397,6 @@ class _PurgeConfirmationView(discord.ui.View):
 class PurgeMessagesTool(Tool):
     tool_name = 'purge_messages'
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1519,8 +1501,6 @@ class SearchMessagesTool(Tool):
     """Look up one message or search bounded history the requester can read."""
     tool_name = 'search_messages'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -1800,7 +1780,6 @@ class CreateInviteTool(Tool):
     """Create an invite link for a server Maxwell is in."""
     tool_name = "create_invite"
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1945,7 +1924,6 @@ class BotInviteUrlTool(Tool):
     """Generate Discord OAuth links to add this bot as an app or server bot."""
     tool_name = "bot_invite_url"
     returns_result = True
-    ends_turn = False
 
     def get_description(self):
         return (
@@ -1998,9 +1976,7 @@ class BotInviteUrlTool(Tool):
 class NoResponseTool(Tool):
     """Silently skip sending any reply to the current message"""
     tool_name = 'no_response'
-    returns_result = False
     ends_turn = True
-
 
     def get_description(self):
         return (

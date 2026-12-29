@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+from maxwell.discord.user_install import UserInstallSession
 from plugins.maxwell_extras import user_install_features as mod
 
 
@@ -163,22 +164,9 @@ def test_modern_session_send_preserves_embed_view_and_multiple_files():
             sent_payloads.append(payload)
             return SimpleNamespace(id=1, content=payload.get("content"), edit=lambda **_kwargs: None)
 
-    class Session:
-        def __init__(self):
-            self.interaction = SimpleNamespace(followup=Followup())
-            self._sent = 0
-            self._last = None
-
-        async def ensure_deferred(self):
-            return None
-
-        async def _edit_last(self, text, file=None):
-            raise AssertionError("cap path should not run")
-
     async def run():
-        session = Session()
-        result = await mod._modern_session_send(
-            session,
+        session = UserInstallSession(SimpleNamespace(followup=Followup()))
+        result = await session._send_impl(
             "hello",
             files=["a", "b"],
             embed="embed",

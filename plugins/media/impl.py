@@ -48,9 +48,7 @@ class SeeImageTool(Tool):
     """Download an image/GIF URL and attach it as vision on the next turn."""
     tool_name = 'see_image'
     returns_result = True
-    ends_turn = False
     side_effects = False
-
 
     def get_description(self):
         return (
@@ -206,7 +204,6 @@ class SeeVideoTool(Tool):
     """Download a video URL and attach ffmpeg-derived frames for vision."""
     tool_name = 'see_video'
     returns_result = True
-    ends_turn = False
     side_effects = False
 
 
@@ -358,7 +355,6 @@ class SendMemeTool(Tool):
     """Send a random meme from Reddit"""
     tool_name = 'send_meme'
     returns_result = True
-    ends_turn = False
     produces_visible_output = True
 
 
@@ -436,7 +432,6 @@ class SendMediaTool(Tool):
     """Send an image/video from a URL as a Discord attachment"""
     tool_name = 'send_media'
     returns_result = True
-    ends_turn = False
     produces_visible_output = True
 
 

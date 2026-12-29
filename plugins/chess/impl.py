@@ -21,8 +21,6 @@ class ChessStartTool(Tool):
     """Start a new chess game in this channel against a chosen player."""
     tool_name = 'chess_start'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
@@ -144,8 +142,6 @@ class ChessMoveTool(Tool):
     """Play a chess move: the player's move or this bot's own move."""
     tool_name = 'chess_move'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
@@ -296,8 +292,6 @@ class ChessStateTool(Tool):
     """Show the current chess board, FEN, and legal moves (no board change)."""
     tool_name = 'chess_state'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         return (
@@ -327,8 +321,6 @@ class ChessResignTool(Tool):
     """End the current chess game."""
     tool_name = 'chess_resign'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
