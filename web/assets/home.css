@@ -63,7 +63,7 @@
 .demo-tabs { gap: 3px; padding: 12px 16px 12px 0; }
 .demo-tabs button {
   font: 580 .83rem/1.2 var(--sans); color: #c4c4d0; border: none;
-  padding: 10px 11px; border-radius: 8px; cursor: pointer; background: none;
+  min-height: 44px; padding: 10px 11px; border-radius: 8px; cursor: pointer; background: none;
 }
 .demo-tabs button:hover { color: white; background: #30303b; }
 .demo-tabs button[aria-selected="true"] { background: #40404e; color: white; }
@@ -93,6 +93,20 @@
 .demo-footer .copy:hover { border-color: var(--gold); }
 html:not(.js) .demo-tabs, html:not(.js) .demo-footer { display: none; }
 html:not(.js) .demo-bar { padding-block: 18px; }
+
+/* First-visit onboarding: a short path, no account data or scripts needed. */
+.onboarding { border-bottom: 1px solid var(--line); }
+.quickstart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0; margin: 0; list-style: none; }
+.quickstart li { display: flex; align-items: flex-start; gap: 16px; padding: 32px 24px; }
+.quickstart li:first-child { padding-left: 0; }
+.quickstart li:last-child { padding-right: 0; }
+.quickstart li + li { border-left: 1px solid var(--line); }
+.quickstart .step-number { flex: none; color: var(--gold); font: 650 .82rem/1.4 var(--mono); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; }
+.quickstart h2 { font-size: 1.2rem; letter-spacing: -.02em; line-height: 1.35; }
+.quickstart h2 a { color: var(--ink); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; }
+.quickstart h2 a:hover { text-decoration-color: var(--gold); }
+.quickstart h2 code { font-size: .8em; }
+.quickstart p { font-size: .93rem; line-height: 1.5; color: var(--muted); margin: 5px 0 0; }
 
 /* Features and command index */
 .section { padding-block: clamp(56px, 6vw, 82px); }
@@ -151,7 +165,7 @@ html:not(.js) .demo-bar { padding-block: 18px; }
 .compare thead th { color: var(--ink); font-weight: 650; background: var(--card); }
 .compare thead th:last-child { color: var(--gold); }
 .compare tbody th { font-weight: 500; color: var(--ink-2); }
-.compare td { width: 23%; color: var(--ink); }
+.compare td { width: 27%; color: var(--ink); overflow-wrap: anywhere; }
 .compare td.no { color: var(--muted); }
 
 /* Questions and install */
@@ -177,6 +191,13 @@ html:not(.js) .demo-bar { padding-block: 18px; }
   .demo-tabs { padding-right: 12px; }
   .demo-tabs button { padding-inline: 9px; }
 }
+@media (min-width: 961px) and (max-width: 1080px) {
+  .demo-frame { grid-template-columns: minmax(0, 1fr); }
+  .demo-bar { padding: 14px 16px 0; justify-content: space-between; }
+  .demo-label { display: inline; }
+  .demo-tabs { padding: 9px 10px; }
+  .demo-tabs button { flex: 1; }
+}
 @media (max-width: 960px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 92px; max-width: 660px; padding-block: 56px; }
   .hero h1 { font-size: clamp(3.5rem, 10vw, 5rem); }
@@ -184,6 +205,8 @@ html:not(.js) .demo-bar { padding-block: 18px; }
   .hero .lede { margin-inline: auto; }
   .actions { justify-content: center; }
   .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quickstart li { gap: 10px; padding: 25px 16px; }
+  .quickstart .step-number { padding: 6px; }
   .split, .faq-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .split p:not(.eyebrow) { max-width: 40rem; }
   #open { border: 0; padding: 14px 0 0; }
@@ -210,6 +233,10 @@ html:not(.js) .demo-bar { padding-block: 18px; }
   .msg { padding-left: 40px; }
   .msg::before { width: 30px; height: 30px; }
   .demo-footer { padding: 12px; font-size: .79rem; }
+  .quickstart { grid-template-columns: minmax(0, 1fr); padding-block: 4px; }
+  .quickstart li { padding: 19px 0; gap: 14px; }
+  .quickstart li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .quickstart .step-number { padding: 8px 10px; }
   .features { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .features a { padding: 18px 0 18px 38px; background: none; border: none; border-top: 1px solid var(--line); border-radius: 0; }
   .features .i { position: absolute; left: 0; top: 18px; width: 23px; height: 23px; }

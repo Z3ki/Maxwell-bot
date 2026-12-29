@@ -87,7 +87,8 @@ def test_dev_slash_sync_is_guild_only(monkeypatch):
     import aiohttp
 
     monkeypatch.setattr(aiohttp, "ClientSession", Session)
-    payload = [{"name": "maxwell", "description": "Dev bot"}]
+    payload = [{"name": "maxwell", "description": "Dev bot", "type": 1,
+                "integration_types": [0, 1], "contexts": [0, 1, 2], "dm_permission": True}]
     result = asyncio.run(
         sync_application_commands(
             "fake-token", payload, application_id=99, guild_ids=[GUILD_ID], guild_only=True
@@ -96,5 +97,9 @@ def test_dev_slash_sync_is_guild_only(monkeypatch):
     assert result == {"global": 0, "guild": 1}
     assert calls == [
         ("https://discord.com/api/v10/applications/99/commands", []),
-        (f"https://discord.com/api/v10/applications/99/guilds/{GUILD_ID}/commands", payload),
+        (f"https://discord.com/api/v10/applications/99/guilds/{GUILD_ID}/commands",
+         [{"name": "maxwell", "description": "Dev bot", "type": 1}]),
     ]
+
+    assert payload[0]["integration_types"] == [0, 1]
+    assert payload[0]["contexts"] == [0, 1, 2]

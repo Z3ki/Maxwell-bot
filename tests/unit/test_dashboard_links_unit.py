@@ -588,3 +588,171 @@ def test_stale_dashboard_link_writer_cannot_undo_deletion(tmp_path):
     with pytest.raises(ValueError, match="deleted"):
         sessions.create({"id": UID}, "", 3600, started_at=100.0)
     assert sessions.mint_link({"id": UID}, [], started_at=201.0)
+
+
+def test_disabled_plugin_capabilities_match_dashboard_writes(tmp_path, monkeypatch):
+    async def run():
+        async with link_app(tmp_path, monkeypatch, plan="premium") as (
+            dashboard,
+            client,
+        ):
+            auth = await sign_in(dashboard, client)
+            # An existing file remains accessible for cleanup even after disabling writes.
+            dashboard.panels.storage().write(UID, "existing.txt", b"existing")
+            (tmp_path / "plugins.json").write_text(
+                json.dumps(
+                    {
+                        "plugins": {
+                            "user_storage": {
+                                "enabled_globally": True,
+                                "denied_users": [UID],
+                            },
+                            "schedules": {"enabled_globally": False},
+                        }
+                    }
+                )
+            )
+            data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+            assert not data["storage"]["enabled"]
+            assert not data["schedules"]["enabled"]
+            assert not {"storage", "hosting", "schedules", "shell"} & {
+                row["id"] for row in data["features"] if row["on"]
+            }
+            upload = await client.post(
+                "/api/dashboard/files/upload?path=new.txt", data=b"hi", headers=auth
+            )
+            assert upload.status == 403
+            moved = await client.post(
+                "/api/dashboard/files/move",
+                json={"src": "existing.txt", "dst": "public/existing.txt"},
+                headers=auth,
+            )
+            assert moved.status == 403
+            schedule = await client.post(
+                "/api/dashboard/schedules",
+                json={"prompt": "hello", "cron": "0 9 * * *"},
+                headers=auth,
+            )
+            assert schedule.status == 403
+            deleted = await client.delete(
+                "/api/dashboard/files?path=existing.txt", headers=auth
+            )
+            assert deleted.status == 200
+            assert not dashboard.panels.storage().status(UID)["files"]
+            # An operator's per-user allowance works even with the global flag off.
+            (tmp_path / "plugins.json").write_text(
+                json.dumps(
+                    {
+                        "plugins": {
+                            "user_storage": {
+                                "enabled_globally": False,
+                                "allowed_users": [UID],
+                            }
+                        }
+                    }
+                )
+            )
+            data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+            assert data["storage"]["enabled"]
+            assert next(row for row in data["features"] if row["id"] == "storage")["on"]
+
+    asyncio.run(run())
+
+
+def test_dashboard_upload_cannot_restore_data_after_initial_privacy_check(
+    tmp_path, monkeypatch
+):
+    async def run():
+        async with link_app(tmp_path, monkeypatch, plan="premium") as (
+            dashboard,
+            client,
+        ):
+            auth = await sign_in(dashboard, client)
+            storage = dashboard.panels.storage()
+            original = storage.write
+
+            def delete_then_write(uid, path, data, **kwargs):
+                # Simulate deletion winning after body validation but before disk mutation.
+                dashboard.preferences.delete_personal(uid)
+                return original(uid, path, data, **kwargs)
+
+            monkeypatch.setattr(storage, "write", delete_then_write)
+            result = await client.post(
+                "/api/dashboard/files/upload?path=restored.txt",
+                data=b"private data",
+                headers=auth,
+            )
+            assert result.status == 400
+            assert storage.file_path(UID, "restored.txt") is None
+
+    asyncio.run(run())
+
+
+def test_dashboard_schedule_cannot_restore_data_after_initial_privacy_check(
+    tmp_path, monkeypatch
+):
+    async def run():
+        async with link_app(tmp_path, monkeypatch, plan="premium") as (
+            dashboard,
+            client,
+        ):
+            auth = await sign_in(dashboard, client)
+            store = dashboard.panels.schedules()
+            original = store.add
+
+            def delete_then_add(**kwargs):
+                dashboard.preferences.delete_personal(kwargs["user_id"])
+                return original(**kwargs)
+
+            monkeypatch.setattr(store, "add", delete_then_add)
+            result = await client.post(
+                "/api/dashboard/schedules",
+                json={"prompt": "private data", "cron": "0 9 * * *"},
+                headers=auth,
+            )
+            assert result.status == 400
+            assert store.list_user(UID) == []
+
+    asyncio.run(run())
+
+
+def test_plan_and_listing_respect_storage_quota_and_host_configuration(
+    tmp_path, monkeypatch
+):
+    async def run():
+        async with link_app(tmp_path, monkeypatch, plan="premium") as (
+            dashboard,
+            client,
+        ):
+            auth = await sign_in(dashboard, client)
+            storage = dashboard.panels.storage()
+            storage.set_handle(UID, "example-user")
+            storage.write(UID, "public/index.html", b"<p>hello</p>")
+
+            # A real existing public folder is visible, as is hosting availability.
+            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+            assert data["hosting_enabled"] and data["public_root"]
+
+            # Downgrade keeps the user's private handle and downloadable data;
+            # neither the listing nor the plan advertises the public site as active.
+            monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "0")
+            MessageQuota(tmp_path / "message_quota.sqlite3").configure(UID, plan="free")
+            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+            assert data["status"]["handle"] == "example-user"
+            assert data["status"]["files"] == 1
+            assert not data["hosting_enabled"] and not data["public_root"]
+            assert all(not entry["public_url"] for entry in data["entries"])
+            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+            assert not next(row for row in plan["features"] if row["id"] == "hosting")[
+                "on"
+            ]
+
+            # Self-hosters may configure free storage; it isn't intrinsically Premium.
+            monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "5")
+            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+            assert next(row for row in plan["features"] if row["id"] == "storage")["on"]
+            monkeypatch.delenv("MAXWELL_PUBLIC_BASE_URL")
+            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+            assert data["enabled"] and not data["hosting_enabled"]
+
+    asyncio.run(run())

@@ -456,6 +456,91 @@ def test_byok_strips_fields_a_host_rejects_and_remembers_them():
     assert "secret-key" not in _MISTRAL_422
 
 
+
+def test_byok_compatibility_hints_are_credential_scoped(monkeypatch, caplog):
+    # A personal provider can reject fields that the same endpoint/model accepts
+    # for another account. It cannot change the operator's request defaults.
+    import providers as provider_module
+    from collections import OrderedDict
+
+    monkeypatch.setattr(provider_module, "_BYOK_COMPATIBILITY", OrderedDict())
+    monkeypatch.setattr(provider_module, "_REJECTED_BODY_FIELDS", {})
+    monkeypatch.setattr(provider_module, "_REASONING_EFFORT_OFF", set())
+    base, model = "https://shared.example/v1", "shared-model"
+    secret_field = "private_key_location_123"
+    error = json.dumps({
+        "detail": [
+            {"type": "extra_forbidden", "loc": ["body", "thinking"]},
+            {"type": "extra_forbidden", "loc": ["body", secret_field]},
+        ],
+    })
+    invalid_effort = '{"error":{"message":"reasoning_effort invalid option"}}'
+
+    def personal(api_key):
+        p = OpenAICompatibleProvider(
+            base, model, 4096, api_key=api_key, retry_attempts=1,
+            policy=ProviderPolicy(sensitive_credentials=True),
+        )
+        p.available = True
+        return p
+
+    async def request(p, responses):
+        p._session = FakeSequenceSession(responses)
+        result = await p.generate_response([{"role": "user", "content": "hi"}])
+        assert result == "ok"
+        return p._session.payloads
+
+    first = asyncio.run(request(personal("account-a"), [
+        FakeErrorResponse(422, error), FakeErrorResponse(422, invalid_effort), FakeResponse(),
+    ]))
+    assert first[0]["thinking"] == {"type": "disabled", "budget_tokens": 0}
+    assert "thinking" not in first[-1]
+    assert first[-1]["reasoning_effort"] == "off"
+
+    # Another instance for the same real connection benefits without retrying.
+    cached = asyncio.run(request(personal("account-a"), [FakeResponse()]))
+    assert "thinking" not in cached[0]
+    assert cached[0]["reasoning_effort"] == "off"
+
+    # No sharing with a different credential or the operator, even at the same
+    # URL/model, and arbitrary provider strings never reach the shared log.
+    other = asyncio.run(request(personal("account-b"), [FakeResponse()]))
+    operator = OpenAICompatibleProvider(base, model, 4096, api_key="operator")
+    operator.available = True
+    hosted = asyncio.run(request(operator, [FakeResponse()]))
+    for payload in (other[0], hosted[0]):
+        assert "thinking" in payload
+        assert payload["reasoning_effort"] == "none"
+    assert secret_field not in caplog.text
+    assert not provider_module._REJECTED_BODY_FIELDS
+    assert not provider_module._REASONING_EFFORT_OFF
+    assert list(provider_module._BYOK_COMPATIBILITY.values())[0].rejected_fields == {"thinking"}
+    assert all(isinstance(k, bytes) and len(k) == 32 for k in provider_module._BYOK_COMPATIBILITY)
+    assert "account-a" not in repr(provider_module._BYOK_COMPATIBILITY)
+
+
+def test_byok_compatibility_cache_is_bounded(monkeypatch):
+    import providers as provider_module
+    from collections import OrderedDict
+
+    monkeypatch.setattr(provider_module, "_BYOK_COMPATIBILITY", OrderedDict())
+    monkeypatch.setattr(provider_module, "_BYOK_COMPATIBILITY_LIMIT", 2)
+    p = OpenAICompatibleProvider(
+        "https://provider.example/v1", "one", 4096, api_key="private-key",
+        policy=ProviderPolicy(sensitive_credentials=True),
+    )
+    ep = p._endpoint_named("primary")
+    # Create distinct learned states, then touch one to exercise LRU eviction.
+    for model in ("one", "two"):
+        assert p._learn_reasoning_off(ep, model)
+    assert p._reasoning_off_learned(ep, "one")
+    assert p._learn_reasoning_off(ep, "three")
+    assert len(provider_module._BYOK_COMPATIBILITY) == 2
+    assert not p._reasoning_off_learned(ep, "two")
+    assert p._reasoning_off_learned(ep, "one")
+    assert p._reasoning_off_learned(ep, "three")
+
+
 def test_generate_chat_completion_retries_primary_before_fallback():
     provider = OpenAICompatibleProvider(
         "http://primary.test/v1",
@@ -1131,6 +1216,45 @@ def test_video_parts_are_not_attached():
     assert "image_url" in types
     assert "video_url" not in types
     assert session.payloads[0]["model"] == "mimo-v2.5"
+
+
+
+def test_partial_media_delivery_explains_omitted_parts():
+    provider = OpenAICompatibleProvider("https://media.example/v1", "model", 4096)
+    provider.available = True
+    provider._session = FakeSequenceSession([FakeResponse()])
+    messages = [{"role": "user", "content": "What is on the screen and in the audio?"}]
+    result = asyncio.run(provider.generate_response(
+        messages,
+        media=[{"b64": "voice", "mime_type": "audio/wav"}],
+        images=["image"],
+        allow_media_degrade=False,
+    ))
+    assert result == "ok"
+    sent = provider._session.payloads[0]["messages"]
+    assert any(part["type"] == "image_url" for part in sent[0]["content"])
+    notice = sent[-1]
+    assert notice["role"] == "system"
+    assert "1 supplied media part(s) were not delivered" in notice["content"]
+    assert "1 supplied media part(s) were delivered" in notice["content"]
+    assert "voice" not in str(sent)
+    assert messages[0]["content"] == "What is on the screen and in the audio?"
+
+
+def test_direct_text_only_provider_warns_that_no_attachment_was_delivered():
+    provider = OpenAICompatibleProvider("https://media.example/v1", "model", 4096)
+    provider.available = True
+    provider._session = FakeSequenceSession([FakeResponse()])
+    result = asyncio.run(provider.generate_response(
+        [{"role": "user", "content": "Transcribe this."}],
+        media=[{"b64": "voice", "mime_type": "audio/wav"}],
+    ))
+    assert result == "ok"
+    sent = provider._session.payloads[0]["messages"]
+    notice = sent[-1]
+    assert notice["role"] == "system"
+    assert "0 supplied media part(s) were delivered" in notice["content"]
+    assert "voice" not in str(sent)
 
 
 # ---- deterministic 4xx handling: failover and media fallback ----

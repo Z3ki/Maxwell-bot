@@ -748,3 +748,65 @@ def test_resolved_message_keeps_reply_chain_buttons_embeds_and_audio():
     assert "voice-message.ogg" in context
     assert "forwarded conversation" in context
     assert "forwarded.png" in context
+
+
+def test_register_replaces_only_the_matching_discord_command_type(monkeypatch):
+    import user_install as ui
+
+    monkeypatch.setattr(ui, "USER_INSTALL_COMMANDS", [
+        {"name": "Ask Maxwell", "type": 2},
+        {"name": "Ask Maxwell", "type": 3},
+    ])
+    monkeypatch.setattr(ui, "USER_INSTALL_NAMES", frozenset({"Ask Maxwell"}))
+    ui.register_command({"name": "Ask Maxwell", "type": 3, "contexts": [0]})
+    assert {cmd["type"] for cmd in ui.USER_INSTALL_COMMANDS} == {2, 3}
+    assert len(ui.USER_INSTALL_COMMANDS) == 2
+    assert next(cmd for cmd in ui.USER_INSTALL_COMMANDS if cmd["type"] == 3)["contexts"] == [0]
+
+
+def test_failed_non_ai_command_does_not_start_public_ai_turn(monkeypatch):
+    import user_install as ui
+
+    async def failing_handler(*_):
+        raise RuntimeError("private operator detail")
+
+    monkeypatch.setattr(ui, "USER_INSTALL_NAMES", ui.USER_INSTALL_NAMES | {"settings-form"})
+    monkeypatch.setattr(ui, "_INTERACTION_HANDLERS", [(5, "settings_form", failing_handler)])
+    received = []
+
+    async def on_message(message):
+        received.append(message)
+
+    # A plugin may have a prompt-like option, but erroring on its handler must
+    # never be interpreted as a different operation or a public AI turn.
+    interaction = _interaction(name="settings-form", prompt="private input")
+    assert asyncio.run(ui.handle_user_install_interaction(SimpleNamespace(on_message=on_message), interaction))
+    assert not received
+    assert not interaction.response.deferred
+    assert interaction.response.messages[0]["ephemeral"] is True
+    assert "unavailable" in interaction.response.messages[0]["content"]
+    assert "private operator detail" not in interaction.response.messages[0]["content"]
+
+
+def test_stalled_preference_read_gets_private_error_without_ai_turn(monkeypatch):
+    import time
+    import user_install as ui
+
+    monkeypatch.setattr(ui, "_INTERACTION_HANDLERS", [])
+    monkeypatch.setattr(ui, "USER_INSTALL_PREFLIGHT_SECONDS", 0.02)
+    received = []
+
+    def slow_store_get(*_):
+        time.sleep(0.1)
+        return {"defaults": {"visibility": "private"}}
+
+    async def on_message(message):
+        received.append(message)
+
+    interaction = _interaction()
+    bot = SimpleNamespace(on_message=on_message, _user_preferences=SimpleNamespace(get=slow_store_get))
+    assert asyncio.run(ui.handle_user_install_interaction(bot, interaction))
+    assert not received
+    assert not interaction.response.deferred
+    assert interaction.response.messages[0]["ephemeral"] is True
+    assert "taking too long" in interaction.response.messages[0]["content"]

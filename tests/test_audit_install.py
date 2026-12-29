@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import clean_env
+from env_helpers import clean_env
 from dotenv import dotenv_values
 
 import doctor

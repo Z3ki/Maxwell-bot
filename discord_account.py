@@ -283,17 +283,26 @@ async def sync_application_commands(
                 if resp.status not in {200, 201}:
                     body = await resp.text()
                     logger.warning(
-                        "Failed to sync global slash commands: HTTP %s %s",
+                        "Failed to sync global slash commands: HTTP %s %s; preserving guild commands",
                         resp.status,
                         body[:200],
                     )
+                    # Do not remove working per-guild registrations until the
+                    # replacement global catalog is accepted by Discord.
+                    return result
                 else:
                     result["global"] = len(payload)
                     logger.info("Synced %s global slash command(s)", result["global"])
         for gid in guild_ids or ():
             if guild_only:
-                guild_payload = payload
-                n = len(payload)
+                # Discord defines these fields only for global commands. The
+                # Dev application is deliberately registered per guild.
+                guild_payload = [
+                    {key: value for key, value in command.items()
+                     if key not in {"integration_types", "contexts", "dm_permission"}}
+                    for command in payload
+                ]
+                n = len(guild_payload)
             else:
                 async with session.get(
                     f"{_DISCORD_API}/applications/{app_id}/guilds/{gid}/commands"
@@ -307,6 +316,11 @@ async def sync_application_commands(
             ) as resp:
                 if resp.status in {200, 201}:
                     result["guild"] += n
+                else:
+                    logger.warning(
+                        "Failed to %s slash commands for guild %s: HTTP %s",
+                        "sync" if guild_only else "clear", gid, resp.status,
+                    )
     return result
 
 

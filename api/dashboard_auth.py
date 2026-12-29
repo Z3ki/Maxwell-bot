@@ -21,17 +21,30 @@ LINK_TTL = 15 * 60
 LINK_SESSION_TTL = 8 * 3600
 
 
-def _valid_origin(parsed, *, allow_path: bool) -> bool:
-    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
-    return bool(
-        (parsed.scheme == "https" or (local and parsed.scheme == "http"))
-        and parsed.hostname
-        and not parsed.username
-        and not parsed.password
-        and (allow_path or not parsed.path)
-        and not parsed.query
-        and not parsed.fragment
-    )
+def _canonical_origin(parsed, *, allow_path: bool) -> str | None:
+    """Compare the same normalized origin that a browser sends in Host/Origin."""
+    try:
+        host = parsed.hostname
+        port = parsed.port
+        local = host in {"localhost", "127.0.0.1", "::1"}
+        if (
+            not host
+            or not (parsed.scheme == "https" or (local and parsed.scheme == "http"))
+            or parsed.username is not None
+            or parsed.password is not None
+            or (not allow_path and parsed.path)
+            or parsed.query
+            or parsed.fragment
+            or port == 0
+            or any(c.isspace() or ord(c) < 32 for c in parsed.netloc)
+        ):
+            return None
+        host = f"[{host}]" if ":" in host else host.encode("idna").decode("ascii")
+        if port is not None and port != (443 if parsed.scheme == "https" else 80):
+            host = f"{host}:{port}"
+        return f"{parsed.scheme}://{host}"
+    except (ValueError, UnicodeError):
+        return None
 
 
 def dashboard_key(root: Path | None) -> bytes | None:
@@ -41,9 +54,10 @@ def dashboard_key(root: Path | None) -> bytes | None:
         try:
             key = bytes.fromhex(raw)
         except ValueError:
-            key = b""
-        if len(key) == 32:
-            return key
+            raise ValueError("MAXWELL_DASHBOARD_SECRET must be a 32-byte hex key") from None
+        if len(key) != 32:
+            raise ValueError("MAXWELL_DASHBOARD_SECRET must be a 32-byte hex key")
+        return key
     if root is None:
         return None
     from plugins.user_storage.store import load_or_create_key
@@ -90,8 +104,9 @@ class DashboardConfig:
         public = os.getenv("MAXWELL_PUBLIC_BASE_URL", "").strip().rstrip("/")
         try:
             parsed = urlsplit(public)
-            if _valid_origin(parsed, allow_path=True) and parsed.port != 0:
-                return public
+            origin = _canonical_origin(parsed, allow_path=True)
+            if origin:
+                return origin + parsed.path
         except ValueError:
             pass
         return ""
@@ -118,20 +133,14 @@ class DashboardConfig:
         if not origin:
             return cls.link_from_env(root)
         parsed = urlsplit(origin)
-        local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
-        if (
-            parsed.scheme != "https"
-            and not (local and parsed.scheme == "http")
-            or not parsed.hostname
-            or parsed.username
-            or parsed.password
-            or parsed.path
-            or parsed.query
-            or parsed.fragment
-        ):
+        normalized = _canonical_origin(parsed, allow_path=False)
+        if not normalized:
             raise ValueError("MAXWELL_DASHBOARD_URL must be a dedicated HTTPS origin")
-        public = urlsplit(os.getenv("MAXWELL_PUBLIC_BASE_URL", "")).hostname
-        if public and public == parsed.hostname and not local:
+        parsed = urlsplit(normalized)
+        local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        public = urlsplit(os.getenv("MAXWELL_PUBLIC_BASE_URL", ""))
+        normalized_public = _canonical_origin(public, allow_path=True)
+        if normalized_public and urlsplit(normalized_public).hostname == parsed.hostname and not local:
             raise ValueError("Dashboard must use a different host from generated sites")
         key = bytes.fromhex(os.getenv("MAXWELL_DASHBOARD_SECRET", ""))
         client_id = os.getenv("DISCORD_CLIENT_ID", "").strip()
@@ -143,7 +152,7 @@ class DashboardConfig:
             raise ValueError(
                 "Dashboard Discord credentials and 32-byte secret are required"
             )
-        return cls(origin, client_id, secret, key, token)
+        return cls(normalized, client_id, secret, key, token)
 
     @classmethod
     def link_from_env(cls, root: Path | None = None):
@@ -154,12 +163,12 @@ class DashboardConfig:
             os.getenv("DISCORD_BOT_TOKEN") or os.getenv("DISCORD_TOKEN") or ""
         ).strip()
         parsed = urlsplit(public)
-        if not public or not token or not _valid_origin(parsed, allow_path=True):
+        origin = _canonical_origin(parsed, allow_path=True)
+        if not public or not token or not origin:
             return None
         key = dashboard_key(root)
         if key is None:
             return None
-        origin = f"{parsed.scheme}://{parsed.netloc}"
         client_id = os.getenv("DISCORD_CLIENT_ID", "").strip()
         return cls(
             origin,

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import clean_env
+from env_helpers import clean_env
 
 from bot import MaxwellBot
 from control_defaults import DEFAULT_CONTROL

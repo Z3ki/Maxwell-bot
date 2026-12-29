@@ -91,7 +91,7 @@ _SETTING_HELP = {
     "mode": "For everyday questions, choose Answer normally. Choose Research for a sourced answer.",
     "web": "Let Maxwell decide when to search, always search, or turn search off for app requests.",
     "detail": "Brief is the default. Balanced adds explanation. Deep asks for a fuller explanation.",
-    "context": "Choose up to 1,000 messages. Very long conversations may include fewer messages. Only recent messages Maxwell can access in this channel are included. Choose none to use just your request.",
+    "context": "Choose up to 1,000 messages. Very long conversations may include fewer. Private replies in server channels and disabled message storage do not use surrounding channel history. Choose none to use just your request.",
     "visibility": "Applies to /maxwell and message app actions. Public replies appear in the channel; Private replies are only visible to you. You can override this on /maxwell. Servers must allow Use External Apps for user-installed apps to reply publicly.",
     "language": "For example, enter Spanish or English. Reset lets Maxwell choose the language again.",
     "style": "For example: Keep replies short and skip emojis. Applies to your messages, mentions and commands everywhere. Changes only your replies.",
@@ -1206,12 +1206,19 @@ async def _handle_config(bot: Any, interaction: Any) -> bool:
         await _send(interaction, "Personal settings are unavailable right now.")
         return True
     await _acknowledge(interaction, thinking=True)
-    personal = await asyncio.to_thread(store.get, _user_id(interaction))
-    panel = _ConfigPanel(bot, store, interaction, personal=personal)
-    await panel._refresh_connection()
-    if panel.connection_status:
-        panel.selected_provider = panel.connection_status["provider"]
-    panel._build()
+    try:
+        personal = await asyncio.to_thread(store.get, _user_id(interaction))
+        panel = _ConfigPanel(bot, store, interaction, personal=personal)
+        await panel._refresh_connection()
+        if panel.connection_status:
+            panel.selected_provider = panel.connection_status["provider"]
+        panel._build()
+    except Exception as exc:
+        # A settings store or panel failure is not an invitation to start an
+        # AI turn, and the acknowledged slash command needs a clear response.
+        logger.warning("Could not open config panel (%s)", type(exc).__name__)
+        await _send(interaction, "Personal settings are unavailable right now. Please try `/config` again.")
+        return True
     response = getattr(interaction, "response", None)
     sender = getattr(response, "send_message", None)
     done = getattr(response, "is_done", None)
