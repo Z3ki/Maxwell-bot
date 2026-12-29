@@ -47,8 +47,8 @@
     };
     document.addEventListener("click", closeOutside);
     document.addEventListener("focusin", closeOutside);
-    const wide = window.matchMedia("(min-width: 1001px)");
-    listenMedia(wide, () => setOpen(false));
+    const compact = window.matchMedia("(max-width: 64em)");
+    listenMedia(compact, () => setOpen(false));
   }
 
   function listenMedia(query, callback) {
