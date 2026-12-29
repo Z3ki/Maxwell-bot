@@ -363,23 +363,20 @@ def test_global_refresh_replaces_additions_renames_and_deletions_and_keeps_failu
     assert bot._standard_stickers == {}
 
 
-def test_refresh_task_is_single_tracked_and_cancellable():
-    async def run():
-        bot, _, _ = fixture()
-        bot.is_closed = lambda: False
-        bot.fetch_application_emojis = AsyncMock(return_value=[])
-        bot.fetch_premium_sticker_packs = AsyncMock(return_value=[])
-        tracked = []
-        bot._track_task = lambda t: tracked.append(t) or t
-        start_expression_refresh(bot)
-        start_expression_refresh(bot)
-        await asyncio.sleep(0)
-        assert len(tracked) == 1
-        tracked[0].cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await tracked[0]
-
-    asyncio.run(run())
+async def test_refresh_task_is_single_tracked_and_cancellable():
+    bot, _, _ = fixture()
+    bot.is_closed = lambda: False
+    bot.fetch_application_emojis = AsyncMock(return_value=[])
+    bot.fetch_premium_sticker_packs = AsyncMock(return_value=[])
+    tracked = []
+    bot._track_task = lambda t: tracked.append(t) or t
+    start_expression_refresh(bot)
+    start_expression_refresh(bot)
+    await asyncio.sleep(0)
+    assert len(tracked) == 1
+    tracked[0].cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await tracked[0]
 
 
 def test_official_and_current_server_stickers_require_explicit_markers():
@@ -857,84 +854,72 @@ async def normal_reply_fixture():
 
 
 @pytest.mark.parametrize("text", ["found it!", "first " * 500, ""], ids=["single-chunk", "multiple-chunks", "sticker-only"])
-def test_normal_sticker_reply_after_progress_delivers_once_and_retires_progress(text):
-    async def run():
-        bot, msg, progress, sticker = await normal_reply_fixture()
-        placeholder = progress.posted
-        response, delivered = await bot._deliver_normal_reply(
-            msg, text + " [STICKER (wumpus wave)]", [progress]
+async def test_normal_sticker_reply_after_progress_delivers_once_and_retires_progress(text):
+    bot, msg, progress, sticker = await normal_reply_fixture()
+    placeholder = progress.posted
+    response, delivered = await bot._deliver_normal_reply(
+        msg, text + " [STICKER (wumpus wave)]", [progress]
+    )
+    for _ in range(50):
+        await asyncio.sleep(0)
+    visible = [m for m in msg.channel.messages if not m.deleted]
+    assert delivered
+    assert placeholder.deleted
+    assert " ".join("".join(m.content for m in visible).split()) == " ".join(text.split())
+    assert visible[0].sticker_ids == [sticker.id]
+    assert visible[0].reference == msg.id
+    assert all(not m.sticker_ids for m in visible[1:])
+    assert msg.channel.sticker_attempts == 1
+    # Outer-turn cleanup must not retire the actual reply or send it again.
+    await progress.stop()
+    assert all(not m.deleted for m in visible)
+
+
+async def test_numeric_sticker_survives_cleanup_and_progress_as_native_payload():
+    bot, msg, progress, sticker = await normal_reply_fixture()
+    sticker.id = 796140620111544330
+    raw = f"@Alice(123456789012345678) found it! [STICKER ({sticker.id})]"
+    _, delivered = await bot._deliver_normal_reply(
+        msg, _sanitize_visible_reply(raw), [progress]
+    )
+    for _ in range(50):
+        await asyncio.sleep(0)
+    visible = [m for m in msg.channel.messages if not m.deleted]
+    assert delivered
+    assert [(m.content, m.sticker_ids) for m in visible] == [
+        ("<@123456789012345678> found it!", [sticker.id])
+    ]
+
+
+async def test_normal_text_reply_keeps_progress_transition_delivery():
+    bot, msg, progress, _ = await normal_reply_fixture()
+    placeholder = progress.posted
+    _, delivered = await bot._deliver_normal_reply(msg, "found it!", [progress])
+    for _ in range(50):
+        await asyncio.sleep(0)
+    visible = [m for m in msg.channel.messages if not m.deleted]
+    assert delivered
+    assert placeholder.deleted
+    assert [m.content for m in visible] == ["found it!"]
+    assert visible[0].reference == msg.id
+    assert not visible[0].sticker_ids
+
+
+async def test_normal_sticker_failure_after_progress_reaches_reply_error_handler():
+    bot, msg, progress, _ = await normal_reply_fixture()
+    placeholder = progress.posted
+    failure = discord.HTTPException(
+        SimpleNamespace(status=400, reason="Invalid"),
+        {"code": 50081, "message": "Invalid sticker sent"},
+    )
+    msg.channel.sticker_error = failure
+    with pytest.raises(discord.HTTPException) as caught:
+        await bot._deliver_normal_reply(
+            msg, "found it! [STICKER (wumpus wave)]", [progress]
         )
-        for _ in range(50):
-            await asyncio.sleep(0)
-        visible = [m for m in msg.channel.messages if not m.deleted]
-        assert delivered
-        assert placeholder.deleted
-        assert " ".join("".join(m.content for m in visible).split()) == " ".join(text.split())
-        assert visible[0].sticker_ids == [sticker.id]
-        assert visible[0].reference == msg.id
-        assert all(not m.sticker_ids for m in visible[1:])
-        assert msg.channel.sticker_attempts == 1
-        # Outer-turn cleanup must not retire the actual reply or send it again.
-        await progress.stop()
-        assert all(not m.deleted for m in visible)
-
-    asyncio.run(run())
-
-
-def test_numeric_sticker_survives_cleanup_and_progress_as_native_payload():
-    async def run():
-        bot, msg, progress, sticker = await normal_reply_fixture()
-        sticker.id = 796140620111544330
-        raw = f"@Alice(123456789012345678) found it! [STICKER ({sticker.id})]"
-        _, delivered = await bot._deliver_normal_reply(
-            msg, _sanitize_visible_reply(raw), [progress]
-        )
-        for _ in range(50):
-            await asyncio.sleep(0)
-        visible = [m for m in msg.channel.messages if not m.deleted]
-        assert delivered
-        assert [(m.content, m.sticker_ids) for m in visible] == [
-            ("<@123456789012345678> found it!", [sticker.id])
-        ]
-
-    asyncio.run(run())
-
-
-def test_normal_text_reply_keeps_progress_transition_delivery():
-    async def run():
-        bot, msg, progress, _ = await normal_reply_fixture()
-        placeholder = progress.posted
-        _, delivered = await bot._deliver_normal_reply(msg, "found it!", [progress])
-        for _ in range(50):
-            await asyncio.sleep(0)
-        visible = [m for m in msg.channel.messages if not m.deleted]
-        assert delivered
-        assert placeholder.deleted
-        assert [m.content for m in visible] == ["found it!"]
-        assert visible[0].reference == msg.id
-        assert not visible[0].sticker_ids
-
-    asyncio.run(run())
-
-
-def test_normal_sticker_failure_after_progress_reaches_reply_error_handler():
-    async def run():
-        bot, msg, progress, _ = await normal_reply_fixture()
-        placeholder = progress.posted
-        failure = discord.HTTPException(
-            SimpleNamespace(status=400, reason="Invalid"),
-            {"code": 50081, "message": "Invalid sticker sent"},
-        )
-        msg.channel.sticker_error = failure
-        with pytest.raises(discord.HTTPException) as caught:
-            await bot._deliver_normal_reply(
-                msg, "found it! [STICKER (wumpus wave)]", [progress]
-            )
-        assert caught.value is failure
-        for _ in range(50):
-            await asyncio.sleep(0)
-        assert placeholder.deleted
-        assert not [m for m in msg.channel.messages if not m.deleted]
-        assert msg.channel.sticker_attempts == 1
-
-    asyncio.run(run())
+    assert caught.value is failure
+    for _ in range(50):
+        await asyncio.sleep(0)
+    assert placeholder.deleted
+    assert not [m for m in msg.channel.messages if not m.deleted]
+    assert msg.channel.sticker_attempts == 1

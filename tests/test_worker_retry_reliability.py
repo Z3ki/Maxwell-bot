@@ -226,21 +226,18 @@ def test_worker_requests_three_provider_attempts(tmp_path):
     )
 
 
-def test_operator_worker_client_defaults_to_three_attempts(tmp_path):
+async def test_operator_worker_client_defaults_to_three_attempts(tmp_path):
     bot, _, _, _ = setup(tmp_path)
     bot._make_chat_provider = openai_compat_provider
     bot.config.AI_WORKER_MODEL = "worker-model"
     bot.config.AI_WORKER_BASE_URL = "https://worker.example/v1"
     bot.config.AI_WORKER_API_KEY = "sk-worker-key-123456"
 
-    async def run():
-        provider, owned = await select_worker_provider(bot, "123")
-        try:
-            assert owned and provider.retry_attempts == 3
-        finally:
-            await provider.close()
-
-    asyncio.run(run())
+    provider, owned = await select_worker_provider(bot, "123")
+    try:
+        assert owned and provider.retry_attempts == 3
+    finally:
+        await provider.close()
 
 
 def test_worker_failure_is_logged_with_traceback_and_redacted(tmp_path, caplog):

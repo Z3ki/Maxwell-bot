@@ -1,6 +1,5 @@
 """Typing shows for the whole pinged turn, then again around the send."""
 
-import asyncio
 from types import SimpleNamespace
 
 from bot import MaxwellBot, _current_inbound
@@ -55,7 +54,7 @@ def test_reply_typing_delay_does_not_hold_a_finished_reply():
     assert MaxwellBot._reply_typing_delay(bot, "x" * 5000) == 0.0
 
 
-def test_ping_shows_live_typing_for_the_whole_turn():
+async def test_ping_shows_live_typing_for_the_whole_turn():
     bot = _bot(typing=True)
     channel = FakeChannel()
     bot.user = SimpleNamespace(id=1)
@@ -67,17 +66,14 @@ def test_ping_shows_live_typing_for_the_whole_turn():
         reference=None,
     )
 
-    async def run():
-        assert MaxwellBot._should_show_live_typing(bot, msg) is True
-        cm = await MaxwellBot._enter_live_typing(bot, msg)
-        assert channel.log == ["enter"]
-        await MaxwellBot._exit_live_typing(bot, cm)
-        assert channel.log == ["enter", "exit"]
-
-    asyncio.run(run())
+    assert MaxwellBot._should_show_live_typing(bot, msg) is True
+    cm = await MaxwellBot._enter_live_typing(bot, msg)
+    assert channel.log == ["enter"]
+    await MaxwellBot._exit_live_typing(bot, cm)
+    assert channel.log == ["enter", "exit"]
 
 
-def test_unpinged_or_suppressed_turn_does_not_start_live_typing():
+async def test_unpinged_or_suppressed_turn_does_not_start_live_typing():
     bot = _bot(typing=True)
     channel = FakeChannel()
     quiet = SimpleNamespace(
@@ -95,36 +91,30 @@ def test_unpinged_or_suppressed_turn_does_not_start_live_typing():
         reference=None,
     )
 
-    async def run():
-        assert MaxwellBot._should_show_live_typing(bot, quiet) is False
-        assert await MaxwellBot._enter_live_typing(bot, quiet) is None
-        assert channel.log == []
-        assert MaxwellBot._should_show_live_typing(bot, suppressed) is False
-        assert await MaxwellBot._enter_live_typing(bot, suppressed) is None
-        assert channel.log == []
-
-    asyncio.run(run())
+    assert MaxwellBot._should_show_live_typing(bot, quiet) is False
+    assert await MaxwellBot._enter_live_typing(bot, quiet) is None
+    assert channel.log == []
+    assert MaxwellBot._should_show_live_typing(bot, suppressed) is False
+    assert await MaxwellBot._enter_live_typing(bot, suppressed) is None
+    assert channel.log == []
 
 
-def test_no_typing_while_thinking_helper_is_send_gated():
+async def test_no_typing_while_thinking_helper_is_send_gated():
     bot = _bot(typing=True, delay=0.0)
     channel = FakeChannel()
 
-    async def run():
-        async with bot._reply_typing(channel, "hey"):
-            assert channel.log == ["enter"]
-        assert channel.log == ["enter", "exit"]
+    async with bot._reply_typing(channel, "hey"):
+        assert channel.log == ["enter"]
+    assert channel.log == ["enter", "exit"]
 
-        quiet = _bot(typing=False, delay=0.0)
-        silent = FakeChannel()
-        async with quiet._reply_typing(silent, "hey"):
-            pass
-        assert silent.log == []
-
-    asyncio.run(run())
+    quiet = _bot(typing=False, delay=0.0)
+    silent = FakeChannel()
+    async with quiet._reply_typing(silent, "hey"):
+        pass
+    assert silent.log == []
 
 
-def test_send_message_tool_types_only_around_the_send():
+async def test_send_message_tool_types_only_around_the_send():
     channel = FakeChannel()
     message = SimpleNamespace(
         channel=channel,
@@ -139,16 +129,13 @@ def test_send_message_tool_types_only_around_the_send():
     message.reply = reply
     bot = _bot(typing=True, delay=0.0)
 
-    async def run():
-        result = await SendMessageTool(bot).execute(message, content="yo")
-        assert "__MESSAGE_SENT__" in result
-        assert message.replies == ["yo"]
-        assert channel.log == ["enter", "exit"]
-
-    asyncio.run(run())
+    result = await SendMessageTool(bot).execute(message, content="yo")
+    assert "__MESSAGE_SENT__" in result
+    assert message.replies == ["yo"]
+    assert channel.log == ["enter", "exit"]
 
 
-def test_send_with_slowmode_drains_typing_before_the_send():
+async def test_send_with_slowmode_drains_typing_before_the_send():
     events = []
 
     class Channel:
@@ -168,21 +155,18 @@ def test_send_with_slowmode_drains_typing_before_the_send():
     bot._respect_slowmode = no_slowmode
     channel = Channel()
 
-    async def run():
-        handle = await typing_acquire(bot, channel)
-        assert events == ["enter"]
-        sent = await MaxwellBot._send_with_slowmode(bot, channel, "answer")
-        assert sent is not None
-        # Typing is fully drained BEFORE the message goes out, so no
-        # typing event can land after the reply and re-light the
-        # indicator for another expiry window.
-        assert events == ["enter", "exit", "send"]
-        await typing_release(handle)
-
-    asyncio.run(run())
+    handle = await typing_acquire(bot, channel)
+    assert events == ["enter"]
+    sent = await MaxwellBot._send_with_slowmode(bot, channel, "answer")
+    assert sent is not None
+    # Typing is fully drained BEFORE the message goes out, so no
+    # typing event can land after the reply and re-light the
+    # indicator for another expiry window.
+    assert events == ["enter", "exit", "send"]
+    await typing_release(handle)
 
 
-def test_generation_step_resumes_typing_after_a_send():
+async def test_generation_step_resumes_typing_after_a_send():
     events = []
 
     class Channel:
@@ -199,20 +183,17 @@ def test_generation_step_resumes_typing_after_a_send():
     bot._night_fallback_kwargs = dict
     channel = Channel()
 
-    async def run():
-        handle = await typing_acquire(bot, channel)
-        await typing_suspend(bot, channel)
-        assert events == ["enter", "exit"]
-        message = SimpleNamespace(channel=channel, author=None, id="m1")
-        token = _current_inbound.set(message)
-        try:
-            result = await MaxwellBot._generate_response(bot, [])
-        finally:
-            _current_inbound.reset(token)
-        assert result == "ok"
-        # A new generation step is working: typing comes back only now.
-        assert events == ["enter", "exit", "enter"]
-        await typing_release(handle)
-        assert events == ["enter", "exit", "enter", "exit"]
-
-    asyncio.run(run())
+    handle = await typing_acquire(bot, channel)
+    await typing_suspend(bot, channel)
+    assert events == ["enter", "exit"]
+    message = SimpleNamespace(channel=channel, author=None, id="m1")
+    token = _current_inbound.set(message)
+    try:
+        result = await MaxwellBot._generate_response(bot, [])
+    finally:
+        _current_inbound.reset(token)
+    assert result == "ok"
+    # A new generation step is working: typing comes back only now.
+    assert events == ["enter", "exit", "enter"]
+    await typing_release(handle)
+    assert events == ["enter", "exit", "enter", "exit"]

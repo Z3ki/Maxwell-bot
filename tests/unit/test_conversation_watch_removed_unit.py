@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import importlib.util
 from types import SimpleNamespace
 
@@ -69,33 +68,27 @@ def _reply_bot(*, direct: bool = False, interrupt: bool = False, latest: bool = 
     return bot, calls, outcomes
 
 
-def test_maybe_live_reply_dispatches_hard_pings_only():
-    async def scenario():
-        message = SimpleNamespace(id=1, content="hello")
-        bot, calls, outcomes = _reply_bot(direct=True)
-        await bot._maybe_live_reply(message, "hello")
-        assert calls == [(message, "hello", True)]
-        assert outcomes == []
+async def test_maybe_live_reply_dispatches_hard_pings_only():
+    message = SimpleNamespace(id=1, content="hello")
+    bot, calls, outcomes = _reply_bot(direct=True)
+    await bot._maybe_live_reply(message, "hello")
+    assert calls == [(message, "hello", True)]
+    assert outcomes == []
 
-        bot, calls, outcomes = _reply_bot(direct=False)
-        await bot._maybe_live_reply(message, "ambient chatter")
-        assert calls == []
-        assert outcomes == []
-
-    asyncio.run(scenario())
+    bot, calls, outcomes = _reply_bot(direct=False)
+    await bot._maybe_live_reply(message, "ambient chatter")
+    assert calls == []
+    assert outcomes == []
 
 
-def test_maybe_live_reply_same_user_interrupt_still_dispatches():
-    async def scenario():
-        message = SimpleNamespace(id=2, content="wait no")
-        bot, calls, outcomes = _reply_bot(direct=False, interrupt=True, latest=True)
-        await bot._maybe_live_reply(message, "wait no")
-        assert calls == [(message, "wait no", True)]
-        assert outcomes == []
+async def test_maybe_live_reply_same_user_interrupt_still_dispatches():
+    message = SimpleNamespace(id=2, content="wait no")
+    bot, calls, outcomes = _reply_bot(direct=False, interrupt=True, latest=True)
+    await bot._maybe_live_reply(message, "wait no")
+    assert calls == [(message, "wait no", True)]
+    assert outcomes == []
 
-        bot, calls, outcomes = _reply_bot(direct=False, interrupt=True, latest=False)
-        await bot._maybe_live_reply(message, "wait no")
-        assert calls == []
-        assert outcomes == [("superseded", "same_user_interrupt")]
-
-    asyncio.run(scenario())
+    bot, calls, outcomes = _reply_bot(direct=False, interrupt=True, latest=False)
+    await bot._maybe_live_reply(message, "wait no")
+    assert calls == []
+    assert outcomes == [("superseded", "same_user_interrupt")]

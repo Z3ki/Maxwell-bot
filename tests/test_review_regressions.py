@@ -1,6 +1,5 @@
 """Integration gaps found in an independent review of the reliability refactor."""
 
-import asyncio
 import json
 from types import SimpleNamespace
 
@@ -12,7 +11,7 @@ from maxwell_core.tools.registry import get_global_registry
 
 
 @pytest.mark.parametrize("async_setup", [False, True])
-def test_plugin_reload_preserves_host_aliases_and_core_services(tmp_path, async_setup):
+async def test_plugin_reload_preserves_host_aliases_and_core_services(tmp_path, async_setup):
     directory = tmp_path / "plugins" / "review_service_consumer"
     directory.mkdir(parents=True)
     (directory / "plugin.json").write_text(
@@ -57,29 +56,26 @@ def test_plugin_reload_preserves_host_aliases_and_core_services(tmp_path, async_
         PromptComponent(id="core.review", plugin="core", text="Core instructions")
     )
 
-    async def run():
-        try:
-            manager.load_plugins()
-            await manager.complete_pending_setups()
-            assert manager.load_errors == {}
-            assert len(bot.generations) == 1
-            first = manager.services.get("review_generation")
-            await manager.reload_plugins_async()
-            assert manager.load_errors == {}
-            assert len(bot.generations) == 2
-            assert manager.services.get("review_generation") is not first
-            assert bot.hooks is manager.hooks
-            assert bot.prompts is manager.prompts
-            assert bot.tool_registry is manager.tool_registry is get_global_registry()
-            assert manager.services is services
-            assert manager.services.get("memory") is bot.memory
-            assert manager.services.get("provider:primary") is bot.ai_provider
-            assert any(component.id == "core.review" for component in manager.prompts.components())
-            assert created == []
-            lazy = manager.services.get("provider:lazy")
-            assert lazy is manager.services.get("provider:lazy")
-            assert created == [lazy]
-        finally:
-            await manager.teardown()
-
-    asyncio.run(run())
+    try:
+        manager.load_plugins()
+        await manager.complete_pending_setups()
+        assert manager.load_errors == {}
+        assert len(bot.generations) == 1
+        first = manager.services.get("review_generation")
+        await manager.reload_plugins_async()
+        assert manager.load_errors == {}
+        assert len(bot.generations) == 2
+        assert manager.services.get("review_generation") is not first
+        assert bot.hooks is manager.hooks
+        assert bot.prompts is manager.prompts
+        assert bot.tool_registry is manager.tool_registry is get_global_registry()
+        assert manager.services is services
+        assert manager.services.get("memory") is bot.memory
+        assert manager.services.get("provider:primary") is bot.ai_provider
+        assert any(component.id == "core.review" for component in manager.prompts.components())
+        assert created == []
+        lazy = manager.services.get("provider:lazy")
+        assert lazy is manager.services.get("provider:lazy")
+        assert created == [lazy]
+    finally:
+        await manager.teardown()

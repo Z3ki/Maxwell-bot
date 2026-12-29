@@ -146,33 +146,30 @@ def test_provider_embedded_media_routes_to_vision():
     assert session.payloads[0]["model"] == "vision"
 
 
-def test_provider_usage_is_not_swapped_during_response_cleanup():
-    async def run():
-        first_cleaning, second_done = asyncio.Event(), asyncio.Event()
+async def test_provider_usage_is_not_swapped_during_response_cleanup():
+    first_cleaning, second_done = asyncio.Event(), asyncio.Event()
 
-        async def first_exit():
-            first_cleaning.set()
-            await second_done.wait()
+    async def first_exit():
+        first_cleaning.set()
+        await second_done.wait()
 
-        provider = OpenAICompatibleProvider("http://example.test", "test", 10, 0.5)
-        provider.available = True
-        provider._session = _Session(
-            [
-                _Response(
-                    "first", {"prompt_tokens": 11, "completion_tokens": 1}, first_exit
-                ),
-                _Response("second", {"prompt_tokens": 22, "completion_tokens": 2}),
-            ]
-        )
-        first = asyncio.create_task(provider.generate_response([]))
-        await first_cleaning.wait()
-        second = await provider.generate_response([])
-        second_done.set()
-        first = await first
-        assert first.usage["prompt_tokens"] == 11
-        assert second.usage["prompt_tokens"] == 22
-
-    asyncio.run(run())
+    provider = OpenAICompatibleProvider("http://example.test", "test", 10, 0.5)
+    provider.available = True
+    provider._session = _Session(
+        [
+            _Response(
+                "first", {"prompt_tokens": 11, "completion_tokens": 1}, first_exit
+            ),
+            _Response("second", {"prompt_tokens": 22, "completion_tokens": 2}),
+        ]
+    )
+    first = asyncio.create_task(provider.generate_response([]))
+    await first_cleaning.wait()
+    second = await provider.generate_response([])
+    second_done.set()
+    first = await first
+    assert first.usage["prompt_tokens"] == 11
+    assert second.usage["prompt_tokens"] == 22
 
 
 def test_repetition_guards_preserve_unclosed_code_fences():
@@ -183,18 +180,15 @@ def test_repetition_guards_preserve_unclosed_code_fences():
     assert break_echo_loop(text) == text
 
 
-def test_state_updates_from_separate_store_instances_do_not_lose_keys(tmp_path):
-    async def run():
-        stores = [
-            JsonStateStore(str(tmp_path), state_file="state.json", log_file="log.json")
-            for _ in range(12)
-        ]
-        await asyncio.gather(
-            *(store.patch_state({str(i): i}) for i, store in enumerate(stores))
-        )
-        assert await stores[0].load_state() == {str(i): i for i in range(12)}
-
-    asyncio.run(run())
+async def test_state_updates_from_separate_store_instances_do_not_lose_keys(tmp_path):
+    stores = [
+        JsonStateStore(str(tmp_path), state_file="state.json", log_file="log.json")
+        for _ in range(12)
+    ]
+    await asyncio.gather(
+        *(store.patch_state({str(i): i}) for i, store in enumerate(stores))
+    )
+    assert await stores[0].load_state() == {str(i): i for i in range(12)}
 
 
 @pytest.mark.parametrize(

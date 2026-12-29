@@ -212,7 +212,7 @@ def test_load_tools_is_turn_local_and_rechecks_authorization(monkeypatch):
     assert "shell" not in _tool_names(bot, message, message.content)
 
 
-def test_unloaded_direct_call_is_allowed_but_disabled_call_is_denied(monkeypatch):
+async def test_unloaded_direct_call_is_allowed_but_disabled_call_is_denied(monkeypatch):
     bot = _live_bot()
     bot.config = SimpleNamespace(DISABLE_TAINT_GATE=False)
     bot.is_message_tainted = lambda message: False
@@ -221,19 +221,16 @@ def test_unloaded_direct_call_is_allowed_but_disabled_call_is_denied(monkeypatch
     message = _msg("run a command", dm=True)
     message.id = 7
 
-    async def run():
-        allowed = await MaxwellBot._execute_tool_by_name(
-            bot, message, "shell", {}, disabled=set(), compatible=set(bot.tools)
-        )
-        assert allowed == "Tool shell: ok"
-        bot._control["disabled_tools"] = ["shell"]
-        denied = await MaxwellBot._execute_tool_by_name(
-            bot, message, "shell", {}, disabled={"shell"}, compatible=set(bot.tools)
-        )
-        assert "disabled" in denied
-        assert invoke.await_count == 1
-
-    asyncio.run(run())
+    allowed = await MaxwellBot._execute_tool_by_name(
+        bot, message, "shell", {}, disabled=set(), compatible=set(bot.tools)
+    )
+    assert allowed == "Tool shell: ok"
+    bot._control["disabled_tools"] = ["shell"]
+    denied = await MaxwellBot._execute_tool_by_name(
+        bot, message, "shell", {}, disabled={"shell"}, compatible=set(bot.tools)
+    )
+    assert "disabled" in denied
+    assert invoke.await_count == 1
 
 
 def test_loaded_schema_prefix_is_stable_and_workers_keep_full_catalog():
@@ -268,20 +265,17 @@ def test_short_live_turn_skips_hard_pings():
     assert MaxwellBot._is_short_live_turn(bot, ping, "wyd") is False
 
 
-def test_emoji_grid_skipped_unless_asked():
+async def test_emoji_grid_skipped_unless_asked():
     bot = _live_bot()
     bot._emoji_grid_media = AsyncMock(return_value={"b64": "abcd" * 20})
 
-    async def run():
-        quiet = SimpleNamespace(guild=object(), content="wyd")
-        assert await MaxwellBot._maybe_emoji_grid(bot, quiet, "1") is None
-        assert bot._emoji_grid_media.await_count == 0
-        asked = SimpleNamespace(guild=object(), content="what emoji can you use")
-        item = await MaxwellBot._maybe_emoji_grid(bot, asked, "1")
-        assert item is not None
-        assert bot._emoji_grid_media.await_count == 1
-
-    asyncio.run(run())
+    quiet = SimpleNamespace(guild=object(), content="wyd")
+    assert await MaxwellBot._maybe_emoji_grid(bot, quiet, "1") is None
+    assert bot._emoji_grid_media.await_count == 0
+    asked = SimpleNamespace(guild=object(), content="what emoji can you use")
+    item = await MaxwellBot._maybe_emoji_grid(bot, asked, "1")
+    assert item is not None
+    assert bot._emoji_grid_media.await_count == 1
 
 
 

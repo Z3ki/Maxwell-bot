@@ -272,41 +272,38 @@ def test_failed_stream_falls_back_without_returning_partial_tools_or_crossing_ke
     ]
 
 
-def test_cancellation_during_stream_does_not_retry_or_return_partial_tools():
-    async def run():
-        reading = asyncio.Event()
+async def test_cancellation_during_stream_does_not_retry_or_return_partial_tools():
+    reading = asyncio.Event()
 
-        class WaitingResponse(Response):
-            async def _chunks(self, _wire):
-                yield wire(
-                    {
-                        "tool_calls": [
-                            {
-                                "index": 0,
-                                "function": {
-                                    "name": "send_message",
-                                    "arguments": '{"text":',
-                                },
-                            }
-                        ]
-                    },
-                    finish=None,
-                ).replace(b"data: [DONE]\n\n", b"")
-                reading.set()
-                await asyncio.Event().wait()
+    class WaitingResponse(Response):
+        async def _chunks(self, _wire):
+            yield wire(
+                {
+                    "tool_calls": [
+                        {
+                            "index": 0,
+                            "function": {
+                                "name": "send_message",
+                                "arguments": '{"text":',
+                            },
+                        }
+                    ]
+                },
+                finish=None,
+            ).replace(b"data: [DONE]\n\n", b"")
+            reading.set()
+            await asyncio.Event().wait()
 
-        provider = client(WaitingResponse(wire=b""))
-        task = asyncio.create_task(
-            provider.generate_chat_completion([], retry_attempts=3)
-        )
-        await reading.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert len(provider._session.requests) == 1
-        assert not provider._timing_history
-
-    asyncio.run(run())
+    provider = client(WaitingResponse(wire=b""))
+    task = asyncio.create_task(
+        provider.generate_chat_completion([], retry_attempts=3)
+    )
+    await reading.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(provider._session.requests) == 1
+    assert not provider._timing_history
 
 
 @pytest.mark.parametrize("remaining", [10, 240, 1000])

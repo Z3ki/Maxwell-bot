@@ -28,7 +28,7 @@ def test_change_presence_does_not_write_user_settings_by_default():
     assert seen.get("status") is None
 
 
-def test_set_activity_elapsed_serializes_discord_timestamps(monkeypatch):
+async def test_set_activity_elapsed_serializes_discord_timestamps(monkeypatch):
     class FixedDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
@@ -44,18 +44,15 @@ def test_set_activity_elapsed_serializes_discord_timestamps(monkeypatch):
     bot._build_activities = lambda: [bot._current_game]
     tool = presence_tools.SetActivityTool(bot)
 
-    async def run():
-        await tool.execute(
-            SimpleNamespace(), type="playing", text="Chess", elapsed="5m"
-        )
-        expected = int(FixedDatetime.now().timestamp() * 1000) - 300_000
-        activity = sent[0]
-        assert activity.to_dict()["timestamps"] == {"start": expected}
-        assert activity.start == datetime.fromtimestamp(
-            expected / 1000, tz=timezone.utc
-        )
-
-    asyncio.run(run())
+    await tool.execute(
+        SimpleNamespace(), type="playing", text="Chess", elapsed="5m"
+    )
+    expected = int(FixedDatetime.now().timestamp() * 1000) - 300_000
+    activity = sent[0]
+    assert activity.to_dict()["timestamps"] == {"start": expected}
+    assert activity.start == datetime.fromtimestamp(
+        expected / 1000, tz=timezone.utc
+    )
 
 
 
@@ -238,7 +235,7 @@ def test_lookup_user_uses_cache_and_skips_profile():
     bot.fetch_user_profile.assert_not_called()
 
 
-def test_user_label_does_not_fetch():
+async def test_user_label_does_not_fetch():
     bot = SimpleNamespace(
         _recent_users={},
         get_user=lambda _uid: None,
@@ -247,8 +244,5 @@ def test_user_label_does_not_fetch():
     bot._cached_user_display_name = MaxwellBot._cached_user_display_name.__get__(bot)
     bot._user_label = MaxwellBot._user_label.__get__(bot)
 
-    async def run():
-        assert await MaxwellBot._user_label(bot, "123") == "123"
-        bot.fetch_user.assert_not_called()
-
-    asyncio.run(run())
+    assert await MaxwellBot._user_label(bot, "123") == "123"
+    bot.fetch_user.assert_not_called()

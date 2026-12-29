@@ -363,44 +363,41 @@ def test_premium_grant_uses_the_higher_allowance_and_stronger_model(tmp_path):
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_usage_acknowledges_privately_before_threaded_ledger_read(fails):
+async def test_usage_acknowledges_privately_before_threaded_ledger_read(fails):
     import threading
 
-    async def scenario():
-        main_thread = threading.get_ident()
-        events = []
+    main_thread = threading.get_ident()
+    events = []
 
-        class Response:
-            def is_done(self):
-                return "defer" in events
+    class Response:
+        def is_done(self):
+            return "defer" in events
 
-            async def defer(self, *, ephemeral):
-                assert ephemeral is True
-                events.append("defer")
-
-        def status(*_):
-            assert threading.get_ident() != main_thread
-            assert events == ["defer"]
-            events.append("status")
-            if fails:
-                raise RuntimeError("private sqlite path")
-            return {"used": 3, "limit": 20, "window_seconds": 18000, "resets_in": 600}
-
-        async def send(text, *, ephemeral, **_):
+        async def defer(self, *, ephemeral):
             assert ephemeral is True
-            assert "private sqlite path" not in text
-            events.append("sent")
-            if fails:
-                assert "unavailable" in text
-            else:
-                assert "15%" in text and "85%" in text
-                assert "3/20" not in text
+            events.append("defer")
 
-        bot = SimpleNamespace(_control={"message_quota_enabled": True},
-                              _message_quota=SimpleNamespace(status=status))
-        interaction = SimpleNamespace(data={"name": "usage"}, user=SimpleNamespace(id=100),
-                                      response=Response(), followup=SimpleNamespace(send=send))
-        assert await handle_discovery_interaction(bot, interaction)
-        assert events == ["defer", "status", "sent"]
+    def status(*_):
+        assert threading.get_ident() != main_thread
+        assert events == ["defer"]
+        events.append("status")
+        if fails:
+            raise RuntimeError("private sqlite path")
+        return {"used": 3, "limit": 20, "window_seconds": 18000, "resets_in": 600}
 
-    asyncio.run(scenario())
+    async def send(text, *, ephemeral, **_):
+        assert ephemeral is True
+        assert "private sqlite path" not in text
+        events.append("sent")
+        if fails:
+            assert "unavailable" in text
+        else:
+            assert "15%" in text and "85%" in text
+            assert "3/20" not in text
+
+    bot = SimpleNamespace(_control={"message_quota_enabled": True},
+                          _message_quota=SimpleNamespace(status=status))
+    interaction = SimpleNamespace(data={"name": "usage"}, user=SimpleNamespace(id=100),
+                                  response=Response(), followup=SimpleNamespace(send=send))
+    assert await handle_discovery_interaction(bot, interaction)
+    assert events == ["defer", "status", "sent"]

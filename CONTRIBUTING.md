@@ -17,7 +17,9 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pip check
 ```
 
-`requirements-dev.txt` provides pytest, coverage, ruff, mypy, pip-audit, and bandit.
+`requirements-dev.txt` provides pytest, pytest-asyncio, coverage, ruff, mypy,
+pip-audit, and bandit. Write async tests as `async def test_...()`. Pytest runs
+each in its own event loop. Keep `asyncio.run()` for tests of loop lifecycle.
 `requirements.lock` is the pinned runtime set generated from `requirements.txt` by
 `make lock` (pip-compile, Python 3.12). Refresh it when runtime deps change.
 

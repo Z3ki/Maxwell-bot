@@ -67,7 +67,7 @@ def test_user_install_can_use_discord_tools():
     assert wide.available_on("user_install") is True
 
 
-def test_pause_new_does_not_start_the_next_turn():
+async def test_pause_new_does_not_start_the_next_turn():
     started: list[str] = []
     release = asyncio.Event()
 
@@ -76,20 +76,17 @@ def test_pause_new_does_not_start_the_next_turn():
         if message == "first":
             await release.wait()
 
-    async def scenario():
-        queue = ReplyQueue()
-        queue.bind(handler)
-        assert queue.submit("room", "first", "a", directed=True) == "started"
-        for _ in range(50):
-            if started:
-                break
-            await asyncio.sleep(0.01)
-        assert queue.submit("room", "second", "b", directed=True) == "queued"
-        queue.pause_new()
-        assert queue.submit("room", "third", "c", directed=True) == "dropped"
-        release.set()
-        await asyncio.sleep(0.05)
-        assert started == ["first"]
-        await queue.close()
-
-    asyncio.run(scenario())
+    queue = ReplyQueue()
+    queue.bind(handler)
+    assert queue.submit("room", "first", "a", directed=True) == "started"
+    for _ in range(50):
+        if started:
+            break
+        await asyncio.sleep(0.01)
+    assert queue.submit("room", "second", "b", directed=True) == "queued"
+    queue.pause_new()
+    assert queue.submit("room", "third", "c", directed=True) == "dropped"
+    release.set()
+    await asyncio.sleep(0.05)
+    assert started == ["first"]
+    await queue.close()

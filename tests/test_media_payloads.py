@@ -1,6 +1,5 @@
 """Binary media stays in provider parts, never in persisted chat text."""
 
-import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -61,47 +60,44 @@ def test_metadata_scrubbing_preserves_the_input_and_normal_text():
 
 @pytest.mark.parametrize("kind,tool", [("IMAGE", "see_image"), ("AUDIO", "see_media")])
 @pytest.mark.parametrize("guild_id", [None, 123])
-def test_dispatch_extracts_media_but_never_persists_it(monkeypatch, kind, tool, guild_id):
-    async def run():
-        memory = SimpleNamespace(add_to_channel_memory=AsyncMock())
-        owner = object.__new__(MaxwellBot)
-        owner._control = {}
-        owner.tools = {}
-        owner.memory = memory
-        owner._progress_enabled = lambda _guild_id: False
-        guild = SimpleNamespace(id=guild_id) if guild_id else None
-        message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=guild)
-        payload = "QUFB" * 2000
-        raw = f"Tool {tool}: Loaded media.\n__{kind}_B64__{payload}__END_{kind}_B64__"
-        monkeypatch.setattr(
-            MaxwellBot, "_execute_tool_by_name", AsyncMock(return_value=raw)
-        )
-        calls = [
-            {
-                "id": "inspect",
-                "type": "function",
-                "function": {
-                    "name": tool,
-                    "arguments": '{"url":"https://e.com/media"}',
-                },
-            }
-        ]
-        _, results, images = await MaxwellBot._process_native_tool_calls(
-            owner, message, "", calls, include_images=True
-        )
-        memory.add_to_channel_memory.assert_awaited_once()
-        saved = memory.add_to_channel_memory.call_args.args[1]
-        assert saved["guild_id"] == str(guild_id or "")
-        assert payload[:100] not in json.dumps(saved)
-        assert "Loaded media." in saved["tool_result"]
-        assert payload[:100] not in json.dumps(owner._last_native_followup_messages)
-        assert payload[:100] not in results[0]
-        if kind == "IMAGE":
-            assert images == [payload]
-        else:
-            assert owner._last_native_tool_media[0]["b64"] == payload
-
-    asyncio.run(run())
+async def test_dispatch_extracts_media_but_never_persists_it(monkeypatch, kind, tool, guild_id):
+    memory = SimpleNamespace(add_to_channel_memory=AsyncMock())
+    owner = object.__new__(MaxwellBot)
+    owner._control = {}
+    owner.tools = {}
+    owner.memory = memory
+    owner._progress_enabled = lambda _guild_id: False
+    guild = SimpleNamespace(id=guild_id) if guild_id else None
+    message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=guild)
+    payload = "QUFB" * 2000
+    raw = f"Tool {tool}: Loaded media.\n__{kind}_B64__{payload}__END_{kind}_B64__"
+    monkeypatch.setattr(
+        MaxwellBot, "_execute_tool_by_name", AsyncMock(return_value=raw)
+    )
+    calls = [
+        {
+            "id": "inspect",
+            "type": "function",
+            "function": {
+                "name": tool,
+                "arguments": '{"url":"https://e.com/media"}',
+            },
+        }
+    ]
+    _, results, images = await MaxwellBot._process_native_tool_calls(
+        owner, message, "", calls, include_images=True
+    )
+    memory.add_to_channel_memory.assert_awaited_once()
+    saved = memory.add_to_channel_memory.call_args.args[1]
+    assert saved["guild_id"] == str(guild_id or "")
+    assert payload[:100] not in json.dumps(saved)
+    assert "Loaded media." in saved["tool_result"]
+    assert payload[:100] not in json.dumps(owner._last_native_followup_messages)
+    assert payload[:100] not in results[0]
+    if kind == "IMAGE":
+        assert images == [payload]
+    else:
+        assert owner._last_native_tool_media[0]["b64"] == payload
 
 
 
@@ -134,20 +130,17 @@ def test_followups_retain_original_image_audio_and_new_tool_media():
     assert merge_followup_media([], [], []) == []
 
 
-def test_tool_image_keeps_its_real_jpeg_mime_type(monkeypatch):
-    async def run():
-        owner = SimpleNamespace(_control={}, tools={})
-        message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
-        raw = "Tool see_image: Loaded.\n__IMAGE_B64__data:image/jpeg;base64,/9j/AA==__END_IMAGE_B64__"
-        monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", AsyncMock(return_value=raw))
-        monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
-        calls = [{"id": "image", "type": "function", "function": {"name": "see_image", "arguments": "{}"}}]
-        _, results, legacy_images = await MaxwellBot._process_native_tool_calls(
-            owner, message, "", calls, include_images=True
-        )
-        assert legacy_images == []
-        assert owner._last_native_tool_media[0]["mime_type"] == "image/jpeg"
-        assert owner._last_native_tool_media[0]["b64"] == "/9j/AA=="
-        assert "/9j/AA==" not in str(results)
-
-    asyncio.run(run())
+async def test_tool_image_keeps_its_real_jpeg_mime_type(monkeypatch):
+    owner = SimpleNamespace(_control={}, tools={})
+    message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
+    raw = "Tool see_image: Loaded.\n__IMAGE_B64__data:image/jpeg;base64,/9j/AA==__END_IMAGE_B64__"
+    monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", AsyncMock(return_value=raw))
+    monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
+    calls = [{"id": "image", "type": "function", "function": {"name": "see_image", "arguments": "{}"}}]
+    _, results, legacy_images = await MaxwellBot._process_native_tool_calls(
+        owner, message, "", calls, include_images=True
+    )
+    assert legacy_images == []
+    assert owner._last_native_tool_media[0]["mime_type"] == "image/jpeg"
+    assert owner._last_native_tool_media[0]["b64"] == "/9j/AA=="
+    assert "/9j/AA==" not in str(results)

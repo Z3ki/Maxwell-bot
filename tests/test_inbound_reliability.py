@@ -927,7 +927,7 @@ def test_offline_journal_rows_are_abandoned_not_answered(tmp_path):
     assert message.channel.sent == []
 
 
-def test_pending_sweep_reaches_new_rooms_beyond_busy_first_page(tmp_path):
+async def test_pending_sweep_reaches_new_rooms_beyond_busy_first_page(tmp_path):
     bot = _bot(tmp_path)
     journal = bot._request_journal
     for mid in range(1, 1002):
@@ -936,22 +936,19 @@ def test_pending_sweep_reaches_new_rooms_beyond_busy_first_page(tmp_path):
     waiting = _message(bot, 1002, 23)
     journal.accept(waiting.id, 23, 11, directed=True)
 
-    async def run():
-        await bot._retry_pending_inbound()
-        assert bot._request_journal.get(waiting.id)["status"] == "received"
-        newer = _message(bot, 1003, 24)
-        journal.accept(newer.id, 24, 11, directed=True)
-        await bot._retry_pending_inbound()
-        await _drain(bot)
-        assert bot._request_journal.get(waiting.id)["status"] == "delivered"
-        assert bot._request_journal.get(newer.id)["status"] == "received"
-        # A fresh, bounded sweep includes the newly arrived room.
-        await bot._retry_pending_inbound()
-        await bot._retry_pending_inbound()
-        await _drain(bot)
-        assert bot._request_journal.get(newer.id)["status"] == "delivered"
-
-    asyncio.run(run())
+    await bot._retry_pending_inbound()
+    assert bot._request_journal.get(waiting.id)["status"] == "received"
+    newer = _message(bot, 1003, 24)
+    journal.accept(newer.id, 24, 11, directed=True)
+    await bot._retry_pending_inbound()
+    await _drain(bot)
+    assert bot._request_journal.get(waiting.id)["status"] == "delivered"
+    assert bot._request_journal.get(newer.id)["status"] == "received"
+    # A fresh, bounded sweep includes the newly arrived room.
+    await bot._retry_pending_inbound()
+    await bot._retry_pending_inbound()
+    await _drain(bot)
+    assert bot._request_journal.get(newer.id)["status"] == "delivered"
 
 
 def test_command_exception_after_effect_is_terminal_not_retried(tmp_path):
@@ -1187,7 +1184,7 @@ def test_retry_fetch_failure_preserves_newer_receipt_owner(tmp_path, change):
     assert journal.get(message.id) == expected
 
 
-def test_global_reply_capacity_defers_to_journal_and_retries(tmp_path):
+async def test_global_reply_capacity_defers_to_journal_and_retries(tmp_path):
     bot = _bot(tmp_path, capacity=8)
     bot._reply_queue.max_outstanding = 1
     first = _message(bot, mid=101, cid=22)
@@ -1203,31 +1200,28 @@ def test_global_reply_capacity_defers_to_journal_and_retries(tmp_path):
 
     bot._handle_message = answer
 
-    async def run():
-        await bot.on_message(first)
-        await first_started.wait()
-        await bot.on_message(second)
-        deferred = bot._request_journal.get(second.id)
-        assert deferred["status"] == "deferred"
-        assert deferred["reason"] == "global_queue_capacity"
-        assert bot._reply_queue.full
-        assert bot._reply_queue.stats()["outstanding"] == 1
-        assert not bot._reply_queue.contains(second.channel.id, second.id)
-        await bot._retry_pending_inbound()
-        assert second.channel.fetch_message.await_count == 0
+    await bot.on_message(first)
+    await first_started.wait()
+    await bot.on_message(second)
+    deferred = bot._request_journal.get(second.id)
+    assert deferred["status"] == "deferred"
+    assert deferred["reason"] == "global_queue_capacity"
+    assert bot._reply_queue.full
+    assert bot._reply_queue.stats()["outstanding"] == 1
+    assert not bot._reply_queue.contains(second.channel.id, second.id)
+    await bot._retry_pending_inbound()
+    assert second.channel.fetch_message.await_count == 0
 
-        release_first.set()
-        await _drain(bot)
-        assert bot._request_journal.get(first.id)["status"] == "delivered"
+    release_first.set()
+    await _drain(bot)
+    assert bot._request_journal.get(first.id)["status"] == "delivered"
 
-        # The normal journal recovery loop fetches the deferred Discord
-        # message once the process-wide in-memory slot is available.
-        await bot._retry_pending_inbound()
-        await _drain(bot)
-        assert bot._request_journal.get(second.id)["status"] == "delivered"
-        assert [entry.content for entry in second.channel.sent] == ["answer"]
-
-    asyncio.run(run())
+    # The normal journal recovery loop fetches the deferred Discord
+    # message once the process-wide in-memory slot is available.
+    await bot._retry_pending_inbound()
+    await _drain(bot)
+    assert bot._request_journal.get(second.id)["status"] == "delivered"
+    assert [entry.content for entry in second.channel.sent] == ["answer"]
 
 
 def test_busy_journal_yields_but_commits_before_discord_send(tmp_path):
@@ -1484,7 +1478,7 @@ def test_turn_correlation_is_unique_inherited_and_reset(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("denial", ["disabled", "private", "schema"])
-def test_denied_tool_keeps_effect_checkpoint_clear_and_delivers_fallback(tmp_path, denial):
+async def test_denied_tool_keeps_effect_checkpoint_clear_and_delivers_fallback(tmp_path, denial):
     bot = _bot(tmp_path)
     bot._control["error_replies"] = True
     message = _message(bot)
@@ -1511,21 +1505,18 @@ def test_denied_tool_keeps_effect_checkpoint_clear_and_delivers_fallback(tmp_pat
 
     bot._handle_message = handle
 
-    async def run():
-        try:
-            await bot.on_message(message)
-            await _drain(bot)
-            await bot._retry_pending_inbound()
-            tool.execute.assert_not_awaited()
-            assert [sent.content for sent in message.channel.sent] == [
-                "I couldn't finish that request. Please try again."
-            ]
-            assert bot._request_journal.get(message.id)["status"] == "delivered"
-        finally:
-            await bot._reply_queue.close()
-            bot._request_journal.close()
-
-    asyncio.run(run())
+    try:
+        await bot.on_message(message)
+        await _drain(bot)
+        await bot._retry_pending_inbound()
+        tool.execute.assert_not_awaited()
+        assert [sent.content for sent in message.channel.sent] == [
+            "I couldn't finish that request. Please try again."
+        ]
+        assert bot._request_journal.get(message.id)["status"] == "delivered"
+    finally:
+        await bot._reply_queue.close()
+        bot._request_journal.close()
 
 
 def test_delayed_replacement_is_not_superseded_by_another_author(tmp_path):

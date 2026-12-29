@@ -292,7 +292,7 @@ def test_timeout_and_parent_cancel_join_all_children(tmp_path, monkeypatch):
     assert len(stopped) == 4 and worker._active == 0
 
 
-def test_same_user_capacity_is_atomic_and_sibling_model_calls_overlap(tmp_path):
+async def test_same_user_capacity_is_atomic_and_sibling_model_calls_overlap(tmp_path):
     bot, msg, shell, worker = setup(tmp_path)
     arrived = asyncio.Event()
     release = asyncio.Event()
@@ -305,15 +305,12 @@ def test_same_user_capacity_is_atomic_and_sibling_model_calls_overlap(tmp_path):
 
     bot._generate_response.side_effect = generate
 
-    async def run():
-        first = asyncio.create_task(worker.run(msg, tasks=TASKS * 2))
-        await arrived.wait()
-        assert "busy" in await worker.run(msg, tasks=TASKS)
-        assert worker._active == 2
-        release.set()
-        assert len(json.loads(await first)) == 2
-
-    asyncio.run(run())
+    first = asyncio.create_task(worker.run(msg, tasks=TASKS * 2))
+    await arrived.wait()
+    assert "busy" in await worker.run(msg, tasks=TASKS)
+    assert worker._active == 2
+    release.set()
+    assert len(json.loads(await first)) == 2
 
 
 def test_text_only_reply_is_not_a_finished_website(tmp_path):

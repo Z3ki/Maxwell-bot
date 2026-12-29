@@ -70,76 +70,70 @@ def _make_plugin(root: Path, name="demo"):
     return p
 
 
-def test_scaffold_is_a_pending_proposal_and_can_create_plugin(tmp_path, monkeypatch):
+async def test_scaffold_is_a_pending_proposal_and_can_create_plugin(tmp_path, monkeypatch):
     plugins = tmp_path / "plugins"
     plugins.mkdir()
     monkeypatch.setattr(developer, "_PLUGINS_ROOT", plugins)
     bot = _bot("fresh")
     tool = workbench_v2.PluginWorkbenchTool(bot, _Ctx(tmp_path / "data"))
 
-    async def run():
-        created = await tool.execute(
-            _msg(10),
-            action="scaffold",
-            plugin_name="fresh",
-            description="A fresh test plugin",
-            template="full",
-        )
-        assert "Waiting for explicit admin approval" in created
-        assert not (plugins / "fresh" / "plugin.json").exists()
-        pid = (await tool.store.pending())[0]["id"]
-        same = await tool.execute(_msg(10), action="apply", proposal_id=pid)
-        assert "later user turn" in same
-        applied = await tool.execute(_msg(11), action="apply", proposal_id=pid)
-        assert "hot-reloaded" in applied
-        root = plugins / "fresh"
-        assert (root / "plugin.json").is_file()
-        assert (root / "__init__.py").is_file()
-        assert (root / "tools.py").is_file()
-        assert "Revision snapshot recorded" in applied
-
-    asyncio.run(run())
+    created = await tool.execute(
+        _msg(10),
+        action="scaffold",
+        plugin_name="fresh",
+        description="A fresh test plugin",
+        template="full",
+    )
+    assert "Waiting for explicit admin approval" in created
+    assert not (plugins / "fresh" / "plugin.json").exists()
+    pid = (await tool.store.pending())[0]["id"]
+    same = await tool.execute(_msg(10), action="apply", proposal_id=pid)
+    assert "later user turn" in same
+    applied = await tool.execute(_msg(11), action="apply", proposal_id=pid)
+    assert "hot-reloaded" in applied
+    root = plugins / "fresh"
+    assert (root / "plugin.json").is_file()
+    assert (root / "__init__.py").is_file()
+    assert (root / "tools.py").is_file()
+    assert "Revision snapshot recorded" in applied
 
 
-def test_replace_records_revision_and_rollback_creates_new_proposal(tmp_path, monkeypatch):
+async def test_replace_records_revision_and_rollback_creates_new_proposal(tmp_path, monkeypatch):
     plugins = tmp_path / "plugins"
     plugin = _make_plugin(plugins)
     monkeypatch.setattr(developer, "_PLUGINS_ROOT", plugins)
     bot = _bot("demo")
     tool = workbench_v2.PluginWorkbenchTool(bot, _Ctx(tmp_path / "data"))
 
-    async def run():
-        proposed = await tool.execute(
-            _msg(20),
-            action="replace",
-            plugin_name="demo",
-            summary="replace tools implementation",
-            files=[{"path": "tools.py", "content": "VALUE = 2\n"}],
-        )
-        assert "Waiting for explicit admin approval" in proposed
-        pid = (await tool.store.pending())[0]["id"]
-        result = await tool.execute(_msg(21), action="apply", proposal_id=pid)
-        assert "Revision snapshot recorded" in result
-        assert (plugin / "tools.py").read_text() == "VALUE = 2\n"
+    proposed = await tool.execute(
+        _msg(20),
+        action="replace",
+        plugin_name="demo",
+        summary="replace tools implementation",
+        files=[{"path": "tools.py", "content": "VALUE = 2\n"}],
+    )
+    assert "Waiting for explicit admin approval" in proposed
+    pid = (await tool.store.pending())[0]["id"]
+    result = await tool.execute(_msg(21), action="apply", proposal_id=pid)
+    assert "Revision snapshot recorded" in result
+    assert (plugin / "tools.py").read_text() == "VALUE = 2\n"
 
-        history = await tool.execute(_msg(22), action="history", plugin_name="demo")
-        assert pid in history
-        rollback = await tool.execute(
-            _msg(23),
-            action="rollback",
-            revision_id=pid,
-        )
-        assert "Waiting for explicit admin approval" in rollback
-        pending = await tool.store.pending()
-        rollback_id = pending[0]["id"]
-        assert rollback_id != pid
-        applied_rollback = await tool.execute(
-            _msg(24), action="apply", proposal_id=rollback_id
-        )
-        assert "hot-reloaded" in applied_rollback
-        assert (plugin / "tools.py").read_text() == "VALUE = 1\n"
-
-    asyncio.run(run())
+    history = await tool.execute(_msg(22), action="history", plugin_name="demo")
+    assert pid in history
+    rollback = await tool.execute(
+        _msg(23),
+        action="rollback",
+        revision_id=pid,
+    )
+    assert "Waiting for explicit admin approval" in rollback
+    pending = await tool.store.pending()
+    rollback_id = pending[0]["id"]
+    assert rollback_id != pid
+    applied_rollback = await tool.execute(
+        _msg(24), action="apply", proposal_id=rollback_id
+    )
+    assert "hot-reloaded" in applied_rollback
+    assert (plugin / "tools.py").read_text() == "VALUE = 1\n"
 
 
 def test_doctor_compiles_files_and_reports_broken_python(tmp_path, monkeypatch):

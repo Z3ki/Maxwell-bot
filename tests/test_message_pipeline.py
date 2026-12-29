@@ -66,516 +66,465 @@ def _msg(mid, channel="c1"):
     return _M()
 
 
-def test_queue_serializes_and_answers_everything():
+async def test_queue_serializes_and_answers_everything():
     """A second message during a slow turn waits — it is not dropped."""
 
-    async def scenario():
-        seen = []
-        gate = asyncio.Event()
+    seen = []
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            seen.append((message.id, content))
-            if message.id == 1:
-                await gate.wait()
+    async def handler(message, content):
+        seen.append((message.id, content))
+        if message.id == 1:
+            await gate.wait()
 
-        q = ReplyQueue()
-        q.bind(handler)
-        assert q.submit("c1", _msg(1), "first", directed=True) == "started"
+    q = ReplyQueue()
+    q.bind(handler)
+    assert q.submit("c1", _msg(1), "first", directed=True) == "started"
+    await asyncio.sleep(0)
+    assert q.submit("c1", _msg(2), "second", directed=True) == "queued"
+    assert q.submit("c1", _msg(3), "third", directed=True) == "queued"
+    gate.set()
+    for _ in range(50):
         await asyncio.sleep(0)
-        assert q.submit("c1", _msg(2), "second", directed=True) == "queued"
-        assert q.submit("c1", _msg(3), "third", directed=True) == "queued"
-        gate.set()
-        for _ in range(50):
-            await asyncio.sleep(0)
-            if len(seen) == 3:
-                break
-        assert [m for m, _ in seen] == [1, 2, 3]
-
-    asyncio.run(scenario())
+        if len(seen) == 3:
+            break
+    assert [m for m, _ in seen] == [1, 2, 3]
 
 
-def test_queue_does_not_drop_directed_messages_under_load():
+async def test_queue_does_not_drop_directed_messages_under_load():
     """The old lock-timeout path dropped these outright."""
 
-    async def scenario():
-        seen = []
-        gate = asyncio.Event()
+    seen = []
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 0:
-                await gate.wait()
-            seen.append(message.id)
+    async def handler(message, content):
+        if message.id == 0:
+            await gate.wait()
+        seen.append(message.id)
 
-        q = ReplyQueue(max_directed=8)
-        q.bind(handler)
-        q.submit("c1", _msg(0), "blocker", directed=True)
+    q = ReplyQueue(max_directed=8)
+    q.bind(handler)
+    q.submit("c1", _msg(0), "blocker", directed=True)
+    await asyncio.sleep(0)
+    for i in range(1, 8):
+        q.submit("c1", _msg(i), f"ping {i}", directed=True)
+    gate.set()
+    for _ in range(200):
         await asyncio.sleep(0)
-        for i in range(1, 8):
-            q.submit("c1", _msg(i), f"ping {i}", directed=True)
-        gate.set()
-        for _ in range(200):
-            await asyncio.sleep(0)
-            if len(seen) == 8:
-                break
-        assert sorted(seen) == list(range(8))
-
-    asyncio.run(scenario())
+        if len(seen) == 8:
+            break
+    assert sorted(seen) == list(range(8))
 
 
-def test_queue_coalesces_soft_chatter_to_one_turn():
+async def test_queue_coalesces_soft_chatter_to_one_turn():
     """Background chatter must not become one LLM turn per line."""
 
-    async def scenario():
-        seen = []
-        gate = asyncio.Event()
+    seen = []
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 0:
-                await gate.wait()
-            seen.append(message.id)
+    async def handler(message, content):
+        if message.id == 0:
+            await gate.wait()
+        seen.append(message.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(0), "blocker", directed=True)
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(0), "blocker", directed=True)
+    await asyncio.sleep(0)
+    assert q.submit("c1", _msg(1), "chatter", directed=False) == "queued"
+    assert q.submit("c1", _msg(2), "chatter", directed=False) == "coalesced"
+    assert q.submit("c1", _msg(3), "chatter", directed=False) == "coalesced"
+    assert q.depth("c1") == 1
+    gate.set()
+    for _ in range(100):
         await asyncio.sleep(0)
-        assert q.submit("c1", _msg(1), "chatter", directed=False) == "queued"
-        assert q.submit("c1", _msg(2), "chatter", directed=False) == "coalesced"
-        assert q.submit("c1", _msg(3), "chatter", directed=False) == "coalesced"
-        assert q.depth("c1") == 1
-        gate.set()
-        for _ in range(100):
-            await asyncio.sleep(0)
-            if len(seen) == 2:
-                break
-        # One turn for the whole burst, and it is the NEWEST line.
-        assert seen == [0, 3]
-
-    asyncio.run(scenario())
+        if len(seen) == 2:
+            break
+    # One turn for the whole burst, and it is the NEWEST line.
+    assert seen == [0, 3]
 
 
-def test_queue_resubmitting_same_message_does_not_double_reply():
+async def test_queue_resubmitting_same_message_does_not_double_reply():
     """Gateway redelivery of a queued message must not queue it twice."""
 
-    async def scenario():
-        seen = []
-        gate = asyncio.Event()
+    seen = []
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 0:
-                await gate.wait()
-            seen.append(message.id)
-
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(0), "blocker", directed=True)
-        await asyncio.sleep(0)
-        q.submit("c1", _msg(7), "hello", directed=True)
-        assert q.submit("c1", _msg(7), "hello", directed=True) == "duplicate"
-        assert q.depth("c1") == 1
-        gate.set()
-        for _ in range(100):
-            await asyncio.sleep(0)
-            if len(seen) == 2:
-                break
-        assert seen == [0, 7]
-
-    asyncio.run(scenario())
-
-
-def test_queue_deduplicates_running_messages_and_tracks_owned_ids():
-    async def scenario():
-        seen = []
-        started = asyncio.Event()
-        gate = asyncio.Event()
-
-        async def handler(message, content):
-            seen.append(message.id)
-            started.set()
+    async def handler(message, content):
+        if message.id == 0:
             await gate.wait()
+        seen.append(message.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(1), "first", directed=True)
-        assert q.contains("c1", 1)
-        assert not q.contains("other", 1)
-        assert not q.contains("c1", None)
-        await started.wait()
-        assert q.contains("c1", "1")
-        assert q.submit("c1", _msg(1), "replayed", directed=True) == "duplicate"
-        assert q.depth("c1") == 0
-        q.submit("c1", _msg(2), "second", directed=True)
-        assert q.contains("c1", 2)
-        gate.set()
-        pump = q._channels["c1"].pump
-        await pump
-        assert seen == [1, 2]
-        assert not q.contains("c1", 1)
-        assert not q.contains("c1", 2)
-        await q.close()
-
-    asyncio.run(scenario())
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(0), "blocker", directed=True)
+    await asyncio.sleep(0)
+    q.submit("c1", _msg(7), "hello", directed=True)
+    assert q.submit("c1", _msg(7), "hello", directed=True) == "duplicate"
+    assert q.depth("c1") == 1
+    gate.set()
+    for _ in range(100):
+        await asyncio.sleep(0)
+        if len(seen) == 2:
+            break
+    assert seen == [0, 7]
 
 
-def test_queue_survives_a_failing_turn():
+async def test_queue_deduplicates_running_messages_and_tracks_owned_ids():
+    seen = []
+    started = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def handler(message, content):
+        seen.append(message.id)
+        started.set()
+        await gate.wait()
+
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(1), "first", directed=True)
+    assert q.contains("c1", 1)
+    assert not q.contains("other", 1)
+    assert not q.contains("c1", None)
+    await started.wait()
+    assert q.contains("c1", "1")
+    assert q.submit("c1", _msg(1), "replayed", directed=True) == "duplicate"
+    assert q.depth("c1") == 0
+    q.submit("c1", _msg(2), "second", directed=True)
+    assert q.contains("c1", 2)
+    gate.set()
+    pump = q._channels["c1"].pump
+    await pump
+    assert seen == [1, 2]
+    assert not q.contains("c1", 1)
+    assert not q.contains("c1", 2)
+    await q.close()
+
+
+async def test_queue_survives_a_failing_turn():
     """One bad message must not silence the room."""
 
-    async def scenario():
-        seen = []
+    seen = []
 
-        async def handler(message, content):
-            if message.id == 1:
-                raise RuntimeError("provider exploded")
-            seen.append(message.id)
+    async def handler(message, content):
+        if message.id == 1:
+            raise RuntimeError("provider exploded")
+        seen.append(message.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(1), "boom", directed=True)
-        q.submit("c1", _msg(2), "after", directed=True)
-        for _ in range(100):
-            await asyncio.sleep(0)
-            if seen:
-                break
-        assert seen == [2]
-
-    asyncio.run(scenario())
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(1), "boom", directed=True)
+    q.submit("c1", _msg(2), "after", directed=True)
+    for _ in range(100):
+        await asyncio.sleep(0)
+        if seen:
+            break
+    assert seen == [2]
 
 
-def test_queue_survives_a_cancelled_turn():
+async def test_queue_survives_a_cancelled_turn():
     """',stop' cancels one turn; queued traffic still gets answered."""
 
-    async def scenario():
-        seen = []
-        started = asyncio.Event()
+    seen = []
+    started = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 1:
-                started.set()
-                await asyncio.sleep(30)
-            seen.append(message.id)
+    async def handler(message, content):
+        if message.id == 1:
+            started.set()
+            await asyncio.sleep(30)
+        seen.append(message.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(1), "slow", directed=True)
-        await started.wait()
-        q.submit("c1", _msg(2), "next", directed=True)
-        assert q.cancel_channel("c1") is True
-        for _ in range(200):
-            await asyncio.sleep(0)
-            if seen:
-                break
-        assert seen == [2]
-
-    asyncio.run(scenario())
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(1), "slow", directed=True)
+    await started.wait()
+    q.submit("c1", _msg(2), "next", directed=True)
+    assert q.cancel_channel("c1") is True
+    for _ in range(200):
+        await asyncio.sleep(0)
+        if seen:
+            break
+    assert seen == [2]
 
 
-def test_drop_soft_keeps_directed_pings():
+async def test_drop_soft_keeps_directed_pings():
     """Same-user interrupt must not let a queued watch line steal the next slot."""
 
-    async def scenario():
-        seen = []
-        started = asyncio.Event()
-        release = asyncio.Event()
+    seen = []
+    started = asyncio.Event()
+    release = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 1:
-                started.set()
-                await release.wait()
-            seen.append(message.id)
+    async def handler(message, content):
+        if message.id == 1:
+            started.set()
+            await release.wait()
+        seen.append(message.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("c1", _msg(1), "running", directed=True)
-        await started.wait()
-        q.submit("c1", _msg(2), "watch chatter", directed=False)
-        q.submit("c1", _msg(3), "hard ping", directed=True)
-        assert q.drop_soft("c1") == 1
-        release.set()
-        for _ in range(200):
-            await asyncio.sleep(0)
-            if 3 in seen:
-                break
-        assert 2 not in seen
-        assert 3 in seen
-
-    asyncio.run(scenario())
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("c1", _msg(1), "running", directed=True)
+    await started.wait()
+    q.submit("c1", _msg(2), "watch chatter", directed=False)
+    q.submit("c1", _msg(3), "hard ping", directed=True)
+    assert q.drop_soft("c1") == 1
+    release.set()
+    for _ in range(200):
+        await asyncio.sleep(0)
+        if 3 in seen:
+            break
+    assert 2 not in seen
+    assert 3 in seen
 
 
-def test_queue_channels_are_independent():
+async def test_queue_channels_are_independent():
     """One slow room must not hold up another."""
 
-    async def scenario():
-        seen = []
-        gate = asyncio.Event()
+    seen = []
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            if message.channel.id == "slow":
-                await gate.wait()
-            seen.append(message.channel.id)
-
-        q = ReplyQueue()
-        q.bind(handler)
-        q.submit("slow", _msg(1, "slow"), "x", directed=True)
-        q.submit("fast", _msg(2, "fast"), "y", directed=True)
-        for _ in range(50):
-            await asyncio.sleep(0)
-            if "fast" in seen:
-                break
-        assert "fast" in seen
-        assert "slow" not in seen
-        gate.set()
-        for _ in range(50):
-            await asyncio.sleep(0)
-            if "slow" in seen:
-                break
-        assert "slow" in seen
-
-    asyncio.run(scenario())
-
-
-def test_queue_reports_active_and_depth():
-    async def scenario():
-        gate = asyncio.Event()
-
-        async def handler(message, content):
+    async def handler(message, content):
+        if message.channel.id == "slow":
             await gate.wait()
+        seen.append(message.channel.id)
 
-        q = ReplyQueue()
-        q.bind(handler)
-        assert q.any_active() is False
-        q.submit("c1", _msg(1), "x", directed=True)
+    q = ReplyQueue()
+    q.bind(handler)
+    q.submit("slow", _msg(1, "slow"), "x", directed=True)
+    q.submit("fast", _msg(2, "fast"), "y", directed=True)
+    for _ in range(50):
         await asyncio.sleep(0)
-        assert q.active("c1") is True
-        assert q.any_active() is True
-        q.submit("c1", _msg(2), "y", directed=True)
-        assert q.depth("c1") == 1
-        gate.set()
-        for _ in range(100):
-            await asyncio.sleep(0)
-            if not q.any_active():
-                break
-        assert q.any_active() is False
-
-    asyncio.run(scenario())
-
-
-def test_queue_bound_evicts_soft_before_directed():
-    async def scenario():
-        drops = []
-        gate = asyncio.Event()
-
-        async def handler(message, content):
-            await gate.wait()
-
-        q = ReplyQueue(
-            max_directed=2,
-            on_drop=lambda cid, e, why: drops.append((e.message_id, why)),
-        )
-        q.bind(handler)
-        q.submit("c1", _msg(0), "blocker", directed=True)
+        if "fast" in seen:
+            break
+    assert "fast" in seen
+    assert "slow" not in seen
+    gate.set()
+    for _ in range(50):
         await asyncio.sleep(0)
-        q.submit("c1", _msg(1), "soft", directed=False)
-        q.submit("c1", _msg(2), "ping", directed=True)
-        q.submit("c1", _msg(3), "ping", directed=True)
-        # The soft entry is what gets evicted, not either ping.
-        assert drops and drops[0][0] == "1"
-        gate.set()
-
-    asyncio.run(scenario())
+        if "slow" in seen:
+            break
+    assert "slow" in seen
 
 
-def test_queue_directed_overflow_defers_only_new_requests():
-    async def scenario():
-        seen = []
-        drops = []
-        gate = asyncio.Event()
-        started = asyncio.Event()
+async def test_queue_reports_active_and_depth():
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            seen.append(message.id)
-            started.set()
-            await gate.wait()
+    async def handler(message, content):
+        await gate.wait()
 
-        q = ReplyQueue(
-            max_directed=2,
-            on_drop=lambda cid, entry, why: drops.append((cid, entry.message_id, why)),
-        )
-        q.bind(handler)
-        q.submit("c1", _msg(1), "running", directed=True)
-        await started.wait()
-        assert q.submit("c1", _msg(2), "waiting", directed=True) == "queued"
-        assert q.submit("c1", _msg(3), "waiting", directed=True) == "queued"
-        q._channels["c1"].queue[0].enqueued_at -= 999
-        for mid in range(4, 14):
-            assert q.submit("c1", _msg(mid), "overflow", directed=True) == "deferred"
-            assert not q.contains("c1", mid)
-            assert q.depth("c1") == 2
-        assert drops == [("c1", str(mid), "deferred") for mid in range(4, 14)]
-        assert q.contains("c1", 2)
-        assert q.contains("c1", 3)
-        assert q.submit("c1", _msg(2), "redelivery", directed=True) == "duplicate"
-        gate.set()
-        await q._channels["c1"].pump
-        assert seen == [1, 2, 3]
-        assert q.submit("c1", _msg(4), "retry", directed=True) == "started"
-        await q._channels["c1"].pump
-        assert seen == [1, 2, 3, 4]
-        await q.close()
-
-    asyncio.run(scenario())
-
-
-def test_queue_soft_overflow_cannot_evict_directed_requests():
-    async def scenario():
-        drops = []
-
-        async def handler(message, content):
-            return None
-
-        q = ReplyQueue(
-            max_directed=1,
-            on_drop=lambda cid, entry, why: drops.append((entry.message_id, why)),
-        )
-        q.bind(handler)
-        q.submit("c1", _msg(1), "directed", directed=True)
-        assert q.submit("c1", _msg(2), "soft", directed=False) == "dropped"
-        assert drops == [("2", "queue full")]
-        assert q.contains("c1", 1)
-        assert not q.contains("c1", 2)
-        await q.close()
-
-    asyncio.run(scenario())
-
-
-def test_queue_coalescing_reports_superseded_id_and_keeps_burst():
-    async def scenario():
-        drops = []
-
-        async def handler(message, content):
-            return None
-
-        q = ReplyQueue(
-            on_drop=lambda cid, entry, why: drops.append((entry.message_id, why))
-        )
-        q.bind(handler)
-        first, second = _msg(1), _msg(2)
-        q.submit("c1", first, "first", directed=False)
-        assert q.submit("c1", second, "second", directed=False) == "coalesced"
-        assert drops == [("1", "superseded")]
-        assert not q.contains("c1", 1)
-        assert q.contains("c1", 2)
-        assert q._channels["c1"].queue[0].burst == [first, second]
-        await q.close()
-
-    asyncio.run(scenario())
-
-
-def test_queue_retains_stale_directed_entries():
-    async def scenario():
-        seen = []
-        drops = []
-        gate = asyncio.Event()
-
-        async def handler(message, content):
-            await gate.wait()
-            seen.append(message.id)
-
-        q = ReplyQueue(
-            max_age=10.0, on_drop=lambda cid, e, why: drops.append((e.message_id, why))
-        )
-        q.bind(handler)
-        q.submit("c1", _msg(0), "blocker", directed=True)
+    q = ReplyQueue()
+    q.bind(handler)
+    assert q.any_active() is False
+    q.submit("c1", _msg(1), "x", directed=True)
+    await asyncio.sleep(0)
+    assert q.active("c1") is True
+    assert q.any_active() is True
+    q.submit("c1", _msg(2), "y", directed=True)
+    assert q.depth("c1") == 1
+    gate.set()
+    for _ in range(100):
         await asyncio.sleep(0)
-        q.submit("c1", _msg(1), "old", directed=True)
-        # Backdate the queued entry past max_age, then poke the queue.
-        state = q._channels["c1"]  # noqa: SLF001 - white-box on purpose
-        state.queue[0].enqueued_at -= 999
-        q.submit("c1", _msg(2), "new", directed=True)
-        assert not drops
-        assert q.contains("c1", 1)
-        gate.set()
-        await state.pump
-        assert seen == [0, 1, 2]
-        await q.close()
+        if not q.any_active():
+            break
+    assert q.any_active() is False
 
-    asyncio.run(scenario())
+
+async def test_queue_bound_evicts_soft_before_directed():
+    drops = []
+    gate = asyncio.Event()
+
+    async def handler(message, content):
+        await gate.wait()
+
+    q = ReplyQueue(
+        max_directed=2,
+        on_drop=lambda cid, e, why: drops.append((e.message_id, why)),
+    )
+    q.bind(handler)
+    q.submit("c1", _msg(0), "blocker", directed=True)
+    await asyncio.sleep(0)
+    q.submit("c1", _msg(1), "soft", directed=False)
+    q.submit("c1", _msg(2), "ping", directed=True)
+    q.submit("c1", _msg(3), "ping", directed=True)
+    # The soft entry is what gets evicted, not either ping.
+    assert drops and drops[0][0] == "1"
+    gate.set()
+
+
+async def test_queue_directed_overflow_defers_only_new_requests():
+    seen = []
+    drops = []
+    gate = asyncio.Event()
+    started = asyncio.Event()
+
+    async def handler(message, content):
+        seen.append(message.id)
+        started.set()
+        await gate.wait()
+
+    q = ReplyQueue(
+        max_directed=2,
+        on_drop=lambda cid, entry, why: drops.append((cid, entry.message_id, why)),
+    )
+    q.bind(handler)
+    q.submit("c1", _msg(1), "running", directed=True)
+    await started.wait()
+    assert q.submit("c1", _msg(2), "waiting", directed=True) == "queued"
+    assert q.submit("c1", _msg(3), "waiting", directed=True) == "queued"
+    q._channels["c1"].queue[0].enqueued_at -= 999
+    for mid in range(4, 14):
+        assert q.submit("c1", _msg(mid), "overflow", directed=True) == "deferred"
+        assert not q.contains("c1", mid)
+        assert q.depth("c1") == 2
+    assert drops == [("c1", str(mid), "deferred") for mid in range(4, 14)]
+    assert q.contains("c1", 2)
+    assert q.contains("c1", 3)
+    assert q.submit("c1", _msg(2), "redelivery", directed=True) == "duplicate"
+    gate.set()
+    await q._channels["c1"].pump
+    assert seen == [1, 2, 3]
+    assert q.submit("c1", _msg(4), "retry", directed=True) == "started"
+    await q._channels["c1"].pump
+    assert seen == [1, 2, 3, 4]
+    await q.close()
+
+
+async def test_queue_soft_overflow_cannot_evict_directed_requests():
+    drops = []
+
+    async def handler(message, content):
+        return None
+
+    q = ReplyQueue(
+        max_directed=1,
+        on_drop=lambda cid, entry, why: drops.append((entry.message_id, why)),
+    )
+    q.bind(handler)
+    q.submit("c1", _msg(1), "directed", directed=True)
+    assert q.submit("c1", _msg(2), "soft", directed=False) == "dropped"
+    assert drops == [("2", "queue full")]
+    assert q.contains("c1", 1)
+    assert not q.contains("c1", 2)
+    await q.close()
+
+
+async def test_queue_coalescing_reports_superseded_id_and_keeps_burst():
+    drops = []
+
+    async def handler(message, content):
+        return None
+
+    q = ReplyQueue(
+        on_drop=lambda cid, entry, why: drops.append((entry.message_id, why))
+    )
+    q.bind(handler)
+    first, second = _msg(1), _msg(2)
+    q.submit("c1", first, "first", directed=False)
+    assert q.submit("c1", second, "second", directed=False) == "coalesced"
+    assert drops == [("1", "superseded")]
+    assert not q.contains("c1", 1)
+    assert q.contains("c1", 2)
+    assert q._channels["c1"].queue[0].burst == [first, second]
+    await q.close()
+
+
+async def test_queue_retains_stale_directed_entries():
+    seen = []
+    drops = []
+    gate = asyncio.Event()
+
+    async def handler(message, content):
+        await gate.wait()
+        seen.append(message.id)
+
+    q = ReplyQueue(
+        max_age=10.0, on_drop=lambda cid, e, why: drops.append((e.message_id, why))
+    )
+    q.bind(handler)
+    q.submit("c1", _msg(0), "blocker", directed=True)
+    await asyncio.sleep(0)
+    q.submit("c1", _msg(1), "old", directed=True)
+    # Backdate the queued entry past max_age, then poke the queue.
+    state = q._channels["c1"]  # noqa: SLF001 - white-box on purpose
+    state.queue[0].enqueued_at -= 999
+    q.submit("c1", _msg(2), "new", directed=True)
+    assert not drops
+    assert q.contains("c1", 1)
+    gate.set()
+    await state.pump
+    assert seen == [0, 1, 2]
+    await q.close()
 
 
 @pytest.mark.parametrize("submit_new", [False, True])
-def test_queue_expires_stale_soft_entries_at_submission_and_dispatch(submit_new):
-    async def scenario():
-        seen = []
-        drops = []
-        started = asyncio.Event()
-        gate = asyncio.Event()
+async def test_queue_expires_stale_soft_entries_at_submission_and_dispatch(submit_new):
+    seen = []
+    drops = []
+    started = asyncio.Event()
+    gate = asyncio.Event()
 
-        async def handler(message, content):
-            started.set()
-            await gate.wait()
-            seen.append(message.id)
+    async def handler(message, content):
+        started.set()
+        await gate.wait()
+        seen.append(message.id)
 
-        q = ReplyQueue(
-            max_age=10,
-            on_drop=lambda cid, entry, why: drops.append((entry.message_id, why)),
-        )
-        q.bind(handler)
-        q.submit("c1", _msg(1), "running", directed=True)
-        await started.wait()
-        q.submit("c1", _msg(2), "old soft", directed=False)
-        state = q._channels["c1"]
-        state.queue[0].enqueued_at -= 999
-        if submit_new:
-            q.submit("c1", _msg(3), "new directed", directed=True)
-            assert not q.contains("c1", 2)
-        gate.set()
-        await state.pump
-        assert drops == [("2", "stale")]
-        assert seen == ([1, 3] if submit_new else [1])
-        await q.close()
-
-    asyncio.run(scenario())
+    q = ReplyQueue(
+        max_age=10,
+        on_drop=lambda cid, entry, why: drops.append((entry.message_id, why)),
+    )
+    q.bind(handler)
+    q.submit("c1", _msg(1), "running", directed=True)
+    await started.wait()
+    q.submit("c1", _msg(2), "old soft", directed=False)
+    state = q._channels["c1"]
+    state.queue[0].enqueued_at -= 999
+    if submit_new:
+        q.submit("c1", _msg(3), "new directed", directed=True)
+        assert not q.contains("c1", 2)
+    gate.set()
+    await state.pump
+    assert drops == [("2", "stale")]
+    assert seen == ([1, 3] if submit_new else [1])
+    await q.close()
 
 
 @pytest.mark.parametrize("start_handlers", [False, True])
-def test_queue_close_cancels_all_channels_without_respawning(start_handlers):
-    async def scenario():
-        seen = []
-        finished = []
-        pumps = []
-        started = [asyncio.Event(), asyncio.Event()]
+async def test_queue_close_cancels_all_channels_without_respawning(start_handlers):
+    seen = []
+    finished = []
+    pumps = []
+    started = [asyncio.Event(), asyncio.Event()]
 
-        async def handler(message, content):
-            seen.append(message.id)
-            started[message.id - 1].set()
-            try:
-                await asyncio.Event().wait()
-            finally:
-                finished.append(message.id)
+    async def handler(message, content):
+        seen.append(message.id)
+        started[message.id - 1].set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            finished.append(message.id)
 
-        def track(task):
-            pumps.append(task)
-            return task
+    def track(task):
+        pumps.append(task)
+        return task
 
-        q = ReplyQueue()
-        q.bind(handler, task_factory=track)
-        for mid in (1, 2):
-            cid = f"c{mid}"
-            q.submit(cid, _msg(mid, cid), "running", directed=True)
-            q.submit(cid, _msg(mid + 10, cid), "waiting", directed=True)
-        if start_handlers:
-            await asyncio.gather(*(event.wait() for event in started))
-        await q.close()
-        await asyncio.sleep(0)
-        assert len(pumps) == 2
-        assert all(task.done() for task in pumps)
-        assert sorted(seen) == ([1, 2] if start_handlers else [])
-        assert sorted(finished) == sorted(seen)
-        assert not q.any_active()
-        assert q.stats()["channels_tracked"] == 0
-        assert not q.contains("c1", 1)
-        assert q.submit("c1", _msg(99), "after close", directed=True) == "dropped"
-        await q.close()
-
-    asyncio.run(scenario())
+    q = ReplyQueue()
+    q.bind(handler, task_factory=track)
+    for mid in (1, 2):
+        cid = f"c{mid}"
+        q.submit(cid, _msg(mid, cid), "running", directed=True)
+        q.submit(cid, _msg(mid + 10, cid), "waiting", directed=True)
+    if start_handlers:
+        await asyncio.gather(*(event.wait() for event in started))
+    await q.close()
+    await asyncio.sleep(0)
+    assert len(pumps) == 2
+    assert all(task.done() for task in pumps)
+    assert sorted(seen) == ([1, 2] if start_handlers else [])
+    assert sorted(finished) == sorted(seen)
+    assert not q.any_active()
+    assert q.stats()["channels_tracked"] == 0
+    assert not q.contains("c1", 1)
+    assert q.submit("c1", _msg(99), "after close", directed=True) == "dropped"
+    await q.close()
 
 
 # --------------------------------------------------------------------------
@@ -963,56 +912,53 @@ def test_watermark_rejects_nonpositive(tmp_path, bad):
     assert wm.get("c1") is None
 
 
-def test_queue_global_capacity_defers_durably_without_tracking_new_channel(tmp_path):
-    async def scenario():
-        journal = RequestJournal(tmp_path / "requests.sqlite3")
-        started = {cid: asyncio.Event() for cid in ("c1", "c2")}
-        release = asyncio.Event()
-        drops = []
+async def test_queue_global_capacity_defers_durably_without_tracking_new_channel(tmp_path):
+    journal = RequestJournal(tmp_path / "requests.sqlite3")
+    started = {cid: asyncio.Event() for cid in ("c1", "c2")}
+    release = asyncio.Event()
+    drops = []
 
-        def on_drop(cid, entry, reason):
-            drops.append((cid, str(entry.message_id), reason))
-            journal.update(
-                entry.message.id, "deferred", reason=f"queue_{reason}"
-            )
-
-        async def handler(message, content):
-            started[message.channel.id].set()
-            await release.wait()
-
-        queue = ReplyQueue(max_outstanding=2, on_drop=on_drop)
-        queue.bind(handler)
-        for mid, cid in ((1, "c1"), (2, "c2")):
-            journal.accept(mid, cid, directed=True)
-            journal.update(mid, "queued", directed=True)
-            assert queue.submit(cid, _msg(mid, cid), "directed", directed=True) == "started"
-        await asyncio.gather(*(event.wait() for event in started.values()))
-
-        journal.accept(3, "c3", directed=True)
-        journal.update(3, "queued", directed=True)
-        assert queue.submit("c3", _msg(3, "c3"), "deferred", directed=True) == "deferred"
-        assert queue.outstanding == 2
-        assert queue.stats()["outstanding"] == 2
-        assert queue.stats()["max_outstanding"] == 2
-        assert queue.stats()["channels_tracked"] == 2
-        assert "c3" not in queue._channels
-        assert journal.get(3)["status"] == "deferred"
-        assert [row["message_id"] for row in journal.pending()] == ["1", "2", "3"]
-        assert drops == [("c3", "3", "deferred")]
-
-        release.set()
-        await asyncio.gather(
-            queue._channels["c1"].pump,
-            queue._channels["c2"].pump,
+    def on_drop(cid, entry, reason):
+        drops.append((cid, str(entry.message_id), reason))
+        journal.update(
+            entry.message.id, "deferred", reason=f"queue_{reason}"
         )
-        assert queue.outstanding == 0
-        journal.close()
-        await queue.close()
 
-    asyncio.run(scenario())
+    async def handler(message, content):
+        started[message.channel.id].set()
+        await release.wait()
+
+    queue = ReplyQueue(max_outstanding=2, on_drop=on_drop)
+    queue.bind(handler)
+    for mid, cid in ((1, "c1"), (2, "c2")):
+        journal.accept(mid, cid, directed=True)
+        journal.update(mid, "queued", directed=True)
+        assert queue.submit(cid, _msg(mid, cid), "directed", directed=True) == "started"
+    await asyncio.gather(*(event.wait() for event in started.values()))
+
+    journal.accept(3, "c3", directed=True)
+    journal.update(3, "queued", directed=True)
+    assert queue.submit("c3", _msg(3, "c3"), "deferred", directed=True) == "deferred"
+    assert queue.outstanding == 2
+    assert queue.stats()["outstanding"] == 2
+    assert queue.stats()["max_outstanding"] == 2
+    assert queue.stats()["channels_tracked"] == 2
+    assert "c3" not in queue._channels
+    assert journal.get(3)["status"] == "deferred"
+    assert [row["message_id"] for row in journal.pending()] == ["1", "2", "3"]
+    assert drops == [("c3", "3", "deferred")]
+
+    release.set()
+    await asyncio.gather(
+        queue._channels["c1"].pump,
+        queue._channels["c2"].pump,
+    )
+    assert queue.outstanding == 0
+    journal.close()
+    await queue.close()
 
 
-def test_drop_author_releases_global_capacity():
+async def test_drop_author_releases_global_capacity():
     """Queued turns dropped for a same-user interrupt must free the global cap.
 
     The running turn stays counted until the pump finishes it. Each dropped
@@ -1020,70 +966,64 @@ def test_drop_author_releases_global_capacity():
     counted fills max_outstanding with replies that will never run.
     """
 
-    async def scenario():
-        started = asyncio.Event()
+    started = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 1:
-                started.set()
-                await asyncio.Event().wait()
+    async def handler(message, content):
+        if message.id == 1:
+            started.set()
+            await asyncio.Event().wait()
 
-        def msg(mid, author, channel="c1"):
-            message = _msg(mid, channel)
-            message.author = type("Author", (), {"id": author})()
-            return message
+    def msg(mid, author, channel="c1"):
+        message = _msg(mid, channel)
+        message.author = type("Author", (), {"id": author})()
+        return message
 
-        queue = ReplyQueue(max_outstanding=2)
-        queue.bind(handler)
-        assert queue.submit("c1", msg(1, "u1"), "running", directed=True) == "started"
-        await started.wait()
-        assert queue.submit("c1", msg(2, "u1"), "queued", directed=True) == "queued"
-        assert queue.outstanding == 2
+    queue = ReplyQueue(max_outstanding=2)
+    queue.bind(handler)
+    assert queue.submit("c1", msg(1, "u1"), "running", directed=True) == "started"
+    await started.wait()
+    assert queue.submit("c1", msg(2, "u1"), "queued", directed=True) == "queued"
+    assert queue.outstanding == 2
 
-        dropped = queue.drop_author("c1", "u1")
-        assert [entry.message.id for entry in dropped] == [2]
-        assert queue.outstanding == 1
-        assert (
-            queue.submit("c2", msg(3, "u2", "c2"), "other room", directed=True)
-            == "started"
-        )
-        await queue.close()
-        assert queue.outstanding == 0
-
-    asyncio.run(scenario())
+    dropped = queue.drop_author("c1", "u1")
+    assert [entry.message.id for entry in dropped] == [2]
+    assert queue.outstanding == 1
+    assert (
+        queue.submit("c2", msg(3, "u2", "c2"), "other room", directed=True)
+        == "started"
+    )
+    await queue.close()
+    assert queue.outstanding == 0
 
 
-def test_queue_global_capacity_releases_after_exception_and_cancellation():
-    async def scenario():
-        second_started = asyncio.Event()
+async def test_queue_global_capacity_releases_after_exception_and_cancellation():
+    second_started = asyncio.Event()
 
-        async def handler(message, content):
-            if message.id == 1:
-                raise RuntimeError("synthetic handler failure")
-            if message.id == 2:
-                second_started.set()
-                await asyncio.Event().wait()
+    async def handler(message, content):
+        if message.id == 1:
+            raise RuntimeError("synthetic handler failure")
+        if message.id == 2:
+            second_started.set()
+            await asyncio.Event().wait()
 
-        queue = ReplyQueue(max_outstanding=1)
-        queue.bind(handler)
-        assert queue.submit("c1", _msg(1), "failure", directed=True) == "started"
-        for _ in range(100):
-            if queue.outstanding == 0:
-                break
-            await asyncio.sleep(0)
-        assert queue.outstanding == 0
+    queue = ReplyQueue(max_outstanding=1)
+    queue.bind(handler)
+    assert queue.submit("c1", _msg(1), "failure", directed=True) == "started"
+    for _ in range(100):
+        if queue.outstanding == 0:
+            break
+        await asyncio.sleep(0)
+    assert queue.outstanding == 0
 
-        assert queue.submit("c2", _msg(2, "c2"), "cancel", directed=True) == "started"
-        await second_started.wait()
-        assert queue.outstanding == 1
-        assert queue.cancel_channel("c2") is True
-        for _ in range(100):
-            if queue.outstanding == 0:
-                break
-            await asyncio.sleep(0)
-        assert queue.outstanding == 0
-        assert queue.submit("c3", _msg(3, "c3"), "after release", directed=True) == "started"
-        await queue.close()
-        assert queue.outstanding == 0
-
-    asyncio.run(scenario())
+    assert queue.submit("c2", _msg(2, "c2"), "cancel", directed=True) == "started"
+    await second_started.wait()
+    assert queue.outstanding == 1
+    assert queue.cancel_channel("c2") is True
+    for _ in range(100):
+        if queue.outstanding == 0:
+            break
+        await asyncio.sleep(0)
+    assert queue.outstanding == 0
+    assert queue.submit("c3", _msg(3, "c3"), "after release", directed=True) == "started"
+    await queue.close()
+    assert queue.outstanding == 0

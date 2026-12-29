@@ -85,15 +85,13 @@ def _progress_for_known_tool(msg):
     return prog
 
 
-def test_generation_without_content_never_posts_a_placeholder():
-    async def run():
-        msg = FakeMessage()
-        prog = tool_progress.ToolProgress(msg)
-        await prog.start()
-        assert msg.channel.sent == []
-        assert prog.posted is None
-        await prog.stop()
-    asyncio.run(run())
+async def test_generation_without_content_never_posts_a_placeholder():
+    msg = FakeMessage()
+    prog = tool_progress.ToolProgress(msg)
+    await prog.start()
+    assert msg.channel.sent == []
+    assert prog.posted is None
+    await prog.stop()
 
 
 def test_initial_tool_status_uses_channel_send_not_reply():
@@ -139,17 +137,14 @@ def test_half_sentence_reasoning_shows_partial_tail():
     )
 
 
-def test_final_transition_filters_context_and_rejects_empty():
-    async def run():
-        msg = FakeMessage()
-        prog = _progress_for_known_tool(msg)
-        await prog.start()
-        assert not await prog.transition_to_final("[PRIVATE INTERNAL CONTEXT]secret[/PRIVATE INTERNAL CONTEXT]")
-        assert await prog.transition_to_final("Hello.\n[PRIVATE INTERNAL CONTEXT]secret[/PRIVATE INTERNAL CONTEXT]")
-        await _drain()
-        assert msg.replies == ["Hello."]
-
-    asyncio.run(run())
+async def test_final_transition_filters_context_and_rejects_empty():
+    msg = FakeMessage()
+    prog = _progress_for_known_tool(msg)
+    await prog.start()
+    assert not await prog.transition_to_final("[PRIVATE INTERNAL CONTEXT]secret[/PRIVATE INTERNAL CONTEXT]")
+    assert await prog.transition_to_final("Hello.\n[PRIVATE INTERNAL CONTEXT]secret[/PRIVATE INTERNAL CONTEXT]")
+    await _drain()
+    assert msg.replies == ["Hello."]
 
 
 def test_preview_filters_internal_markers_before_post_and_edit(monkeypatch):
@@ -251,7 +246,7 @@ def test_preview_only_withholds_partial_markers_in_unterminated_final_chunk():
     assert tool_progress._safe_preview("The note says Watch sig.") == "The note says Watch sig."
 
 
-def test_preview_retains_safe_sentences_and_snippets():
+async def test_preview_retains_safe_sentences_and_snippets():
     prog = _progress_for_known_tool(FakeMessage())
     for text in (
         "I will check. Watch sig",
@@ -262,19 +257,16 @@ def test_preview_retains_safe_sentences_and_snippets():
     prog._reasoning_buffer = "I will watch the logs"
     assert prog._render() == "thinking: I will watch the logs → shell"
 
-    async def run():
-        msg = FakeMessage()
-        progress = _progress_for_known_tool(msg)
-        await progress.start()
-        progress._last_edit = 0
-        await progress.update("shell", "Checking.", snippet="echo hello")
-        assert msg.channel.sent[0].content == "thinking: Checking. → shell\n⤷ echo hello"
-        progress._last_edit = 0
-        await progress.update("shell", "Checking.", snippet="x " * 100 + "[PRIVATE")
-        assert msg.channel.sent[0].content == "thinking: Checking. → shell"
-        await progress.stop()
-
-    asyncio.run(run())
+    msg = FakeMessage()
+    progress = _progress_for_known_tool(msg)
+    await progress.start()
+    progress._last_edit = 0
+    await progress.update("shell", "Checking.", snippet="echo hello")
+    assert msg.channel.sent[0].content == "thinking: Checking. → shell\n⤷ echo hello"
+    progress._last_edit = 0
+    await progress.update("shell", "Checking.", snippet="x " * 100 + "[PRIVATE")
+    assert msg.channel.sent[0].content == "thinking: Checking. → shell"
+    await progress.stop()
 
 
 def test_post_and_flush_filter_internal_context_on_all_platforms(monkeypatch):
@@ -340,36 +332,32 @@ def test_tool_status_accumulates_names_and_is_deleted_when_done():
     assert posted in msg.channel.deleted
 
 
-def test_send_message_is_omitted_from_progress():
-    async def run():
-        msg = FakeMessage()
-        prog = tool_progress.ToolProgress(msg)
-        await prog.start()
-        await prog.update("send_message", "sending a reply")
-        await prog.note_tool("send_message")
-        await prog.tick(tool_name="send_message")
-        assert msg.channel.sent == []
-        assert prog._current_tool == ""
-        assert prog._tools_used == []
-        await prog.stop()
-    asyncio.run(run())
+async def test_send_message_is_omitted_from_progress():
+    msg = FakeMessage()
+    prog = tool_progress.ToolProgress(msg)
+    await prog.start()
+    await prog.update("send_message", "sending a reply")
+    await prog.note_tool("send_message")
+    await prog.tick(tool_name="send_message")
+    assert msg.channel.sent == []
+    assert prog._current_tool == ""
+    assert prog._tools_used == []
+    await prog.stop()
 
 
-def test_silent_and_vanishing_tools_are_omitted_from_progress():
-    async def run():
-        msg = FakeMessage()
-        prog = tool_progress.ToolProgress(msg)
-        for name in ("react", "no_response", "typing", "delete_message", "purge_messages", "edit_message", "pin_message"):
-            await prog.update(name, "doing it")
-            await prog.note_tool(name)
-            await prog.tick(tool_name=name)
-        assert msg.channel.sent == []
-        assert prog._tools_used == []
-        assert prog._current_tool == ""
-        prog._tools_used = ["web_search", "react", "no_response", "fetch_url"]
-        assert prog._render() == "Maxwell is using: `web_search`, `fetch_url`"
-        await prog.stop()
-    asyncio.run(run())
+async def test_silent_and_vanishing_tools_are_omitted_from_progress():
+    msg = FakeMessage()
+    prog = tool_progress.ToolProgress(msg)
+    for name in ("react", "no_response", "typing", "delete_message", "purge_messages", "edit_message", "pin_message"):
+        await prog.update(name, "doing it")
+        await prog.note_tool(name)
+        await prog.tick(tool_name=name)
+    assert msg.channel.sent == []
+    assert prog._tools_used == []
+    assert prog._current_tool == ""
+    prog._tools_used = ["web_search", "react", "no_response", "fetch_url"]
+    assert prog._render() == "Maxwell is using: `web_search`, `fetch_url`"
+    await prog.stop()
 
 
 def test_tool_status_compacts_repeated_calls():
@@ -987,7 +975,7 @@ def test_concurrent_progresses_isolated_per_channel():
     assert sig_b == [True]
 
 
-def test_streaming_tick_inserts_space_between_glued_deltas():
+async def test_streaming_tick_inserts_space_between_glued_deltas():
     """Real-API regression: hit kimi-k2.6:cloud and verify the
     progress UI captures streaming deltas and space-joins them.
 
@@ -1025,112 +1013,109 @@ def test_streaming_tick_inserts_space_between_glued_deltas():
 
     pending: list = []
 
-    async def drive():
-        from providers import OpenAICompatibleProvider as _Prov
+    from providers import OpenAICompatibleProvider as _Prov
 
-        prov = _Prov(
-            base_url=base_url,
-            model=model,
-            max_tokens=256,
-            temperature=0.7,
-            api_key=api_key,
-            retry_attempts=1,
-        )
-        fb = _os.getenv("AI_FALLBACK_BASE_URL", "")
-        if fb:
-            prov._endpoints.append(
-                type(prov._endpoints[0])(
-                    "fallback",
-                    fb,
-                    _os.getenv("AI_FALLBACK_MODEL", ""),
-                    _os.getenv("AI_FALLBACK_API_KEY", ""),
-                    True,
-                )
+    prov = _Prov(
+        base_url=base_url,
+        model=model,
+        max_tokens=256,
+        temperature=0.7,
+        api_key=api_key,
+        retry_attempts=1,
+    )
+    fb = _os.getenv("AI_FALLBACK_BASE_URL", "")
+    if fb:
+        prov._endpoints.append(
+            type(prov._endpoints[0])(
+                "fallback",
+                fb,
+                _os.getenv("AI_FALLBACK_MODEL", ""),
+                _os.getenv("AI_FALLBACK_API_KEY", ""),
+                True,
             )
-        ok = await prov.initialize()
-        assert ok, "provider failed to initialize"
+        )
+    ok = await prov.initialize()
+    assert ok, "provider failed to initialize"
 
-        await prog.start()
+    await prog.start()
 
-        def on_token(tok):
-            c = tok.get("content", "") or ""
-            r = tok.get("reasoning", "") or ""
-            if c or r:
-                pending.append(
-                    asyncio.create_task(
-                        prog.tick(
-                            reasoning_delta=c + r,
-                            tool_name=tok.get("tool_name"),
-                        )
+    def on_token(tok):
+        c = tok.get("content", "") or ""
+        r = tok.get("reasoning", "") or ""
+        if c or r:
+            pending.append(
+                asyncio.create_task(
+                    prog.tick(
+                        reasoning_delta=c + r,
+                        tool_name=tok.get("tool_name"),
                     )
                 )
+            )
 
-        messages = [
-            {
-                "role": "system",
-                "content": "You are a test bot. Answer in 3-4 short sentences about cats.",
-            },
-            {
-                "role": "user",
-                "content": "Tell me about cats in 3-4 short sentences.",
-            },
-        ]
-        result = await prov.generate_chat_completion(
-            messages, on_token=on_token, timeout=120, max_tokens=256
-        )
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-        # Let any coalesced final tick render
-        await asyncio.sleep(3.5)
+    messages = [
+        {
+            "role": "system",
+            "content": "You are a test bot. Answer in 3-4 short sentences about cats.",
+        },
+        {
+            "role": "user",
+            "content": "Tell me about cats in 3-4 short sentences.",
+        },
+    ]
+    result = await prov.generate_chat_completion(
+        messages, on_token=on_token, timeout=120, max_tokens=256
+    )
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    # Let any coalesced final tick render
+    await asyncio.sleep(3.5)
 
-        edits = [e.content for e in msg.channel.edited]
-        assert edits, "progress message was never edited"
-        # Buffer should be space-joined at word boundaries, not glued.
-        # The original bug glued two letter-runs together with no space
-        # between them ("hello worldThe user" — "d" then "T" with no
-        # boundary). Numbers and hyphens around them (e.g. "12-16" from
-        # the model itself) are not deltas that need spacing.
-        import re as _re2
-        buf = prog._reasoning_buffer
-        buf_compact = _re2.sub(r"[\s\-\d_]+", "", buf)
-        for glued in ["worldThe", "diskThen", "meowingPurring", "catsThey"]:
-            if glued in buf_compact:
-                raise AssertionError(
-                    f"deltas were not space-joined: {glued!r} in {buf!r}"
-                )
-        # The progress message should show the model's rolling output
-        # (the last _VISIBLE_BUDGET chars of the buffer). The buffer
-        # must have grown from at least one tick — i.e. the progress
-        # message captured the streaming text.
-        # At least one edit should reflect the captured text. The
-        # new format is just the rolling tail (no "thinking:" or
-        # "using X:" prefix), so any edit that captured the model's
-        # streaming text is a pass.
-        assert edits, f"no progress edits at all: {msg.channel.edited!r}"
-        # The buffer must show streaming content.
-        assert prog._reasoning_buffer.strip(), (
-            f"no streaming text was captured: {prog._reasoning_buffer!r}"
-        )
-        # Final response should contain the same text as the buffer.
-        # ProviderResult is a str subclass, so str(result) IS the content
-        # we care about. (The real bot reads the .choices[0].message
-        # path; for this test we just want to confirm the stream and
-        # the final agree.)
-        final = str(result)
-        import re as _re
-        buf_words = set(_re.findall(r"\w+", buf.lower()))
-        final_words = set(_re.findall(r"\w+", final.lower()))
-        assert buf_words, f"empty buffer: {buf!r}"
-        assert final_words, f"empty final: {final!r}"
-        # Most of the words should overlap — kimi streamed them too
-        overlap = len(buf_words & final_words)
-        assert overlap >= min(5, len(buf_words) // 2), (
-            f"buffer and final don't agree: buf={buf_words!r} final={final_words!r}"
-        )
-        await prog.stop()
-        await prov.close()
-
-    asyncio.run(drive())
+    edits = [e.content for e in msg.channel.edited]
+    assert edits, "progress message was never edited"
+    # Buffer should be space-joined at word boundaries, not glued.
+    # The original bug glued two letter-runs together with no space
+    # between them ("hello worldThe user" — "d" then "T" with no
+    # boundary). Numbers and hyphens around them (e.g. "12-16" from
+    # the model itself) are not deltas that need spacing.
+    import re as _re2
+    buf = prog._reasoning_buffer
+    buf_compact = _re2.sub(r"[\s\-\d_]+", "", buf)
+    for glued in ["worldThe", "diskThen", "meowingPurring", "catsThey"]:
+        if glued in buf_compact:
+            raise AssertionError(
+                f"deltas were not space-joined: {glued!r} in {buf!r}"
+            )
+    # The progress message should show the model's rolling output
+    # (the last _VISIBLE_BUDGET chars of the buffer). The buffer
+    # must have grown from at least one tick — i.e. the progress
+    # message captured the streaming text.
+    # At least one edit should reflect the captured text. The
+    # new format is just the rolling tail (no "thinking:" or
+    # "using X:" prefix), so any edit that captured the model's
+    # streaming text is a pass.
+    assert edits, f"no progress edits at all: {msg.channel.edited!r}"
+    # The buffer must show streaming content.
+    assert prog._reasoning_buffer.strip(), (
+        f"no streaming text was captured: {prog._reasoning_buffer!r}"
+    )
+    # Final response should contain the same text as the buffer.
+    # ProviderResult is a str subclass, so str(result) IS the content
+    # we care about. (The real bot reads the .choices[0].message
+    # path; for this test we just want to confirm the stream and
+    # the final agree.)
+    final = str(result)
+    import re as _re
+    buf_words = set(_re.findall(r"\w+", buf.lower()))
+    final_words = set(_re.findall(r"\w+", final.lower()))
+    assert buf_words, f"empty buffer: {buf!r}"
+    assert final_words, f"empty final: {final!r}"
+    # Most of the words should overlap — kimi streamed them too
+    overlap = len(buf_words & final_words)
+    assert overlap >= min(5, len(buf_words) // 2), (
+        f"buffer and final don't agree: buf={buf_words!r} final={final_words!r}"
+    )
+    await prog.stop()
+    await prov.close()
 
 
 def test_transition_to_final_falls_back_to_editing_the_placeholder_when_the_send_fails():
@@ -1182,38 +1167,34 @@ def test_transition_to_final_delivers_exactly_one_answer():
     assert len(msg.replies) == 1
 
 
-def test_late_tool_dispatch_starts_progress_after_silent_generation(monkeypatch):
+async def test_late_tool_dispatch_starts_progress_after_silent_generation(monkeypatch):
     monkeypatch.setattr(tool_progress, "_DEFERRED_POST_WINDOW", 0)
     monkeypatch.setattr(tool_progress, "_GRACE_BEFORE_FIRST_POST", 0)
 
-    async def run():
-        msg = FakeMessage()
-        prog = tool_progress.ToolProgress(msg)
-        await prog.start()
-        assert msg.channel.sent == []
-        await prog.note_tool("shell")
-        await _drain()
-        assert [m.content for m in msg.channel.sent] == ["Maxwell is using: `shell`"]
-        await prog.stop()
-        await _drain()
-        assert msg.channel.sent[0]._deleted
-    asyncio.run(run())
+    msg = FakeMessage()
+    prog = tool_progress.ToolProgress(msg)
+    await prog.start()
+    assert msg.channel.sent == []
+    await prog.note_tool("shell")
+    await _drain()
+    assert [m.content for m in msg.channel.sent] == ["Maxwell is using: `shell`"]
+    await prog.stop()
+    await _drain()
+    assert msg.channel.sent[0]._deleted
 
 
-def test_repeated_working_acknowledgements_are_never_streamed(monkeypatch):
+async def test_repeated_working_acknowledgements_are_never_streamed(monkeypatch):
     monkeypatch.setattr(tool_progress, "_DEFERRED_POST_WINDOW", 0)
     monkeypatch.setattr(tool_progress, "_GRACE_BEFORE_FIRST_POST", 0)
 
-    async def run():
-        msg = FakeMessage()
-        prog = tool_progress.ToolProgress(msg)
-        await prog.start()
-        for delta in ["working", " on", " it…", "working on it…", "working on it…"]:
-            await prog.tick(reasoning_delta=delta)
-            await _drain()
-        assert msg.channel.sent == []
-        await prog.stop()
-    asyncio.run(run())
+    msg = FakeMessage()
+    prog = tool_progress.ToolProgress(msg)
+    await prog.start()
+    for delta in ["working", " on", " it…", "working on it…", "working on it…"]:
+        await prog.tick(reasoning_delta=delta)
+        await _drain()
+    assert msg.channel.sent == []
+    await prog.stop()
 
 
 def test_privacy_buffer_keeps_open_private_blocks_hidden_after_truncation():
@@ -1249,52 +1230,46 @@ def test_privacy_buffer_preserves_closed_private_blocks_crossing_the_cut():
     assert prog._render() == "thinking: Checking files. → shell"
 
 
-def test_privacy_buffer_filters_long_updates_before_posting(monkeypatch):
+async def test_privacy_buffer_filters_long_updates_before_posting(monkeypatch):
     monkeypatch.setattr(tool_progress, "_DEFERRED_POST_WINDOW", 0)
     monkeypatch.setattr(tool_progress, "_GRACE_BEFORE_FIRST_POST", 0)
 
-    async def run():
-        msg = FakeMessage()
-        prog = _progress_for_known_tool(msg)
-        await prog.update(
-            "shell",
-            "[PRIVATE INTERNAL CONTEXT]" + "Confidential detail. " * 400,
-        )
-        await prog.start()
-        await _drain()
-        assert len(prog._reasoning_buffer) <= tool_progress._HARD_FALLBACK_CHARS
-        assert [message.content for message in msg.channel.sent] == ["using shell…"]
-        for _ in range(3):
-            prog._last_edit = 0
-            await prog.tick(reasoning_delta="More confidential detail. " * 300)
-            assert msg.channel.sent[0].content == "using shell…"
-        await prog.stop()
-        await _drain()
-
-    asyncio.run(run())
+    msg = FakeMessage()
+    prog = _progress_for_known_tool(msg)
+    await prog.update(
+        "shell",
+        "[PRIVATE INTERNAL CONTEXT]" + "Confidential detail. " * 400,
+    )
+    await prog.start()
+    await _drain()
+    assert len(prog._reasoning_buffer) <= tool_progress._HARD_FALLBACK_CHARS
+    assert [message.content for message in msg.channel.sent] == ["using shell…"]
+    for _ in range(3):
+        prog._last_edit = 0
+        await prog.tick(reasoning_delta="More confidential detail. " * 300)
+        assert msg.channel.sent[0].content == "using shell…"
+    await prog.stop()
+    await _drain()
 
 
-def test_concurrent_starts_own_only_one_progress_message(monkeypatch):
+async def test_concurrent_starts_own_only_one_progress_message(monkeypatch):
     monkeypatch.setattr(tool_progress, "_DEFERRED_POST_WINDOW", 0)
     monkeypatch.setattr(tool_progress, "_GRACE_BEFORE_FIRST_POST", 0)
 
-    async def run():
-        msg = FakeMessage()
-        original_send = msg.channel.send
+    msg = FakeMessage()
+    original_send = msg.channel.send
 
-        async def yielding_send(*args, **kwargs):
-            # Both starters reach the transport in the same loop iteration
-            # unless the progress object owns its first send atomically.
-            await asyncio.sleep(0)
-            return await original_send(*args, **kwargs)
+    async def yielding_send(*args, **kwargs):
+        # Both starters reach the transport in the same loop iteration
+        # unless the progress object owns its first send atomically.
+        await asyncio.sleep(0)
+        return await original_send(*args, **kwargs)
 
-        msg.channel.send = yielding_send
-        prog = _progress_for_known_tool(msg)
-        await asyncio.gather(prog.start(), prog.start())
-        assert len(msg.channel.sent) == 1
-        assert prog.posted is msg.channel.sent[0]
-        await prog.stop()
-        await _drain()
-        assert msg.channel.deleted == msg.channel.sent
-
-    asyncio.run(run())
+    msg.channel.send = yielding_send
+    prog = _progress_for_known_tool(msg)
+    await asyncio.gather(prog.start(), prog.start())
+    assert len(msg.channel.sent) == 1
+    assert prog.posted is msg.channel.sent[0]
+    await prog.stop()
+    await _drain()
+    assert msg.channel.deleted == msg.channel.sent

@@ -21,7 +21,7 @@ def _json(resp):
     return resp.text
 
 
-def test_context_post_does_not_touch_legacy_json(tmp_path, monkeypatch):
+async def test_context_post_does_not_touch_legacy_json(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "DATA_DIR", tmp_path)
     (tmp_path / "shared_context.json").write_text("{ broken", encoding="utf-8")
 
@@ -30,24 +30,18 @@ def test_context_post_does_not_touch_legacy_json(tmp_path, monkeypatch):
 
     monkeypatch.setattr(api, "_rag_exec", lambda *a, **k: _Cur())
 
-    async def run():
-        resp = await api.context_post(FakeRequest({"content": "new fact"}))
-        assert resp.status == 200
-        assert (tmp_path / "shared_context.json").read_text(encoding="utf-8") == "{ broken"
-
-    asyncio.run(run())
+    resp = await api.context_post(FakeRequest({"content": "new fact"}))
+    assert resp.status == 200
+    assert (tmp_path / "shared_context.json").read_text(encoding="utf-8") == "{ broken"
 
 
-def test_commands_post_refuses_corrupt_command_queue(tmp_path, monkeypatch):
+async def test_commands_post_refuses_corrupt_command_queue(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "DATA_DIR", tmp_path)
     (tmp_path / "bot_commands.json").write_text("{ broken", encoding="utf-8")
 
-    async def run():
-        resp = await api.commands_post(FakeRequest({"type": "reload_controls"}))
-        assert resp.status == 409
-        assert (tmp_path / "bot_commands.json").read_text(encoding="utf-8") == "{ broken"
-
-    asyncio.run(run())
+    resp = await api.commands_post(FakeRequest({"type": "reload_controls"}))
+    assert resp.status == 409
+    assert (tmp_path / "bot_commands.json").read_text(encoding="utf-8") == "{ broken"
 
 
 def test_operator_memory_add_is_explicit_public_global_memory(monkeypatch):

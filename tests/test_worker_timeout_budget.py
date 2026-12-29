@@ -145,38 +145,35 @@ def test_chat_byok_whole_task_deadline_does_not_cap_subagent(
     assert bot._generate_response.await_args.kwargs["timeout"] == 300
 
 
-def test_parent_turn_timeout_does_not_cancel_background_subagent(tmp_path):
-    async def run():
-        bot, msg, shell, engine, manager = environment(tmp_path)
-        entered, release = asyncio.Event(), asyncio.Event()
+async def test_parent_turn_timeout_does_not_cancel_background_subagent(tmp_path):
+    bot, msg, shell, engine, manager = environment(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
 
-        async def generate(messages, **kwargs):
-            entered.set()
-            await release.wait()
-            used_tool = any(row.get("role") == "tool" for row in messages)
-            return call() if not used_tool else ProviderResult("Verified worker result")
+    async def generate(messages, **kwargs):
+        entered.set()
+        await release.wait()
+        used_tool = any(row.get("role") == "tool" for row in messages)
+        return call() if not used_tool else ProviderResult("Verified worker result")
 
-        bot._generate_response.side_effect = generate
-        receipt = {}
+    bot._generate_response.side_effect = generate
+    receipt = {}
 
-        async def parent_turn():
-            receipt.update(json.loads(await engine.execute(msg, tasks=TASKS)))
-            await asyncio.Event().wait()
+    async def parent_turn():
+        receipt.update(json.loads(await engine.execute(msg, tasks=TASKS)))
+        await asyncio.Event().wait()
 
-        try:
-            # Stand-in for the parent chat turn / tool-iteration deadline expiring.
-            with pytest.raises(TimeoutError):
-                async with asyncio.timeout(0.2):
-                    await parent_turn()
-            job = manager.jobs[receipt["id"]]
-            await asyncio.wait_for(entered.wait(), 1)
-            await asyncio.sleep(0.1)
-            assert not job.task.done() and job.row["state"] == "running"
-            release.set()
-            await join(job)
-            assert job.row["state"] == "completed"
-        finally:
-            release.set()
-            await manager.close()
-
-    asyncio.run(run())
+    try:
+        # Stand-in for the parent chat turn / tool-iteration deadline expiring.
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.2):
+                await parent_turn()
+        job = manager.jobs[receipt["id"]]
+        await asyncio.wait_for(entered.wait(), 1)
+        await asyncio.sleep(0.1)
+        assert not job.task.done() and job.row["state"] == "running"
+        release.set()
+        await join(job)
+        assert job.row["state"] == "completed"
+    finally:
+        release.set()
+        await manager.close()

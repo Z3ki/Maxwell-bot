@@ -36,23 +36,20 @@ def _fixture(monkeypatch):
     return bot, message, invoked
 
 
-def test_many_searches_across_batches_all_run(monkeypatch):
+async def test_many_searches_across_batches_all_run(monkeypatch):
     bot, message, invoked = _fixture(monkeypatch)
 
-    async def run():
-        for batch in range(3):
-            calls = [_call("web_search", batch * 10 + i) for i in range(8)]
-            calls.append(_call("fetch_url", batch * 10 + 9))
-            _, results = await MaxwellBot._dispatch_tool_calls(
-                bot, message, "", native_tool_calls=calls,
-            )
-            assert len(results) == 9
-            assert not any("Search limit reached" in line for line in results)
-        # A stale WEB_SEARCH_MAX_PER_TURN setting is ignored.
-        assert invoked.count("web_search") == 24
-        assert invoked.count("fetch_url") == 3
-
-    asyncio.run(run())
+    for batch in range(3):
+        calls = [_call("web_search", batch * 10 + i) for i in range(8)]
+        calls.append(_call("fetch_url", batch * 10 + 9))
+        _, results = await MaxwellBot._dispatch_tool_calls(
+            bot, message, "", native_tool_calls=calls,
+        )
+        assert len(results) == 9
+        assert not any("Search limit reached" in line for line in results)
+    # A stale WEB_SEARCH_MAX_PER_TURN setting is ignored.
+    assert invoked.count("web_search") == 24
+    assert invoked.count("fetch_url") == 3
 
 
 def test_dispatch_no_longer_accepts_a_search_budget():

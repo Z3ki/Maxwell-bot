@@ -136,50 +136,44 @@ def test_sse_size_limit_counts_ignored_lines_and_rejects_at_boundary():
         read([wire], max_bytes=len(wire) - 1)
 
 
-def test_callback_failure_does_not_prevent_the_other_custom_callback():
-    async def run():
-        calls = []
+async def test_callback_failure_does_not_prevent_the_other_custom_callback():
+    calls = []
 
-        def broken_token(_delta):
-            raise RuntimeError("Discord edit failed")
+    def broken_token(_delta):
+        raise RuntimeError("Discord edit failed")
 
-        async def tool_name(name, reasoning):
-            calls.append((name, reasoning))
+    async def tool_name(name, reasoning):
+        calls.append((name, reasoning))
 
-        wire = encode(
-            event(
-                {"content": '{"name":"web_search","arguments":{}}'}, finish="tool_calls"
-            )
+    wire = encode(
+        event(
+            {"content": '{"name":"web_search","arguments":{}}'}, finish="tool_calls"
         )
-        result = await _read_sse_response(
-            SimpleNamespace(content=Stream([wire])),
-            on_token=broken_token,
-            on_tool_call_name=tool_name,
-            custom_tool_calls=True,
-        )
-        await asyncio.sleep(0)
-        assert calls == [("web_search", "")]
-        assert (
-            result["choices"][0]["message"]["tool_calls"][0]["function"]["name"]
-            == "web_search"
-        )
+    )
+    result = await _read_sse_response(
+        SimpleNamespace(content=Stream([wire])),
+        on_token=broken_token,
+        on_tool_call_name=tool_name,
+        custom_tool_calls=True,
+    )
+    await asyncio.sleep(0)
+    assert calls == [("web_search", "")]
+    assert (
+        result["choices"][0]["message"]["tool_calls"][0]["function"]["name"]
+        == "web_search"
+    )
 
-    asyncio.run(run())
 
+async def test_done_marker_stops_reading_without_waiting_for_another_network_chunk():
+    class NeverEnds:
+        async def iter_any(self):
+            yield encode(event({"content": "ok"}, finish="stop"))
+            await asyncio.Event().wait()
 
-def test_done_marker_stops_reading_without_waiting_for_another_network_chunk():
-    async def run():
-        class NeverEnds:
-            async def iter_any(self):
-                yield encode(event({"content": "ok"}, finish="stop"))
-                await asyncio.Event().wait()
-
-        result = await asyncio.wait_for(
-            _read_sse_response(SimpleNamespace(content=NeverEnds())), timeout=0.1
-        )
-        assert result["choices"][0]["message"]["content"] == "ok"
-
-    asyncio.run(run())
+    result = await asyncio.wait_for(
+        _read_sse_response(SimpleNamespace(content=NeverEnds())), timeout=0.1
+    )
+    assert result["choices"][0]["message"]["content"] == "ok"
 
 
 def test_length_truncated_native_tool_arguments_are_rejected():

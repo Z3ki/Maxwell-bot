@@ -198,7 +198,7 @@ def test_logout_snapshot_cannot_overwrite_an_oauth_write(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("operation", ["set", "clear"])
-def test_async_token_mutation_keeps_event_loop_responsive(
+async def test_async_token_mutation_keeps_event_loop_responsive(
     tmp_path, monkeypatch, operation
 ):
     path = tmp_path / "tokens.json"
@@ -216,25 +216,22 @@ def test_async_token_mutation_keeps_event_loop_responsive(
 
     monkeypatch.setattr(github, "FileLock", ObservedFileLock)
 
-    async def run():
-        held_lock = FileLock(path, timeout=1)
-        held_lock.__enter__()
-        try:
-            mutation = asyncio.create_task(
-                store.set("target", "synthetic-replacement")
-                if operation == "set"
-                else store.clear("target")
-            )
-            assert await asyncio.to_thread(lock_requested.wait, 5)
-            heartbeat = asyncio.Event()
-            asyncio.get_running_loop().call_soon(heartbeat.set)
-            await asyncio.wait_for(heartbeat.wait(), 1)
-            assert not mutation.done()
-        finally:
-            held_lock.__exit__(None, None, None)
-        await asyncio.wait_for(mutation, 5)
-
-    asyncio.run(run())
+    held_lock = FileLock(path, timeout=1)
+    held_lock.__enter__()
+    try:
+        mutation = asyncio.create_task(
+            store.set("target", "synthetic-replacement")
+            if operation == "set"
+            else store.clear("target")
+        )
+        assert await asyncio.to_thread(lock_requested.wait, 5)
+        heartbeat = asyncio.Event()
+        asyncio.get_running_loop().call_soon(heartbeat.set)
+        await asyncio.wait_for(heartbeat.wait(), 1)
+        assert not mutation.done()
+    finally:
+        held_lock.__exit__(None, None, None)
+    await asyncio.wait_for(mutation, 5)
 
 
 @pytest.mark.parametrize("operation", ["write", "set", "clear"])

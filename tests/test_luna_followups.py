@@ -65,37 +65,34 @@ async def start(bot):
 
 
 @pytest.mark.parametrize("tool", [False, True])
-def test_gateway(room, tool):
-    async def run():
-        bot = room
-        if tool:
+async def test_gateway(room, tool):
+    bot = room
+    if tool:
 
-            async def answer(msg, content):
-                await SendMessageTool(bot).execute(msg, content="visible")
+        async def answer(msg, content):
+            await SendMessageTool(bot).execute(msg, content="visible")
 
-            bot._handle_message = answer
-        channel = await start(bot)
-        decision = bot._followups.decider.probability
-        await asyncio.sleep(0.02)
-        decision.assert_not_called()
-        await bot.on_message(line(bot, 10002, content="what about"))
-        await bot.on_message(line(bot, 10003, content="tomorrow?"))
-        job = bot._followups.rooms["22"].job
-        await bot.on_message(line(bot, 10001, content="older"))
-        await bot.on_message(line(bot, 10003, content="duplicate"))
-        await job
-        await _drain(bot)
-        decision.assert_awaited_once_with(
-            {"maxwell": "visible", "new": ["what about", "tomorrow?"]}
-        )
-        assert [x.content for x in channel.sent] == ["visible", "continuation"]
-        assert not bot._followups.rooms
-        await bot.on_message(line(bot, 10004))
-        assert decision.await_count == 1
-        channel.fetch_message.assert_not_called()
-        assert bot._request_journal.get(10003)["status"] == "suppressed"
-
-    asyncio.run(run())
+        bot._handle_message = answer
+    channel = await start(bot)
+    decision = bot._followups.decider.probability
+    await asyncio.sleep(0.02)
+    decision.assert_not_called()
+    await bot.on_message(line(bot, 10002, content="what about"))
+    await bot.on_message(line(bot, 10003, content="tomorrow?"))
+    job = bot._followups.rooms["22"].job
+    await bot.on_message(line(bot, 10001, content="older"))
+    await bot.on_message(line(bot, 10003, content="duplicate"))
+    await job
+    await _drain(bot)
+    decision.assert_awaited_once_with(
+        {"maxwell": "visible", "new": ["what about", "tomorrow?"]}
+    )
+    assert [x.content for x in channel.sent] == ["visible", "continuation"]
+    assert not bot._followups.rooms
+    await bot.on_message(line(bot, 10004))
+    assert decision.await_count == 1
+    channel.fetch_message.assert_not_called()
+    assert bot._request_journal.get(10003)["status"] == "suppressed"
 
 
 @pytest.mark.parametrize(
@@ -118,142 +115,133 @@ def test_gateway(room, tool):
         "no_consent",
     ],
 )
-def test_quiet_gates(room, case, monkeypatch):
+async def test_quiet_gates(room, case, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        bot = room
-        channel = await start(bot)
-        service = bot._followups
-        w = service.rooms["22"]
-        msg = line(bot, 10002, cid=23 if case == "other_channel" else 22)
-        if case == "byok":
-            bot._byok_vault.has_credential.return_value = True
-        elif case == "private":
-            bot._user_preferences.set_default(11, "visibility", "private")
-        elif case == "tracking":
-            bot._user_preferences.set_default(11, "tracking", "off")
-        elif case == "no_consent":
-            bot._user_preferences.consents.withdraw(11)
-        elif case == "history":
-            channel.permissions_for = lambda user: SimpleNamespace(
-                view_channel=True, read_message_history=False
-            )
-        elif case == "quota":
-            bot._control["message_quota_enabled"] = True
-            bot._message_quota = Mock()
-            bot._message_quota.status.return_value = {
-                "used": 5,
-                "limit": 5,
-                "exempt": False,
-            }
-        elif case == "expired":
-            w.expires = 0
-        elif case == "cooldown":
-            bot._control["per_user_cooldown_seconds"] = 30
-        elif case == "unrelated":
-            msg.author.id = 12
-        elif case == "webhook":
-            msg.webhook_id = 7
-        elif case == "other_guild":
-            msg.guild.id = 88
-        elif case == "bot":
-            msg.author.bot = True
-        elif case == "mention":
-            msg.mentions = [SimpleNamespace(id=44)]
-        elif case == "blocked":
-            bot._control["blocked_channels"] = ["22"]
-        await bot.on_message(msg)
-        if w.job:
-            await w.job
-        await _drain(bot)
-        service.decider.probability.assert_not_called()
-        assert len(channel.sent) == 1
-
-    asyncio.run(run())
+    bot = room
+    channel = await start(bot)
+    service = bot._followups
+    w = service.rooms["22"]
+    msg = line(bot, 10002, cid=23 if case == "other_channel" else 22)
+    if case == "byok":
+        bot._byok_vault.has_credential.return_value = True
+    elif case == "private":
+        bot._user_preferences.set_default(11, "visibility", "private")
+    elif case == "tracking":
+        bot._user_preferences.set_default(11, "tracking", "off")
+    elif case == "no_consent":
+        bot._user_preferences.consents.withdraw(11)
+    elif case == "history":
+        channel.permissions_for = lambda user: SimpleNamespace(
+            view_channel=True, read_message_history=False
+        )
+    elif case == "quota":
+        bot._control["message_quota_enabled"] = True
+        bot._message_quota = Mock()
+        bot._message_quota.status.return_value = {
+            "used": 5,
+            "limit": 5,
+            "exempt": False,
+        }
+    elif case == "expired":
+        w.expires = 0
+    elif case == "cooldown":
+        bot._control["per_user_cooldown_seconds"] = 30
+    elif case == "unrelated":
+        msg.author.id = 12
+    elif case == "webhook":
+        msg.webhook_id = 7
+    elif case == "other_guild":
+        msg.guild.id = 88
+    elif case == "bot":
+        msg.author.bot = True
+    elif case == "mention":
+        msg.mentions = [SimpleNamespace(id=44)]
+    elif case == "blocked":
+        bot._control["blocked_channels"] = ["22"]
+    await bot.on_message(msg)
+    if w.job:
+        await w.job
+    await _drain(bot)
+    service.decider.probability.assert_not_called()
+    assert len(channel.sent) == 1
 
 
 @pytest.mark.parametrize(
     "case",
     ["shadow", "uncertain", "budget", "timeout", "failure", "revoked", "skip", "quiet"],
 )
-def test_decision_failures(room, case, monkeypatch):
+async def test_decision_failures(room, case, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        bot = room
-        channel = await start(bot)
-        service = bot._followups
-        w = service.rooms["22"]
-        if case == "shadow":
-            service.live = False
-        elif case == "uncertain":
-            service.decider.probability.return_value = 0.94
-        elif case == "quiet":
-            service.decider.probability.return_value = 0.01
-        elif case == "budget":
-            service.limit = 1
-        elif case == "timeout":
-            service.decider.probability.side_effect = TimeoutError("secret")
-        elif case == "failure":
-            service.luna.reply.side_effect = RuntimeError("secret")
-        elif case == "revoked":
+    bot = room
+    channel = await start(bot)
+    service = bot._followups
+    w = service.rooms["22"]
+    if case == "shadow":
+        service.live = False
+    elif case == "uncertain":
+        service.decider.probability.return_value = 0.94
+    elif case == "quiet":
+        service.decider.probability.return_value = 0.01
+    elif case == "budget":
+        service.limit = 1
+    elif case == "timeout":
+        service.decider.probability.side_effect = TimeoutError("secret")
+    elif case == "failure":
+        service.luna.reply.side_effect = RuntimeError("secret")
+    elif case == "revoked":
 
-            def revoke(evidence):
-                bot._user_preferences.set_default(11, "tracking", "off")
-                return 1
+        def revoke(evidence):
+            bot._user_preferences.set_default(11, "tracking", "off")
+            return 1
 
-            service.decider.probability.side_effect = revoke
-        elif case == "skip":
-            service.luna.reply.return_value = "SKIP"
-        await bot.on_message(line(bot, 10001))
-        await w.job
-        await _drain(bot)
-        assert len(channel.sent) == 1
-        assert service.luna.reply.await_count == int(case in ("failure", "skip"))
-        assert len(service.calls) <= service.limit
-
-    asyncio.run(run())
+        service.decider.probability.side_effect = revoke
+    elif case == "skip":
+        service.luna.reply.return_value = "SKIP"
+    await bot.on_message(line(bot, 10001))
+    await w.job
+    await _drain(bot)
+    assert len(channel.sent) == 1
+    assert service.luna.reply.await_count == int(case in ("failure", "skip"))
+    assert len(service.calls) <= service.limit
 
 
 @pytest.mark.parametrize("event", ["delete", "edit", "ping", "newer"])
-def test_stale_generation(room, event, monkeypatch):
+async def test_stale_generation(room, event, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        bot = room
-        channel = await start(bot)
-        service = bot._followups
-        w = service.rooms["22"]
-        started = asyncio.Event()
+    bot = room
+    channel = await start(bot)
+    service = bot._followups
+    w = service.rooms["22"]
+    started = asyncio.Event()
 
-        async def late(*args):
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                return "stale"
+    async def late(*args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return "stale"
 
-        service.luna.reply.side_effect = late
-        msg = line(bot, 10001)
-        await bot.on_message(msg)
-        await asyncio.wait_for(started.wait(), 2)
-        if event == "delete":
-            bot._record_discord_deletion = AsyncMock()
-            await bot.on_message_delete(msg)
-        elif event == "edit":
-            bot._refresh_edited_message = AsyncMock()
-            await bot.on_message_edit(msg, line(bot, 10001, content="changed"))
-        else:
-            await bot.on_message(line(bot, 10002, direct=event == "ping"))
-        await asyncio.wait_for(w.job, 2)
-        await _drain(bot)
-        assert [x.content for x in channel.sent] == ["visible"] * (
-            2 if event == "ping" else 1
-        )
-        assert service.decider.probability.await_count == 1
-
-    asyncio.run(run())
+    service.luna.reply.side_effect = late
+    msg = line(bot, 10001)
+    await bot.on_message(msg)
+    await asyncio.wait_for(started.wait(), 2)
+    if event == "delete":
+        bot._record_discord_deletion = AsyncMock()
+        await bot.on_message_delete(msg)
+    elif event == "edit":
+        bot._refresh_edited_message = AsyncMock()
+        await bot.on_message_edit(msg, line(bot, 10001, content="changed"))
+    else:
+        await bot.on_message(line(bot, 10002, direct=event == "ping"))
+    await asyncio.wait_for(w.job, 2)
+    await _drain(bot)
+    assert [x.content for x in channel.sent] == ["visible"] * (
+        2 if event == "ping" else 1
+    )
+    assert service.decider.probability.await_count == 1
 
 
 def test_off_and_invalid(monkeypatch):
@@ -350,79 +338,67 @@ def test_chat_tools_and_endpoint_isolation():
             )
 
 
-def test_no_visible_delivery_no_window(room, monkeypatch):
+async def test_no_visible_delivery_no_window(room, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        room._send_with_slowmode = AsyncMock(return_value=None)
-        await room.on_message(line(room, 101, direct=True))
-        await _drain(room)
-        await room.on_message(line(room, 102))
-        assert "22" not in room._followups.rooms
-        room._followups.decider.probability.assert_not_called()
-
-    asyncio.run(run())
+    room._send_with_slowmode = AsyncMock(return_value=None)
+    await room.on_message(line(room, 101, direct=True))
+    await _drain(room)
+    await room.on_message(line(room, 102))
+    assert "22" not in room._followups.rooms
+    room._followups.decider.probability.assert_not_called()
 
 
-def test_decision_cooldown_and_two_attempt_cap(room, monkeypatch):
+async def test_decision_cooldown_and_two_attempt_cap(room, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        await start(room)
-        service = room._followups
-        w = service.rooms["22"]
-        service.decider.probability.return_value = 0.2
-        for i in range(4):
-            if i >= 2:
-                w.next_call = 0
-            await room.on_message(line(room, 10001 + i, content=str(i)))
-            await w.job
-        assert [
-            call.args[0]["new"] for call in service.decider.probability.await_args_list
-        ] == [["0"], ["2"]]
-
-    asyncio.run(run())
-
-
-def test_queued_soft_reply_rechecks_privacy(room, monkeypatch):
-    monkeypatch.setattr(followups, "DEBOUNCE", 0)
-
-    async def run():
-        channel = await start(room)
-        w = room._followups.rooms["22"]
-        submit = Mock()
-        monkeypatch.setattr(room._reply_queue, "submit", submit)
-        await room.on_message(line(room, 10001))
+    await start(room)
+    service = room._followups
+    w = service.rooms["22"]
+    service.decider.probability.return_value = 0.2
+    for i in range(4):
+        if i >= 2:
+            w.next_call = 0
+        await room.on_message(line(room, 10001 + i, content=str(i)))
         await w.job
-        cid, item, text = submit.call_args.args
-        assert cid == "22" and submit.call_args.kwargs == {"directed": False}
-        room._user_preferences.set_default(11, "tracking", "off")
-        await room._run_reliable_turn(item, text)
-        assert len(channel.sent) == 1
-
-    asyncio.run(run())
+    assert [
+        call.args[0]["new"] for call in service.decider.probability.await_args_list
+    ] == [["0"], ["2"]]
 
 
-def test_only_final_answer_arms_window(room, monkeypatch):
+async def test_queued_soft_reply_rechecks_privacy(room, monkeypatch):
     monkeypatch.setattr(followups, "DEBOUNCE", 0)
 
-    async def run():
-        async def answer(msg, content):
-            await SendMessageTool(room).execute(msg, content="checking")
-            await room.on_message(line(room, 10001, content="too early"))
-            assert room._followups.rooms["22"].job is None
-            await room._deliver_normal_reply(msg, "final", [])
+    channel = await start(room)
+    w = room._followups.rooms["22"]
+    submit = Mock()
+    monkeypatch.setattr(room._reply_queue, "submit", submit)
+    await room.on_message(line(room, 10001))
+    await w.job
+    cid, item, text = submit.call_args.args
+    assert cid == "22" and submit.call_args.kwargs == {"directed": False}
+    room._user_preferences.set_default(11, "tracking", "off")
+    await room._run_reliable_turn(item, text)
+    assert len(channel.sent) == 1
 
-        room._handle_message = answer
-        await room.on_message(line(room, 101, direct=True))
-        await _drain(room)
-        w = room._followups.rooms["22"]
-        assert w.armed and w.answer == "final"
-        await room.on_message(line(room, 10003, content="and tomorrow?"))
-        await w.job
-        await _drain(room)
-        room._followups.decider.probability.assert_awaited_once_with(
-            {"maxwell": "final", "new": ["and tomorrow?"]}
-        )
 
-    asyncio.run(run())
+async def test_only_final_answer_arms_window(room, monkeypatch):
+    monkeypatch.setattr(followups, "DEBOUNCE", 0)
+
+    async def answer(msg, content):
+        await SendMessageTool(room).execute(msg, content="checking")
+        await room.on_message(line(room, 10001, content="too early"))
+        assert room._followups.rooms["22"].job is None
+        await room._deliver_normal_reply(msg, "final", [])
+
+    room._handle_message = answer
+    await room.on_message(line(room, 101, direct=True))
+    await _drain(room)
+    w = room._followups.rooms["22"]
+    assert w.armed and w.answer == "final"
+    await room.on_message(line(room, 10003, content="and tomorrow?"))
+    await w.job
+    await _drain(room)
+    room._followups.decider.probability.assert_awaited_once_with(
+        {"maxwell": "final", "new": ["and tomorrow?"]}
+    )

@@ -67,93 +67,81 @@ def _assert_no_mentions(call):
     assert mentions.replied_user is False
 
 
-def test_progress_post_and_reply_fallback_cannot_ping_mentions():
-    async def run():
-        posted = SimpleNamespace()
-        channel = SimpleNamespace(send=AsyncMock(return_value=posted))
-        message = SimpleNamespace(channel=channel, reply=AsyncMock(return_value=posted))
-        progress = ToolProgress(message)
-        text = "@everyone @here <@123> <@&456>"
-        assert await progress._post_reply(text) is posted
-        _assert_no_mentions(channel.send.await_args)
-        channel.send.side_effect = RuntimeError("unavailable channel")
-        assert await progress._post_reply(text) is posted
-        _assert_no_mentions(message.reply.await_args)
-
-    asyncio.run(run())
+async def test_progress_post_and_reply_fallback_cannot_ping_mentions():
+    posted = SimpleNamespace()
+    channel = SimpleNamespace(send=AsyncMock(return_value=posted))
+    message = SimpleNamespace(channel=channel, reply=AsyncMock(return_value=posted))
+    progress = ToolProgress(message)
+    text = "@everyone @here <@123> <@&456>"
+    assert await progress._post_reply(text) is posted
+    _assert_no_mentions(channel.send.await_args)
+    channel.send.side_effect = RuntimeError("unavailable channel")
+    assert await progress._post_reply(text) is posted
+    _assert_no_mentions(message.reply.await_args)
 
 
-def test_progress_edits_and_final_fallback_cannot_ping_mentions():
-    async def run():
-        posted = SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
-        message = SimpleNamespace(reply=AsyncMock(side_effect=RuntimeError("send failed")))
-        progress = ToolProgress(message)
-        progress._posted = posted
-        await progress._flush("@everyone <@&456>")
-        _assert_no_mentions(posted.edit.await_args)
-        await progress._background_transition(posted, "@everyone <@&456>")
-        assert posted.edit.await_count == 2
-        _assert_no_mentions(posted.edit.await_args)
-        posted.delete.assert_not_awaited()
-
-    asyncio.run(run())
+async def test_progress_edits_and_final_fallback_cannot_ping_mentions():
+    posted = SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
+    message = SimpleNamespace(reply=AsyncMock(side_effect=RuntimeError("send failed")))
+    progress = ToolProgress(message)
+    progress._posted = posted
+    await progress._flush("@everyone <@&456>")
+    _assert_no_mentions(posted.edit.await_args)
+    await progress._background_transition(posted, "@everyone <@&456>")
+    assert posted.edit.await_count == 2
+    _assert_no_mentions(posted.edit.await_args)
+    posted.delete.assert_not_awaited()
 
 
-def test_non_discord_progress_keeps_adapter_call_signature():
-    async def run():
-        async def send(content):
-            return content
+async def test_non_discord_progress_keeps_adapter_call_signature():
+    async def send(content):
+        return content
 
-        message = SimpleNamespace(tool_platform="adapter", channel=SimpleNamespace(send=send))
-        assert await ToolProgress(message)._post_reply("Inspecting files.") == "Inspecting files."
-
-    asyncio.run(run())
+    message = SimpleNamespace(tool_platform="adapter", channel=SimpleNamespace(send=send))
+    assert await ToolProgress(message)._post_reply("Inspecting files.") == "Inspecting files."
 
 
-def test_cancelled_typing_suspend_still_drains_the_detached_loop():
-    async def run():
-        started = asyncio.Event()
-        exiting = asyncio.Event()
-        allow_exit = asyncio.Event()
-        finished = asyncio.Event()
+async def test_cancelled_typing_suspend_still_drains_the_detached_loop():
+    started = asyncio.Event()
+    exiting = asyncio.Event()
+    allow_exit = asyncio.Event()
+    finished = asyncio.Event()
 
-        class Typing:
-            async def __aenter__(self):
-                async def loop():
-                    started.set()
-                    try:
-                        await asyncio.Event().wait()
-                    finally:
-                        finished.set()
+    class Typing:
+        async def __aenter__(self):
+            async def loop():
+                started.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    finished.set()
 
-                self.task = asyncio.create_task(loop())
-                await started.wait()
-                return self
+            self.task = asyncio.create_task(loop())
+            await started.wait()
+            return self
 
-            async def __aexit__(self, *_args):
-                exiting.set()
-                await allow_exit.wait()
+        async def __aexit__(self, *_args):
+            exiting.set()
+            await allow_exit.wait()
 
-        cm = Typing()
-        status = ChannelTyping(SimpleNamespace(typing=lambda: cm))
-        handle = await status.acquire()
-        suspension = asyncio.create_task(status.suspend())
-        await exiting.wait()
-        suspension.cancel()
-        await asyncio.sleep(0)
-        allow_exit.set()
-        try:
+    cm = Typing()
+    status = ChannelTyping(SimpleNamespace(typing=lambda: cm))
+    handle = await status.acquire()
+    suspension = asyncio.create_task(status.suspend())
+    await exiting.wait()
+    suspension.cancel()
+    await asyncio.sleep(0)
+    allow_exit.set()
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await suspension
+        assert cm.task.done()
+        assert finished.is_set()
+        assert not status.active
+        await handle.release()
+        assert status.holders == 0
+    finally:
+        if not cm.task.done():
+            cm.task.cancel()
             with pytest.raises(asyncio.CancelledError):
-                await suspension
-            assert cm.task.done()
-            assert finished.is_set()
-            assert not status.active
-            await handle.release()
-            assert status.holders == 0
-        finally:
-            if not cm.task.done():
-                cm.task.cancel()
-                with pytest.raises(asyncio.CancelledError):
-                    await cm.task
-
-    asyncio.run(run())
+                await cm.task

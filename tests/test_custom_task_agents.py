@@ -118,20 +118,17 @@ def test_maxwell_can_save_and_change_worker_permissions_without_changing_caller(
     assert bot._message_quota.plan_for("123") == "premium"
 
 
-def test_free_users_can_review_and_delete_profiles_but_cannot_save(tmp_path):
+async def test_free_users_can_review_and_delete_profiles_but_cannot_save(tmp_path):
     bot, msg, shell, worker = setup(tmp_path, premium=False)
     bot._task_agents = store(tmp_path)
     bot._task_agents.save("123", "old", "shell", "Inspect")
     manager = ManageTaskAgentTool(bot)
 
-    async def run():
-        assert "requires Premium" in await manager.execute(
-            msg, action="save", name="new", kind="shell", instructions="Inspect"
-        )
-        assert len(await manager.execute(msg, action="list")) == 1
-        assert await manager.execute(msg, action="delete", name="old") == {"deleted": 1}
-
-    asyncio.run(run())
+    assert "requires Premium" in await manager.execute(
+        msg, action="save", name="new", kind="shell", instructions="Inspect"
+    )
+    assert len(await manager.execute(msg, action="list")) == 1
+    assert await manager.execute(msg, action="delete", name="old") == {"deleted": 1}
 
 
 def test_worker_runs_the_task_without_a_saved_profile(tmp_path):

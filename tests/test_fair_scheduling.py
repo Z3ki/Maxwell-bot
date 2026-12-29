@@ -62,20 +62,17 @@ def test_a_person_outranks_a_background_tick():
     assert order[0] == "person"
 
 
-def test_waiting_gives_up_at_the_deadline_without_wedging_the_queue():
+async def test_waiting_gives_up_at_the_deadline_without_wedging_the_queue():
     sem = FairSemaphore(1)
 
-    async def run():
-        await sem.acquire(5, key="held", priority="user")
-        with pytest.raises(asyncio.TimeoutError):
-            await sem.acquire(0.02, key="waiter", priority="user")
-        # The timed-out waiter left cleanly; the next caller still gets in.
-        assert sem.waiting == 0
-        await sem.release()
-        await sem.acquire(1, key="next", priority="user")
-        assert sem.active == 1
-
-    asyncio.run(run())
+    await sem.acquire(5, key="held", priority="user")
+    with pytest.raises(asyncio.TimeoutError):
+        await sem.acquire(0.02, key="waiter", priority="user")
+    # The timed-out waiter left cleanly; the next caller still gets in.
+    assert sem.waiting == 0
+    await sem.release()
+    await sem.acquire(1, key="next", priority="user")
+    assert sem.active == 1
 
 
 def test_a_cancelled_waiter_does_not_block_whoever_is_behind_it():
@@ -99,19 +96,16 @@ def test_a_cancelled_waiter_does_not_block_whoever_is_behind_it():
     assert got == ["b"]
 
 
-def test_capacity_can_be_raised_at_runtime():
+async def test_capacity_can_be_raised_at_runtime():
     sem = FairSemaphore(1)
 
-    async def run():
-        await sem.acquire(5, key="a", priority="user")
-        blocked = asyncio.create_task(sem.acquire(5, key="b", priority="user"))
-        await asyncio.sleep(0.01)
-        assert not blocked.done()
-        await sem.set_capacity(2)
-        await blocked
-        assert sem.active == 2
-
-    asyncio.run(run())
+    await sem.acquire(5, key="a", priority="user")
+    blocked = asyncio.create_task(sem.acquire(5, key="b", priority="user"))
+    await asyncio.sleep(0.01)
+    assert not blocked.done()
+    await sem.set_capacity(2)
+    await blocked
+    assert sem.active == 2
 
 
 def test_served_history_stays_bounded():
@@ -126,44 +120,35 @@ def test_served_history_stays_bounded():
     assert sem.stats()["known_keys"] <= 32
 
 
-def test_locks_are_reclaimed_but_never_stolen_while_held():
+async def test_locks_are_reclaimed_but_never_stolen_while_held():
     locks = KeyedLocks(max_idle=16)
 
-    async def run():
-        held = locks.get("busy")
-        await held.acquire()
-        for n in range(200):
-            locks.get(f"cold-{n}")
-        assert len(locks) <= 32
-        # The held lock is still the same object — pruning it would let two
-        # turns into that room at once.
-        assert locks.get("busy") is held
-        held.release()
-
-    asyncio.run(run())
+    held = locks.get("busy")
+    await held.acquire()
+    for n in range(200):
+        locks.get(f"cold-{n}")
+    assert len(locks) <= 32
+    # The held lock is still the same object — pruning it would let two
+    # turns into that room at once.
+    assert locks.get("busy") is held
+    held.release()
 
 
-def test_prune_keeps_live_rooms():
+async def test_prune_keeps_live_rooms():
     locks = KeyedLocks(max_idle=16)
 
-    async def run():
-        for n in range(10):
-            locks.get(f"room-{n}")
-        removed = locks.prune(keep={"room-1", "room-2"}, all_idle=True)
-        assert removed == 8
-        assert "room-1" in locks and "room-2" in locks
-
-    asyncio.run(run())
+    for n in range(10):
+        locks.get(f"room-{n}")
+    removed = locks.prune(keep={"room-1", "room-2"}, all_idle=True)
+    assert removed == 8
+    assert "room-1" in locks and "room-2" in locks
 
 
-def test_the_same_room_gets_the_same_lock():
+async def test_the_same_room_gets_the_same_lock():
     locks = KeyedLocks()
 
-    async def run():
-        assert locks.get("a") is locks.get("a")
-        assert locks.get("a") is not locks.get("b")
-
-    asyncio.run(run())
+    assert locks.get("a") is locks.get("a")
+    assert locks.get("a") is not locks.get("b")
 
 
 def test_heavy_tools_draw_on_separate_budgets():

@@ -60,29 +60,26 @@ def test_async_hook_timeout_cancels_callback_and_runs_remaining_plugins():
     assert seen == ["cancelled"]
 
 
-def test_cancelling_hook_emit_propagates_and_cleans_callback():
+async def test_cancelling_hook_emit_propagates_and_cleans_callback():
     bus = HookBus()
 
-    async def run():
-        started = asyncio.Event()
-        stopped = asyncio.Event()
+    started = asyncio.Event()
+    stopped = asyncio.Event()
 
-        async def callback(bag):
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            finally:
-                stopped.set()
+    async def callback(bag):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
 
-        bus.register("demo", "before_tool", callback)
-        task = asyncio.create_task(bus.emit("before_tool"))
-        await started.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert stopped.is_set()
-
-    asyncio.run(run())
+    bus.register("demo", "before_tool", callback)
+    task = asyncio.create_task(bus.emit("before_tool"))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert stopped.is_set()
 
 
 @pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf"), -float("inf")])
@@ -93,23 +90,20 @@ def test_hooks_reject_unbounded_or_invalid_timeout(timeout):
     assert bus.handlers("before_prompt") == []
 
 
-def test_sync_emit_cancels_accidental_scheduled_awaitable():
+async def test_sync_emit_cancels_accidental_scheduled_awaitable():
     bus = HookBus()
 
-    async def run():
-        scheduled = []
+    scheduled = []
 
-        def callback(bag):
-            task = asyncio.create_task(asyncio.sleep(30))
-            scheduled.append(task)
-            return task
+    def callback(bag):
+        task = asyncio.create_task(asyncio.sleep(30))
+        scheduled.append(task)
+        return task
 
-        bus.register("demo", "before_prompt", callback)
-        bus.emit_sync("before_prompt")
-        with pytest.raises(asyncio.CancelledError):
-            await scheduled[0]
-
-    asyncio.run(run())
+    bus.register("demo", "before_prompt", callback)
+    bus.emit_sync("before_prompt")
+    with pytest.raises(asyncio.CancelledError):
+        await scheduled[0]
 
 
 def test_prompt_registration_isolated_from_caller_mutations():

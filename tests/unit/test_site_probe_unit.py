@@ -55,18 +55,15 @@ class InterceptedNavigation:
         self.inbox.put_nowait({"id": command["id"], "result": {}})
 
 
-def test_navigation_does_not_hold_send_lock_while_waiting_for_request_gate():
-    async def run():
-        browser = InterceptedNavigation()
-        result = await asyncio.wait_for(
-            _cdp_session(browser, "https://example.test/", wait=0.1, screenshot=False),
-            timeout=2,
-        )
-        assert browser.decisions == {
-            "document": "Fetch.continueRequest",
-            "external": "Fetch.failRequest",
-        }
-        assert result["failed_requests"] == ["blocked https://other.invalid/resource"]
-        assert browser.late_gate is not None and browser.late_gate.done()
-
-    asyncio.run(run())
+async def test_navigation_does_not_hold_send_lock_while_waiting_for_request_gate():
+    browser = InterceptedNavigation()
+    result = await asyncio.wait_for(
+        _cdp_session(browser, "https://example.test/", wait=0.1, screenshot=False),
+        timeout=2,
+    )
+    assert browser.decisions == {
+        "document": "Fetch.continueRequest",
+        "external": "Fetch.failRequest",
+    }
+    assert result["failed_requests"] == ["blocked https://other.invalid/resource"]
+    assert browser.late_gate is not None and browser.late_gate.done()

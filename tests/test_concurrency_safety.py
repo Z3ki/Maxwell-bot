@@ -43,59 +43,50 @@ def test_channels_do_not_block_each_other():
     assert asyncio.run(run()) == "fast"
 
 
-def test_queue_is_bounded():
-    async def run():
-        queues = ChannelWorkQueues(max_pending=1)
-        blocker = asyncio.Event()
+async def test_queue_is_bounded():
+    queues = ChannelWorkQueues(max_pending=1)
+    blocker = asyncio.Event()
 
-        async def work():
-            await blocker.wait()
+    async def work():
+        await blocker.wait()
 
-        first = asyncio.create_task(queues.submit(1, 1, work))
-        await asyncio.sleep(0)
-        second = asyncio.create_task(queues.submit(1, 1, work))
-        await asyncio.sleep(0)
-        with pytest.raises(RuntimeError, match="queue is full"):
-            await queues.submit(1, 1, work)
-        blocker.set()
-        first.cancel()
-        second.cancel()
-        await queues.close()
-
-    asyncio.run(run())
+    first = asyncio.create_task(queues.submit(1, 1, work))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(queues.submit(1, 1, work))
+    await asyncio.sleep(0)
+    with pytest.raises(RuntimeError, match="queue is full"):
+        await queues.submit(1, 1, work)
+    blocker.set()
+    first.cancel()
+    second.cancel()
+    await queues.close()
 
 
-def test_idle_workers_are_reclaimed_and_close_cancels_queued_work():
-    async def run():
-        queues = ChannelWorkQueues(max_pending=2)
-        blocker = asyncio.Event()
+async def test_idle_workers_are_reclaimed_and_close_cancels_queued_work():
+    queues = ChannelWorkQueues(max_pending=2)
+    blocker = asyncio.Event()
 
-        async def blocked():
-            await blocker.wait()
+    async def blocked():
+        await blocker.wait()
 
-        first = asyncio.create_task(queues.submit(1, 1, blocked))
-        await asyncio.sleep(0)
-        second = asyncio.create_task(queues.submit(1, 1, blocked))
-        await asyncio.sleep(0)
-        await queues.close()
-        with pytest.raises(asyncio.CancelledError):
-            await first
-        with pytest.raises(asyncio.CancelledError):
-            await second
-        assert not queues._workers
-        assert not queues._queues
+    first = asyncio.create_task(queues.submit(1, 1, blocked))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(queues.submit(1, 1, blocked))
+    await asyncio.sleep(0)
+    await queues.close()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    with pytest.raises(asyncio.CancelledError):
+        await second
+    assert not queues._workers
+    assert not queues._queues
 
-        await queues.close()
-        with pytest.raises(RuntimeError, match="closed"):
-            await queues.submit(2, 2, lambda: asyncio.sleep(0))
-
-    asyncio.run(run())
+    await queues.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        await queues.submit(2, 2, lambda: asyncio.sleep(0))
 
 
-def test_tool_gate_enforces_deadline():
-    async def run():
-        gates = ToolConcurrency(provider=1)
-        with pytest.raises(asyncio.TimeoutError):
-            await gates.run("provider", asyncio.sleep(10), timeout=0.001)
-
-    asyncio.run(run())
+async def test_tool_gate_enforces_deadline():
+    gates = ToolConcurrency(provider=1)
+    with pytest.raises(asyncio.TimeoutError):
+        await gates.run("provider", asyncio.sleep(10), timeout=0.001)

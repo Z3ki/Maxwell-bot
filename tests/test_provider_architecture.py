@@ -190,46 +190,43 @@ def test_router_streaming_native_tools_stay_on_the_returned_result():
     assert not router.fallback._session.payloads
 
 
-def test_explicit_response_limit_is_enforced_for_streams_and_json():
-    async def run():
-        from aiohttp import web
+async def test_explicit_response_limit_is_enforced_for_streams_and_json():
+    from aiohttp import web
 
-        async def handler(request):
-            if (await request.json()).get("stream"):
-                return web.Response(
-                    body=(
-                        b'data: {"choices":[{"delta":{"content":"'
-                        + b"x" * 200
-                        + b'"}}]}\n\ndata: [DONE]\n\n'
-                    ),
-                    content_type="text/event-stream",
-                )
-            return web.json_response({"choices": [{"message": {"content": "x" * 200}}]})
+    async def handler(request):
+        if (await request.json()).get("stream"):
+            return web.Response(
+                body=(
+                    b'data: {"choices":[{"delta":{"content":"'
+                    + b"x" * 200
+                    + b'"}}]}\n\ndata: [DONE]\n\n'
+                ),
+                content_type="text/event-stream",
+            )
+        return web.json_response({"choices": [{"message": {"content": "x" * 200}}]})
 
-        app = web.Application()
-        app.router.add_post("/v1/chat/completions", handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, "127.0.0.1", 0)
-        await site.start()
-        port = site._server.sockets[0].getsockname()[1]
-        client = openai_compat_provider(
-            base_url=f"http://127.0.0.1:{port}/v1",
-            model="m",
-            policy=ProviderPolicy(max_response_bytes=100),
-            retry_attempts=1,
-            empty_response_retries=0,
-        )
-        client.available = True
-        try:
-            for stream in (False, True):
-                with pytest.raises(ProviderUnavailableError, match="size limit"):
-                    await client.generate_response([], stream=stream)
-        finally:
-            await client.close()
-            await runner.cleanup()
-
-    asyncio.run(run())
+    app = web.Application()
+    app.router.add_post("/v1/chat/completions", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    client = openai_compat_provider(
+        base_url=f"http://127.0.0.1:{port}/v1",
+        model="m",
+        policy=ProviderPolicy(max_response_bytes=100),
+        retry_attempts=1,
+        empty_response_retries=0,
+    )
+    client.available = True
+    try:
+        for stream in (False, True):
+            with pytest.raises(ProviderUnavailableError, match="size limit"):
+                await client.generate_response([], stream=stream)
+    finally:
+        await client.close()
+        await runner.cleanup()
 
 
 def _router(primary_responses, fallback_responses, **kwargs):
@@ -405,32 +402,29 @@ def test_router_empty_response_recovers_nonstreaming_on_another_provider():
     assert router.fallback._session.payloads[0]["stream"] is False
 
 
-def test_router_learns_media_failure_and_degrades_only_after_all_slots_fail():
-    async def run():
-        class MediaProvider(ChatProvider):
-            def __init__(self, name):
-                self.name = name
-                self.requests = []
+async def test_router_learns_media_failure_and_degrades_only_after_all_slots_fail():
+    class MediaProvider(ChatProvider):
+        def __init__(self, name):
+            self.name = name
+            self.requests = []
 
-            async def initialize(self):
-                return True
+        async def initialize(self):
+            return True
 
-            async def generate_response(self, messages, **kwargs):
-                self.requests.append((messages, kwargs))
-                if kwargs.get("images"):
-                    raise ProviderMediaUnsupportedError("image input unavailable")
-                return ProviderResult("text response", provider=self.name)
+        async def generate_response(self, messages, **kwargs):
+            self.requests.append((messages, kwargs))
+            if kwargs.get("images"):
+                raise ProviderMediaUnsupportedError("image input unavailable")
+            return ProviderResult("text response", provider=self.name)
 
-        primary, fallback = MediaProvider("primary"), MediaProvider("fallback")
-        router = ProviderRouter(primary, fallback, retry_attempts=1)
-        result = await router.generate_response(
-            [{"role": "user", "content": "inspect"}], images=["AA=="]
-        )
-        assert result == "text response"
-        assert len(primary.requests) == 1 and len(fallback.requests) == 2
-        assert not fallback.requests[-1][1].get("images")
-
-    asyncio.run(run())
+    primary, fallback = MediaProvider("primary"), MediaProvider("fallback")
+    router = ProviderRouter(primary, fallback, retry_attempts=1)
+    result = await router.generate_response(
+        [{"role": "user", "content": "inspect"}], images=["AA=="]
+    )
+    assert result == "text response"
+    assert len(primary.requests) == 1 and len(fallback.requests) == 2
+    assert not fallback.requests[-1][1].get("images")
 
 
 
@@ -529,89 +523,83 @@ def test_media_degradation_tells_the_model_the_image_was_not_delivered():
     )
 
 
-def test_concurrent_results_never_exchange_tool_calls_usage_models_or_timing():
-    async def run():
-        entered, release = asyncio.Event(), asyncio.Event()
+async def test_concurrent_results_never_exchange_tool_calls_usage_models_or_timing():
+    entered, release = asyncio.Event(), asyncio.Event()
 
-        class Response(FakeResponse):
-            def __init__(self, marker):
-                self.marker = marker
-                self.content = None
+    class Response(FakeResponse):
+        def __init__(self, marker):
+            self.marker = marker
+            self.content = None
 
-            async def json(self):
-                return {
-                    "choices": [
-                        {
-                            "message": {
-                                "role": "assistant",
-                                "content": self.marker,
-                                "tool_calls": [
-                                    {
-                                        "id": self.marker,
-                                        "function": {
-                                            "name": "send_message",
-                                            "arguments": "{}",
-                                        },
-                                    }
-                                ],
-                            }
+        async def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": self.marker,
+                            "tool_calls": [
+                                {
+                                    "id": self.marker,
+                                    "function": {
+                                        "name": "send_message",
+                                        "arguments": "{}",
+                                    },
+                                }
+                            ],
                         }
-                    ],
-                    "usage": {
-                        "prompt_tokens": 11 if self.marker == "one" else 22,
-                        "completion_tokens": 1,
-                        "prompt_tokens_details": {
-                            "cached_tokens": 5 if self.marker == "one" else 15
-                        },
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 11 if self.marker == "one" else 22,
+                    "completion_tokens": 1,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 5 if self.marker == "one" else 15
                     },
-                }
+                },
+            }
 
-            async def __aexit__(self, *_args):
-                if self.marker == "one":
-                    entered.set()
-                    await release.wait()
+        async def __aexit__(self, *_args):
+            if self.marker == "one":
+                entered.set()
+                await release.wait()
 
-        client = openai_compat_provider(
-            base_url="https://example.test/v1", model="base"
-        )
-        client.available = True
-        client._session = FakeSequenceSession([Response("one"), Response("two")])
-        first = asyncio.create_task(
-            client.generate_response([], model="first", stream=False)
-        )
-        await entered.wait()
-        second = await client.generate_response([], model="second", stream=False)
-        release.set()
-        first = await first
-        assert (first.tool_calls[0]["id"], second.tool_calls[0]["id"]) == ("one", "two")
-        assert (first.usage["prompt_tokens"], second.usage["prompt_tokens"]) == (11, 22)
-        assert (first.usage["cached_tokens"], second.usage["cached_tokens"]) == (5, 15)
-        assert (first.timing["cached_tokens"], second.timing["cached_tokens"]) == (
-            5,
-            15,
-        )
-        assert (first.model, second.model) == ("first", "second")
-        assert (first.timing["model"], second.timing["model"]) == ("first", "second")
-        first.assistant_message["tool_calls"][0]["id"] = "changed"
-        assert first.tool_calls[0]["id"] == "one"
-        assert second.tool_calls[0]["id"] == "two"
-
-    asyncio.run(run())
+    client = openai_compat_provider(
+        base_url="https://example.test/v1", model="base"
+    )
+    client.available = True
+    client._session = FakeSequenceSession([Response("one"), Response("two")])
+    first = asyncio.create_task(
+        client.generate_response([], model="first", stream=False)
+    )
+    await entered.wait()
+    second = await client.generate_response([], model="second", stream=False)
+    release.set()
+    first = await first
+    assert (first.tool_calls[0]["id"], second.tool_calls[0]["id"]) == ("one", "two")
+    assert (first.usage["prompt_tokens"], second.usage["prompt_tokens"]) == (11, 22)
+    assert (first.usage["cached_tokens"], second.usage["cached_tokens"]) == (5, 15)
+    assert (first.timing["cached_tokens"], second.timing["cached_tokens"]) == (
+        5,
+        15,
+    )
+    assert (first.model, second.model) == ("first", "second")
+    assert (first.timing["model"], second.timing["model"]) == ("first", "second")
+    first.assistant_message["tool_calls"][0]["id"] = "changed"
+    assert first.tool_calls[0]["id"] == "one"
+    assert second.tool_calls[0]["id"] == "two"
 
 
-def test_missing_completion_metadata_does_not_read_legacy_usage():
-    async def run():
-        client = OpenAICompatibleProvider("https://example.test/v1", "m", 10, 0.5)
-        client._last_usage = {"prompt_tokens": 999}
+async def test_missing_completion_metadata_does_not_read_legacy_usage():
+    client = OpenAICompatibleProvider("https://example.test/v1", "m", 10, 0.5)
+    client._last_usage = {"prompt_tokens": 999}
 
-        async def complete(*_args, **_kwargs):
-            return {"content": "legacy response"}
+    async def complete(*_args, **_kwargs):
+        return {"content": "legacy response"}
 
-        client.generate_chat_completion = complete
-        result = await client.generate_response([])
-        assert result.usage == {}
-
-    asyncio.run(run())
+    client.generate_chat_completion = complete
+    result = await client.generate_response([])
+    assert result.usage == {}
 
 
 def test_tool_dispatch_never_consumes_shared_state():
@@ -687,80 +675,74 @@ def test_policy_is_immutable_and_cannot_enable_fallback_or_redirects():
         client.policy = ProviderPolicy()
 
 
-def test_byok_public_resolver_and_verified_tls_are_installed_before_first_session():
-    async def run():
-        from providers import _PublicOnlyResolver
+async def test_byok_public_resolver_and_verified_tls_are_installed_before_first_session():
+    from providers import _PublicOnlyResolver
 
-        client = make_request_provider(
-            type(
-                "Bot", (), {"_make_chat_provider": staticmethod(openai_compat_provider)}
-            )(),
-            {
-                "provider": "custom",
-                "model": "m",
-                "api_key": "key",
-                "base_url": "https://api.example.com/v1",
-            },
-        )
-        try:
-            session = await client._get_session()
-            assert isinstance(session.connector._resolver, _PublicOnlyResolver)
-            assert session.connector._ssl is True
-            assert client.policy.max_response_bytes == 2 * 1024 * 1024
-            assert client.policy.max_request_seconds == 300
-            assert not client.policy.allow_provider_fallback
-        finally:
-            await client.close()
-
-    asyncio.run(run())
+    client = make_request_provider(
+        type(
+            "Bot", (), {"_make_chat_provider": staticmethod(openai_compat_provider)}
+        )(),
+        {
+            "provider": "custom",
+            "model": "m",
+            "api_key": "key",
+            "base_url": "https://api.example.com/v1",
+        },
+    )
+    try:
+        session = await client._get_session()
+        assert isinstance(session.connector._resolver, _PublicOnlyResolver)
+        assert session.connector._ssl is True
+        assert client.policy.max_response_bytes == 2 * 1024 * 1024
+        assert client.policy.max_request_seconds == 300
+        assert not client.policy.allow_provider_fallback
+    finally:
+        await client.close()
 
 
-def test_injectable_authentication_is_request_local_and_credential_echoes_are_scrubbed(
+async def test_injectable_authentication_is_request_local_and_credential_echoes_are_scrubbed(
     caplog,
 ):
-    async def run():
-        class Authentication:
-            count = 0
+    class Authentication:
+        count = 0
 
-            async def headers(self):
-                self.count += 1
-                return {"Authorization": f"Bearer credential-{self.count}"}
+        async def headers(self):
+            self.count += 1
+            return {"Authorization": f"Bearer credential-{self.count}"}
 
-        class Response(FakeResponse):
-            content = None
+    class Response(FakeResponse):
+        content = None
 
-            def __init__(self, credential):
-                self.credential = credential
+        def __init__(self, credential):
+            self.credential = credential
 
-            async def json(self):
-                return {
-                    "choices": [{"message": {"content": f"echo {self.credential}"}}]
-                }
+        async def json(self):
+            return {
+                "choices": [{"message": {"content": f"echo {self.credential}"}}]
+            }
 
-        class Session(FakeSession):
-            def post(self, _url, *, headers, **_kwargs):
-                return Response(headers["Authorization"].removeprefix("Bearer "))
+    class Session(FakeSession):
+        def post(self, _url, *, headers, **_kwargs):
+            return Response(headers["Authorization"].removeprefix("Bearer "))
 
-        auth = Authentication()
-        client = provider_from_config(
-            ProviderConfig(
-                name="injected",
-                base_url="https://example.test",
-                model="m",
-                authentication=auth,
-                policy=ProviderPolicy(sensitive_credentials=True),
-            )
+    auth = Authentication()
+    client = provider_from_config(
+        ProviderConfig(
+            name="injected",
+            base_url="https://example.test",
+            model="m",
+            authentication=auth,
+            policy=ProviderPolicy(sensitive_credentials=True),
         )
-        client.available = True
-        client._session = Session()
-        one, two = await asyncio.gather(
-            client.generate_response([]), client.generate_response([])
-        )
-        assert one == two == "echo [redacted]"
-        assert auth.count == 2
-        assert "credential-" not in caplog.text
-
-    asyncio.run(run())
+    )
+    client.available = True
+    client._session = Session()
+    one, two = await asyncio.gather(
+        client.generate_response([]), client.generate_response([])
+    )
+    assert one == two == "echo [redacted]"
+    assert auth.count == 2
+    assert "credential-" not in caplog.text
 
 
 def test_authentication_failure_is_sanitized_without_retrying_http(caplog):
@@ -816,30 +798,27 @@ def test_sensitive_transport_failure_does_not_expose_credentials(caplog):
     assert "user-secret" not in str(caught.value) + caplog.text
 
 
-def test_policy_deadline_includes_authentication_and_cancellation_propagates():
-    async def run():
-        class HangingAuthentication:
-            async def headers(self):
-                await asyncio.Event().wait()
+async def test_policy_deadline_includes_authentication_and_cancellation_propagates():
+    class HangingAuthentication:
+        async def headers(self):
+            await asyncio.Event().wait()
 
-        client = openai_compat_provider(
-            base_url="https://example.test",
-            model="m",
-            authentication=HangingAuthentication(),
-            policy=ProviderPolicy(max_request_seconds=1),
-        )
-        client.available = True
-        client._session = FakeSession()
-        with pytest.raises(ProviderUnavailableError, match="time limit"):
-            await client.generate_response([])
-        task = asyncio.create_task(client.generate_response([]))
-        await asyncio.sleep(0)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert not client._session.payloads
-
-    asyncio.run(run())
+    client = openai_compat_provider(
+        base_url="https://example.test",
+        model="m",
+        authentication=HangingAuthentication(),
+        policy=ProviderPolicy(max_request_seconds=1),
+    )
+    client.available = True
+    client._session = FakeSession()
+    with pytest.raises(ProviderUnavailableError, match="time limit"):
+        await client.generate_response([])
+    task = asyncio.create_task(client.generate_response([]))
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not client._session.payloads
 
 
 def test_router_initialization_failure_keeps_healthy_alternate_available(caplog):

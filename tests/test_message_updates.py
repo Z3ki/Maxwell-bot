@@ -464,37 +464,34 @@ def test_update_during_hydration_is_not_marked_consumed(monkeypatch):
     assert state["seen_version"] == 2
 
 
-def test_unfetchable_late_embed_wait_propagates_cancellation(monkeypatch):
+async def test_unfetchable_late_embed_wait_propagates_cancellation(monkeypatch):
     from bot_parts import message_updates
     from unittest.mock import AsyncMock
     import pytest
 
-    async def scenario():
-        bot = _bot()
-        message = _message(901, "https://example.test/image.png")
-        entered = asyncio.Event()
+    bot = _bot()
+    message = _message(901, "https://example.test/image.png")
+    entered = asyncio.Event()
 
-        async def wait_for_embed(_seconds):
-            entered.set()
-            await asyncio.Event().wait()
+    async def wait_for_embed(_seconds):
+        entered.set()
+        await asyncio.Event().wait()
 
-        monkeypatch.setattr(
-            message_updates, "asyncio", SimpleNamespace(sleep=wait_for_embed)
-        )
-        continued = AsyncMock()
+    monkeypatch.setattr(
+        message_updates, "asyncio", SimpleNamespace(sleep=wait_for_embed)
+    )
+    continued = AsyncMock()
 
-        async def turn():
-            await bot._wait_for_late_embeds(message, message.content)
-            await continued()
+    async def turn():
+        await bot._wait_for_late_embeds(message, message.content)
+        await continued()
 
-        task = asyncio.create_task(turn())
-        await entered.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        continued.assert_not_awaited()
-
-    asyncio.run(scenario())
+    task = asyncio.create_task(turn())
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    continued.assert_not_awaited()
 
 
 def test_raw_update_does_not_copy_an_inflight_reply_parent():

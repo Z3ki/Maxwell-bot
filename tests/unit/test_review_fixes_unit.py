@@ -51,27 +51,24 @@ def test_typing_release_returns_normally():
     assert asyncio.run(run()) is False
 
 
-def test_typing_release_still_propagates_caller_cancellation():
+async def test_typing_release_still_propagates_caller_cancellation():
     from maxwell.discord.typing_status import ChannelTyping
 
-    async def run():
-        channel = _Channel()
-        status = ChannelTyping(channel)
-        await status.acquire()
-        started = asyncio.Event()
+    channel = _Channel()
+    status = ChannelTyping(channel)
+    await status.acquire()
+    started = asyncio.Event()
 
-        async def releaser():
-            started.set()
-            await status.release()
-            return "finished"
+    async def releaser():
+        started.set()
+        await status.release()
+        return "finished"
 
-        task = asyncio.ensure_future(releaser())
-        await started.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-
-    asyncio.run(run())
+    task = asyncio.ensure_future(releaser())
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 # --------------------------------------------------------------------------
@@ -167,7 +164,7 @@ def test_failed_batch_suppression_falls_back_to_per_row():
 # --------------------------------------------------------------------------
 # shell: an idle reaper with only busy past-idle tenants must yield
 # --------------------------------------------------------------------------
-def test_idle_reaper_yields_while_past_idle_tenant_is_busy(monkeypatch):
+async def test_idle_reaper_yields_while_past_idle_tenant_is_busy(monkeypatch):
     from plugins.shell.impl import ShellTool
 
     name = "maxwell-shell-review-test"
@@ -178,16 +175,13 @@ def test_idle_reaper_yields_while_past_idle_tenant_is_busy(monkeypatch):
     monkeypatch.setattr(ShellTool, "_tenants", {})
     monkeypatch.setattr(ShellTool, "_idle_reaper_task", None)
 
-    async def run():
-        reaper = asyncio.ensure_future(ShellTool._idle_reaper_loop())
-        # A spinning reaper never yields, so this sleep would never return.
-        await asyncio.wait_for(asyncio.sleep(0.05), timeout=2)
-        assert not reaper.done()
-        reaper.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await reaper
-
-    asyncio.run(run())
+    reaper = asyncio.ensure_future(ShellTool._idle_reaper_loop())
+    # A spinning reaper never yields, so this sleep would never return.
+    await asyncio.wait_for(asyncio.sleep(0.05), timeout=2)
+    assert not reaper.done()
+    reaper.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await reaper
 
 
 # --------------------------------------------------------------------------

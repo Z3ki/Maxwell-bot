@@ -218,7 +218,7 @@ def test_rich_message_schema_accepts_json_string_fields_and_buttons():
     )
 
 
-def test_unauthorized_click_does_not_consume_owner_one_shot_action(tmp_path):
+async def test_unauthorized_click_does_not_consume_owner_one_shot_action(tmp_path):
     _bot, manager, _tool, store, seen = _runtime(tmp_path)
     token = store.add({
         "label": "Continue", "prompt": "Continue the task",
@@ -253,24 +253,21 @@ def test_unauthorized_click_does_not_consume_owner_one_shot_action(tmp_path):
             message=SimpleNamespace(content="Continue", embeds=[]),
         )
 
-    async def scenario():
-        other = interaction(99)
-        await callback(other)
-        assert other.response.sent == ["This button belongs to another user."]
-        assert seen == []
-        assert store.get(token)["prompt"] == "Continue the task"
-        owner = interaction(42)
-        await callback(owner)
-        assert owner.response.deferred
-        assert len(seen) == 1
-        repeated = interaction(42)
-        await callback(repeated)
-        assert repeated.response.sent == [
-            "That Maxwell action has expired. Please ask for a new one."
-        ]
-        assert len(seen) == 1
-
-    asyncio.run(scenario())
+    other = interaction(99)
+    await callback(other)
+    assert other.response.sent == ["This button belongs to another user."]
+    assert seen == []
+    assert store.get(token)["prompt"] == "Continue the task"
+    owner = interaction(42)
+    await callback(owner)
+    assert owner.response.deferred
+    assert len(seen) == 1
+    repeated = interaction(42)
+    await callback(repeated)
+    assert repeated.response.sent == [
+        "That Maxwell action has expired. Please ask for a new one."
+    ]
+    assert len(seen) == 1
 
 
 def test_one_shot_claim_is_atomic_for_concurrent_owner_clicks(tmp_path):
