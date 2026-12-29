@@ -7,6 +7,8 @@ cleanup, memory policy, and plugin lifecycle have explicit module boundaries.
 | Layer | Implementation | Role |
 |---|---|---|
 | Discord host | `bot.py` | Composition, gateway and app requests, turn coordination |
+| Application services | `maxwell/` | Storage, controls, Discord context, usage, generated sites and search |
+| Tool support | `tooling/` | Schemas, progress, HTTP, media and permission helpers imported by plugins |
 | Request lifecycle | `message_pipeline.py`, `concurrency_safety.py` | Admission, per-channel ordering, interruption, cleanup |
 | Shared services | `maxwell_core/` | Plugins, registries, prompts, transport helpers, provider protocols, memory policy |
 | Features | `plugins/<feature>/` | Tools, prompts, jobs, hooks, API extras |

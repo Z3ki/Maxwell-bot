@@ -26,6 +26,8 @@ and audit jobs use 3.12.
 | Prompt identity and time | `maxwell_core/transport/context_helpers.py` | Requester scope, live Discord identity, explicit Puerto Rico timestamps |
 | Text attachments | `maxwell_core/transport/attachments.py` | Recognize and decode supported text with bounded output |
 | Tool dispatch and result policy | `maxwell_core/tools/dispatch.py`, `results.py` | Circuit breaker, argument normalization, follow-up and delivery decisions |
+| Tool helpers | `tooling/permissions.py`, `listings.py`, `roles.py` | Discord access checks, visible listings and role ordering |
+| Tool I/O | `tooling/network.py`, `files.py`, `replies.py` | Shared HTTP sessions, downloads, file delivery and reply selection |
 | Provider wire formats | `maxwell_core/providers/` | SSE framing, completion parsing, custom tool buffers, usage, timing, and error rules |
 | Provider requests | `providers.py` | OpenAI-compatible request construction, deadlines, retry and endpoint fallback |
 | Plugin lifecycle | `maxwell_core/plugins/manager.py`, `lifecycle.py` | Setup, dependencies, rollback, teardown, reload, and resource ownership |

@@ -141,7 +141,7 @@ omit = [
     "tests/*",
     ".venv/*",
     "venv/*",
-    # Manual live-API harness, never imported by the runtime.
+    # Offline smoke checks run separately from the application.
     "scripts/deep_test_harness.py",
 ]
 

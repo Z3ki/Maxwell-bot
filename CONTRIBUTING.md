@@ -23,6 +23,10 @@ python -m pip check
 
 ## Checks
 
+For an offline smoke check using just the runtime dependencies, run
+`python scripts/deep_test_harness.py`. It uses temporary storage and does
+not need a Discord account or provider credentials.
+
 Run the relevant checks before opening or updating a pull request:
 
 ```bash
