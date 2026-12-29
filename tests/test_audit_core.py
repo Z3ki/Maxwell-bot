@@ -7,7 +7,7 @@ import pytest
 import sys
 
 
-from process_utils import communicate_process
+from maxwell.process_utils import communicate_process
 from bot import MaxwellBot
 from bot_tools import SendMessageTool
 

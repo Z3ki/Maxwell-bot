@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from bot import MaxwellBot, _current_inbound
 from bot_tools import SendMessageTool
-from typing_status import typing_acquire, typing_release, typing_suspend
+from maxwell.discord.typing_status import typing_acquire, typing_release, typing_suspend
 
 
 class FakeTyping:

@@ -1,8 +1,8 @@
 # Maxwell plugin development
 
 Maxwell loads features from `plugins/<name>/`. Adding a tool, prompt slice,
-scheduled job, or hook does **not** require editing `bot.py`, `tool_schemas.py`,
-or `control_defaults.py`.
+scheduled job, or hook does **not** require editing `bot.py`, `tooling/schemas.py`,
+or `maxwell/control_defaults.py`.
 
 Python plugins run **in-process**. A manifest permission is an operator
 declaration and a runtime check, not a sandbox. Do not install untrusted

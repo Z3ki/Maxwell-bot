@@ -5,14 +5,14 @@ from types import SimpleNamespace
 import jsonschema
 import pytest
 
-import provider_limits
+from maxwell import provider_limits
 from api.state import _sanitize_control
 from bot import _current_request_provider
 from config import Config, _int_env
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from maxwell_core.providers.models import ProviderResult
 from plugins.maxwell_extras.task_workers import DelegateTaskTool
-from provider_limits import (
+from maxwell.provider_limits import (
     WORKER_TIMEOUT_DEFAULT_SECONDS,
     WORKER_TIMEOUT_MAX_SECONDS,
     request_timeout_seconds,

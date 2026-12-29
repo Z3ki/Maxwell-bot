@@ -445,7 +445,7 @@ def test_files_note_mentions_kept_and_unsent():
 def test_privacy_deletion_wipes_storage_and_schedules(tmp_path):
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     from plugins.schedules.store import ScheduleStore
-    from privacy_data import delete_data
+    from maxwell.privacy_data import delete_data
 
     storage = UserStorage(
         tmp_path / "plugins/user_storage", plan_lookup=lambda uid: "premium"

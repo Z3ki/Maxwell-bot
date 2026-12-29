@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 from .links import DashboardError
 

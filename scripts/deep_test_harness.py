@@ -1,29 +1,12 @@
 #!/usr/bin/env python3
-"""Maxwell Deep Testing Harness.
-
-A comprehensive, automated deep-testing harness covering every feature, tool,
-subsystem, API, database, provider, engine, and security guardrail in Maxwell.
-
-Features tested:
-  1. Config & Environment System (Tri-state feature resolution, system binaries)
-  2. Providers & LLM Engine (Completions, fallbacks, tool parsing, recovery, streaming)
-  3. Tool Registry & Schemas (All tools registration, ENABLE_* gates, schema validity)
-  4. Shell Engine (Sandboxing, commands, limits)
-  5. RAG Vector Memory & Context Budgeting (SQLite vector DB, similarity, entity memory, tier budget)
-  6. Autonomy Engine & Turn-Taking (4 stages, 8 room states, floor verdicts, blacklists, solo)
-  7. Chess Engine & Board Mechanics (SAN/UCI, alpha-beta negamax, FEN, image rendering)
-  8. Sites & Backend Datastores (Site building, KV store, append lists, container lifecycle)
-  9. X (Twitter) Client (Backends fallback, rate limits, GraphQL, mention poller)
- 11. Security Guardrails & Response Guard (Taint gates, repetition scrubbing, echo loops, code safety)
- 12. API Server & Dashboard Controls (HTTP Basic auth, login, /api/control clamping, RAG endpoints)
- 13. Concurrency Safety & Discord Slash Commands
-"""
+"""Run offline smoke checks for the bot, providers, tools and storage."""
 
 import asyncio
 import dataclasses
 import json
 import logging
 import os
+from pathlib import Path
 import shutil
 import sys
 import tempfile
@@ -37,17 +20,17 @@ import chess
 # Suppress noisy logs during test run
 logging.basicConfig(level=logging.ERROR)
 
-# Import Maxwell modules
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
 import providers  # noqa: E402
-import tool_schemas  # noqa: E402
-import tool_registry  # noqa: E402
+from tooling import schemas as tool_schemas  # noqa: E402
+from tooling import reasoning as tool_registry  # noqa: E402
 import bot_tools  # noqa: E402
-import chess_game  # noqa: E402
-import site_backend  # noqa: E402
+from tooling import chess_game  # noqa: E402
+from maxwell.sites import backend as site_backend  # noqa: E402
 import concurrency_safety  # noqa: E402
 from plugins.maxwell_extras.command_suite import command_definitions  # noqa: E402
-from usage_commands import command_help_text  # noqa: E402
+from maxwell.usage.commands import command_help_text  # noqa: E402
 
 
 @dataclasses.dataclass
@@ -504,7 +487,7 @@ class DeepTestHarness:
                 print(f"  ❌ [{f.suite}] {f.name}")
                 print(f"     {f.error}\n")
         else:
-            print("\n\033[1;32mALL 13 TEST SUITES PASSED CLEANLY!\033[0m")
+            print("\n\033[1;32mALL TEST SUITES PASSED!\033[0m")
 
         self.cleanup()
         return len(failed) == 0

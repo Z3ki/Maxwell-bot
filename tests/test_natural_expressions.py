@@ -9,7 +9,7 @@ import discord
 import pytest
 
 from bot import MaxwellBot, _sanitize_visible_reply, _tool_results_need_followup
-from discord_expressions import (
+from maxwell.discord.expressions import (
     available_emojis,
     available_stickers,
     cannot_send,
@@ -28,8 +28,8 @@ from plugins.discord_messages.impl import (
     _download_gif,
 )
 from plugins.maxwell_extras.visible_output_guard import tool_result_is_visible
-from tool_schemas import build_openai_tools
-from tool_progress import ToolProgress
+from tooling.schemas import build_openai_tools
+from tooling.progress import ToolProgress
 
 
 class Emoji:

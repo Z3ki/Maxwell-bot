@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import aiohttp
 
-from site_test import _cdp_session
+from maxwell.sites.browser import _cdp_session
 
 
 class InterceptedNavigation:

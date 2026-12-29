@@ -9,7 +9,11 @@ import pytest
 
 from bot import MaxwellBot
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-from user_install import DISCORD_MESSAGE_LIMIT, UserInstallSession, _split_for_note
+from maxwell.discord.user_install import (
+    DISCORD_MESSAGE_LIMIT,
+    UserInstallSession,
+    _split_for_note,
+)
 
 
 class Followup:
@@ -121,7 +125,7 @@ def test_split_for_note_hard_cuts_unbroken_text():
 
 
 def test_note_survives_plugin_send_wrappers(tmp_path):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     seen = []
 
@@ -146,7 +150,7 @@ def test_note_survives_plugin_send_wrappers(tmp_path):
 
 
 def test_note_survives_an_empty_wrapper_rebuild(tmp_path):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     ui.unwrap_session_send("not_registered")  # rebuilds the chain
     session, interaction = _session(tmp_path)

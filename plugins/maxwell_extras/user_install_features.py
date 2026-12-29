@@ -12,7 +12,7 @@ from typing import Any
 
 import discord
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 MESSAGE_EXPLAIN = "Explain"
 MESSAGE_FACT_CHECK = "Fact-check"

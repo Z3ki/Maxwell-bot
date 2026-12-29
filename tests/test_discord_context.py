@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from bot import MaxwellBot
-from tool_schemas import RESULT_TOOL_NAMES, result_contract
+from tooling.schemas import RESULT_TOOL_NAMES, result_contract
 from utils import (
     _attachment_annotation,
     _compact_attachments_note,

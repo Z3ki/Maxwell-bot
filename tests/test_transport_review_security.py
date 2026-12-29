@@ -11,8 +11,8 @@ from maxwell_core.transport.output_safety import (
     _sanitize_visible_reply,
     strip_tool_payload_leaks,
 )
-from tool_progress import ToolProgress
-from typing_status import ChannelTyping
+from tooling.progress import ToolProgress
+from maxwell.discord.typing_status import ChannelTyping
 
 
 @pytest.mark.parametrize("reverse", [False, True])

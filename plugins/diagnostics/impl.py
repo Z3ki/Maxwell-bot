@@ -34,7 +34,7 @@ class UsageTool(Tool):
         )
 
     async def execute(self, message: Message, **kwargs) -> str:
-        from usage_commands import usage_text_for
+        from maxwell.usage.commands import usage_text_for
 
         author = getattr(message, "author", None) or getattr(message, "user", None)
         user_id = str(getattr(author, "id", "") or "")

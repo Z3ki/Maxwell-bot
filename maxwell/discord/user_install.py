@@ -658,7 +658,7 @@ async def snapshot_channel_history(
                         history = getattr(channel, "history", None)
             if not callable(history):
                 return []
-            from context_hydration import requester_can_read_history
+            from maxwell.discord.context_hydration import requester_can_read_history
 
             # Bot-token history must not expose messages the requester cannot read.
             if not requester_can_read_history(interaction, channel):
@@ -810,7 +810,7 @@ class UserInstallChannelAdapter:
         return await self._session.send(content=content, file=file, **kwargs)
 
     def _history_allowed(self) -> bool:
-        from context_hydration import requester_can_read_history
+        from maxwell.discord.context_hydration import requester_can_read_history
 
         return requester_can_read_history(
             self._session.interaction, self._real or self
@@ -887,7 +887,7 @@ def _with_policy_notice(inner):
                 # Never mark the one-time note as shown when it was not.
                 self._policy_notice_done = False
                 with contextlib.suppress(Exception):
-                    from privacy import release_notice
+                    from maxwell.privacy import release_notice
 
                     user = getattr(self.interaction, "user", None)
                     await asyncio.to_thread(
@@ -937,7 +937,7 @@ class UserInstallSession:
         bot = getattr(self.interaction, "client", None)
         if bot is None:
             return content
-        from privacy import _ephemeral_notice, maybe_notice
+        from maxwell.privacy import _ephemeral_notice, maybe_notice
 
         token = _ephemeral_notice.set(True)
         try:
@@ -1258,7 +1258,7 @@ async def handle_user_install_interaction(bot: Any, interaction: Any) -> bool:
     data_dir = getattr(getattr(bot, "config", None), "DATA_DIR", None)
     if data_dir is not None and command_name in USER_INSTALL_NAMES:
         try:
-            from usage_metrics import record_event
+            from maxwell.usage.metrics import record_event
             record_event(
                 data_dir, "command", name=command_name,
                 user_id=getattr(getattr(interaction, "user", None), "id", None),
@@ -1361,7 +1361,7 @@ async def handle_user_install_interaction(bot: Any, interaction: Any) -> bool:
     on_message = getattr(bot, "on_message", None)
 
     async def run_turn(message=message):
-        from privacy import maybe_notice
+        from maxwell.privacy import maybe_notice
 
         # Public replies cannot keep an ephemeral follow-up: Discord deletes
         # it as soon as the answer lands. DM that one notice instead.

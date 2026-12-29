@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import tool_progress  # noqa: E402
+from tooling import progress as tool_progress  # noqa: E402
 
 
 class FakeChannel:

@@ -8,7 +8,7 @@ import pytest
 
 import bot as bot_module
 from bot import MaxwellBot, _current_inbound
-from discord_media import (
+from maxwell.discord.media import (
     clean_media_url,
     discord_attachment_key,
     discord_message_link,
@@ -354,7 +354,7 @@ def test_oversized_embed_is_not_retried(monkeypatch):
 
 
 def test_history_timeout_keeps_the_rows_already_received(monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     async def run():
         class Channel:

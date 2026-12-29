@@ -2,7 +2,7 @@
 
 import re
 
-from tool_schemas import (
+from tooling.schemas import (
     RESULT_TOOL_NAMES,
     returns_result as tool_schemas_returns_result,
 )
@@ -97,7 +97,7 @@ def _tts_result(result: str) -> bool:
 
 
 def _tool_results_need_followup(tool_results: list[str]) -> bool:
-    from discord_expressions import social_result_is_terminal
+    from maxwell.discord.expressions import social_result_is_terminal
     if any(social_result_is_terminal(r) for r in tool_results):
         return False
     # First pass: does the batch contain anything that needs a model turn

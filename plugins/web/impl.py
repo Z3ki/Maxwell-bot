@@ -8,14 +8,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-import usage_metrics
+from maxwell.usage import metrics as usage_metrics
 
 from tooling import helpers as _helpers
 from tools import Tool
-from discord_media import clean_media_url
-from web_references import record_web_search_hits
-from web_search import SearchService
-from web_page_text import extract_page_text
+from maxwell.discord.media import clean_media_url
+from maxwell.web.references import record_web_search_hits
+from maxwell.web.search import SearchService
+from maxwell.web.page_text import extract_page_text
 
 # Mechanical split: the original classes used the bot_tools module globals.
 # Bind every helper/name here so execute() bodies keep working unchanged.
@@ -315,7 +315,7 @@ class FetchUrlTool(Tool):
                 )
             return "Error: URL contains video media, not readable text; use see_video"
         if mime.startswith("audio/") or url_ext in SeeVideoTool.AUDIO_EXTS:
-            from control_defaults import audio_input_enabled
+            from maxwell.control_defaults import audio_input_enabled
 
             if not audio_input_enabled(self.bot):
                 return (

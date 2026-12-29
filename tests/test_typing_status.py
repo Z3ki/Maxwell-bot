@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from typing_status import (
+from maxwell.discord.typing_status import (
     status_for,
     typing_acquire,
     typing_release,

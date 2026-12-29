@@ -13,10 +13,10 @@ from maxwell_core.providers.factory import openai_compat_provider
 from maxwell_core.providers.models import ProviderPolicy, ProviderResult
 from plugins.maxwell_extras.byok import CredentialVault, parse_model_support
 from plugins.maxwell_extras.worker_providers import select_worker_provider
-from premium_access import current_plan
-from privacy_data import delete_data
+from maxwell.premium_access import current_plan
+from maxwell.privacy_data import delete_data
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-from provider_limits import (
+from maxwell.provider_limits import (
     LIVE_TURN_TIMEOUT_DEFAULT_SECONDS,
     request_turn_timeout_seconds,
     worker_timeout_seconds,
@@ -606,7 +606,7 @@ def test_credentials_delete_racing_an_inflight_writer_cannot_resurrect_key(
 ):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    import privacy
+    from maxwell import privacy
 
     bot, _, _, _ = setup(tmp_path)
     vault, _ = routes(bot, tmp_path)

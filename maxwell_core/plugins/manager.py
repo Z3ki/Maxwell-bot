@@ -37,7 +37,7 @@ from maxwell_core.services import ServiceContainer
 from maxwell_core.tools.registry import ToolRegistry, set_global_registry
 from maxwell_core.tools.publication import publish_plugin_tools
 from maxwell_core.tools.spec import platform_allowed
-from runtime_lifecycle import begin_inflight, end_inflight
+from maxwell.runtime_lifecycle import begin_inflight, end_inflight
 
 logger = logging.getLogger("maxwell.plugins")
 

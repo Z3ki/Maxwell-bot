@@ -31,7 +31,7 @@ The points below summarize the migration and remaining architectural work.
 - Remote URL plugin install still requires a local path/zip the owner already
   trusts. Workbench covers generated local code. Manifests should set
   `requires_restart` when binary deps change.
-- `conversation_memory.py` is the live SQLite history service; plugins should
+- `maxwell/conversation_memory.py` is the live SQLite history service; plugins should
   take it from `ctx.service("memory")`. Legacy RAG/graph modules are offline only.
 
 `bot.py` still has `_setup_tools`, but it loads the plugin host rather than

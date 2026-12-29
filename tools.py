@@ -42,7 +42,7 @@ class Tool(ABC):
         if isinstance(declared, dict) and declared.get("type") == "object":
             return declared
         try:
-            from tool_schemas import TOOL_PARAMETERS
+            from tooling.schemas import TOOL_PARAMETERS
 
             schema = TOOL_PARAMETERS.get(self.get_name())
             if isinstance(schema, dict):

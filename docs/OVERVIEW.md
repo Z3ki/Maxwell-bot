@@ -19,7 +19,7 @@ Discord bot / app commands
         │
         ├── plugins/<feature>/     tools, hooks, prompt slices
         ├── providers.py           OpenAI-compatible adapter
-        ├── conversation_memory.py scoped SQLite history
+        ├── maxwell/              application services and storage
         └── api/                   authenticated operator and generated-site APIs
 ```
 
@@ -28,28 +28,30 @@ Discord bot / app commands
 | Path | Current role |
 |---|---|
 | `bot.py` | Discord client, message ingestion, multimodal handling, tool-call loop, command handling, delivery/reliability integration. |
+| `bot_parts/` | Discord bot mixins and shared turn state. |
+| `maxwell/` | Runtime services shared by the bot, API and plugins. The `discord/`, `sites/`, `usage/` and `web/` subpackages group each feature with its dependencies. |
 | `maxwell_core/` | Plugin host, tool registry, prompt manager, hook bus, service container. |
 | `plugins/` | Feature packages (Discord tools, web, sites, chess, extras, …). |
 | `plugin_manager.py` | Compatibility façade over `maxwell_core`. |
 | `config.py` | Loads `.env`, validates core settings, resolves optional feature flags. |
 | `providers.py` | OpenAI-compatible chat/streaming provider client, endpoint normalization, retries/fallbacks. |
-| `bot_tools.py`, `tool_registry.py`, `tool_schemas.py`, `tools.py` | Compatibility re-exports, reasoning traces, and schema helpers. Implementations live in `plugins/*/impl.py`. |
-| `conversation_memory.py` | Scoped recent conversation history, queried directly from SQLite without vectors or embedding requests. |
-| `knowledge_graph.py` | SQLite site/code graph, refreshed when generated sites are created, edited, or deleted (`knowledge_graph_enabled`). No vectors or embedding calls. |
-| `context_budget.py` | Prompt/context budget helpers. |
+| `bot_tools.py`, `tooling/reasoning.py`, `tooling/schemas.py`, `tools.py` | Compatibility re-exports, reasoning traces, and schema helpers. Implementations live in `plugins/*/impl.py`. |
+| `maxwell/conversation_memory.py` | Scoped recent conversation history, queried directly from SQLite without vectors or embedding requests. |
+| `maxwell/sites/knowledge_graph.py` | SQLite site/code graph, refreshed when generated sites are created, edited, or deleted (`knowledge_graph_enabled`). No vectors or embedding calls. |
+| `maxwell_core/context_budget.py` | Prompt/context budget helpers. |
 | `message_pipeline.py` | Message-processing pipeline helpers. |
-| `user_install.py` | Discord user-install/app-command and context-menu support. |
+| `maxwell/discord/user_install.py` | Discord user-install/app-command and context-menu support. |
 | `plugins/maxwell_extras/` | Owner control panel, app-command progress, rich `/maxwell` output. |
 | `api/api_server.py`, `api/state.py`, `api/storage.py` | Authenticated operator API, generated-site APIs, sanitized controls, persisted admin state. |
 | `plugins/user_storage/`, `api/user_content.py` | Premium per-user storage (mounted at `/storage` in the shell sandbox) and the public `/u/<handle>/` folder served from it. |
 | `plugins/schedules/` | Premium scheduled prompts (`schedule` tool, repeating cron or one-time `at`) and the runner that wakes Maxwell for them. |
 | `plugins/web_dashboard/`, `api/dashboard*.py`, `web/dashboard/` | `/dashboard` sign-in links and the user settings dashboard (preferences, AI connection, files, schedules, servers). |
 | `web/` | Static public landing page, guide, contact, terms, privacy, dashboard, and assets; no operator admin frontend. |
-| `site_server.py`, `site_backend.py` | Generated-site serving/backend runtime integration. |
-| `site_validate.py` | Static checks for generated pages and apps (syntax, missing files, empty entrypoints, unwired controls) and the on-demand `site_guide` playbook. |
+| `maxwell/sites/server.py`, `maxwell/sites/backend.py` | Generated-site serving/backend runtime integration. |
+| `maxwell/sites/validate.py` | Static checks for generated pages and apps (syntax, missing files, empty entrypoints, unwired controls) and the on-demand `site_guide` playbook. |
 | `docker/` | Bot image (`maxwell.Dockerfile`), shell sandbox, and site-runtime images. |
 | `docker-compose.yml` | Linux Compose file (host network). `docker-compose.bridge.yml` is the Docker Desktop variant. |
-| `discord_threads.py` | Discord thread create/control tools and the brief injected into thread turns. |
+| `maxwell/discord/threads.py` | Discord thread create/control tools and the brief injected into thread turns. |
 | `doctor.py` | Installation/configuration report; `--probe` calls the configured endpoints. |
 | `requirements.txt` | Core Python packages required to start Maxwell. |
 | `requirements-optional.txt` | Optional dependency manifest; the keyless `ddgs` search fallback is in `requirements.txt`. |
@@ -60,7 +62,7 @@ Historical host/PM2 files may remain for compatibility/migration, but Docker is 
 
 `native_tool_calls` is enabled by default in current runtime controls. When the provider supports OpenAI-style tool calls, Maxwell uses the provider's structured `tool_calls`. A compatibility path remains for models/endpoints that do not produce native calls correctly.
 
-Plugins register tools through `maxwell_core`. Schemas are normalized in `tool_schemas.py`, and the host dispatches calls through the live registry. Multi-step work runs within the active user request. Premium accounts can also hand work to detached workers with `delegate_task` (`plugins/maxwell_extras/task_jobs.py`); files a worker reports are copied to `/storage/jobs/<id>/` so they outlive the sandbox's idle reset. Plugin timers handle ordinary maintenance such as reminder delivery and Premium schedules.
+Plugins register tools through `maxwell_core`. Schemas are normalized in `tooling/schemas.py`, and the host dispatches calls through the live registry. Multi-step work runs within the active user request. Premium accounts can also hand work to detached workers with `delegate_task` (`plugins/maxwell_extras/task_jobs.py`); files a worker reports are copied to `/storage/jobs/<id>/` so they outlive the sandbox's idle reset. Plugin timers handle ordinary maintenance such as reminder delivery and Premium schedules.
 
 Tools marked destructive, including `shell`, are blocked when the current turn has been tainted by fetched/web content unless the operator disables the taint gate. A new user turn starts clean; there is no manual confirmation command to override a tainted destructive action. Shell additionally requires the configured per-tenant sandbox.
 
@@ -95,7 +97,7 @@ Owner/admin identity comes from configured admin IDs such as `MAXWELL_OWNER_IDS`
 
 ## Runtime controls
 
-Defaults live in `control_defaults.py`; persisted overrides live in `DATA_DIR/bot_control.json`.
+Defaults live in `maxwell/control_defaults.py`; persisted overrides live in `DATA_DIR/bot_control.json`.
 
 Important groups include:
 

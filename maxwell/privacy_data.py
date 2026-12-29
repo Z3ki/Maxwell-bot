@@ -10,8 +10,8 @@ from pathlib import Path
 import sqlite3
 import time
 
-from conversation_memory import _delete_author_rows, delete_author_content_file
-from privacy import retention_days
+from maxwell.conversation_memory import _delete_author_rows, delete_author_content_file
+from maxwell.privacy import retention_days
 from utils import FileLock, _atomic_json_write_sync
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def delete_data(root, user_id, preferences, *, sessions=None):
             )
 
     run("consents", lambda: preferences.consents.delete(uid))
-    from usage_metrics import delete_user as delete_usage_metrics
+    from maxwell.usage.metrics import delete_user as delete_usage_metrics
     run("usage_metrics", lambda: delete_usage_metrics(root, uid))
     agent_path = extra / "task_agents.sqlite3"
     if agent_path.is_file():

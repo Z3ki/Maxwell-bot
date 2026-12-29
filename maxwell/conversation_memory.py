@@ -18,7 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from maxwell_core.memory.scope import MemoryRequester, _decode_metadata, _has_requester
-from media_payloads import sanitize_media_memory
+from maxwell.discord.media_payloads import sanitize_media_memory
 
 def _is_tool_metadata(meta: dict) -> bool:
     return bool(meta.get("is_tool") or meta.get("tool_name"))
@@ -175,7 +175,7 @@ def _delete_author_rows(db, author_id: str) -> dict:
             profiles = db.execute(
                 "DELETE FROM user_entities WHERE user_id=?", (uid,)
             ).rowcount
-        from knowledge_graph import delete_author_graph
+        from maxwell.sites.knowledge_graph import delete_author_graph
 
         graph = delete_author_graph(db, uid)
         db.execute("COMMIT")

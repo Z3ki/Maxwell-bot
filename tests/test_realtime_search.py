@@ -10,7 +10,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from bot_tools import WebSearchTool
-from web_search import SearchHTTPError, SearchService, normalize_hit
+from maxwell.web.search import SearchHTTPError, SearchService, normalize_hit
 
 
 HIT = {
@@ -164,7 +164,7 @@ def test_searxng_primary_and_timeout_clamping():
 def test_compatibility_helper_uses_configured_providers(monkeypatch):
     from config import Config
     from tooling.helpers import _web_search_collect
-    import web_search
+    from maxwell.web import search as web_search
 
     captured = {}
 
@@ -195,8 +195,8 @@ def test_compatibility_helper_uses_configured_providers(monkeypatch):
 
 @pytest.mark.parametrize("cancelled", [False, True])
 def test_search_metrics_exclude_query_and_preserve_cancellation(monkeypatch, tmp_path, cancelled):
-    import usage_metrics
-    from web_search import SearchResult
+    from maxwell.usage import metrics as usage_metrics
+    from maxwell.web.search import SearchResult
 
     events = []
     monkeypatch.setattr(usage_metrics, "record_event", lambda *args, **fields: events.append((args, fields)))
@@ -506,7 +506,7 @@ def test_invalid_or_non_public_hits_are_not_evidence(url):
 
 def test_model_search_instruction_preserves_generation_first_behavior():
     from bot import MaxwellBot
-    from web_references import WEB_REFERENCE_INSTRUCTION
+    from maxwell.web.references import WEB_REFERENCE_INSTRUCTION
 
     assert not hasattr(MaxwellBot, "_run_preflight_web_search")
     assert not hasattr(MaxwellBot, "_automatic_web_search_query")
@@ -548,7 +548,7 @@ def test_disabled_scraper_never_runs_after_http_failure(failure):
 def test_helper_passes_scraper_setting(monkeypatch, fallback):
     from config import Config
     from tooling.helpers import _web_search_collect
-    import web_search
+    from maxwell.web import search as web_search
 
     captured = {}
 
@@ -576,7 +576,7 @@ def test_helper_passes_scraper_setting(monkeypatch, fallback):
     ],
 )
 def test_plugin_empty_and_error_messages(hits, errors, expected):
-    from web_search import SearchResult
+    from maxwell.web.search import SearchResult
 
     class Service:
         async def search(self, *args, **kwargs):
@@ -677,7 +677,7 @@ def guarded(name, *args, **kwargs):
         raise AssertionError("unexpected import: " + name)
     return original(name, *args, **kwargs)
 builtins.__import__ = guarded
-import web_search
+from maxwell.web import search as web_search
 import tooling.helpers
 import bot_tools
 """

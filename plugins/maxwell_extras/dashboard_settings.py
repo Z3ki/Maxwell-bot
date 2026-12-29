@@ -6,7 +6,7 @@ import json
 from contextlib import ExitStack
 from pathlib import Path
 
-from control_defaults import GUILD_CAPABILITIES
+from maxwell.control_defaults import GUILD_CAPABILITIES
 from utils import FileLock, _atomic_json_write_sync
 
 

@@ -18,24 +18,24 @@ from typing import Any, Protocol
 import discord
 
 from maxwell_core.prompts.history import _reply_relation_bit
-from context_budget import BudgetPlan, fit_lines
-from control_defaults import DEFAULT_CONTROL, audio_input_enabled
-from discord_threads import is_discord_thread
-from identity import process_name
+from maxwell_core.context_budget import BudgetPlan, fit_lines
+from maxwell.control_defaults import DEFAULT_CONTROL, audio_input_enabled
+from maxwell.discord.threads import is_discord_thread
+from maxwell.identity import process_name
 from tooling.helpers import (
     _guild_access_line,
     _guild_room_context,
     _permission_context_line,
     _user_access_line,
 )
-from user_install import is_user_install_message, merge_user_install_history
-from context_hydration import (
+from maxwell.discord.user_install import is_user_install_message, merge_user_install_history
+from maxwell.discord.context_hydration import (
     hydration_value,
     is_pointer_only,
     message_text_without_mentions,
     requester_can_read_history,
 )
-from message_revisions import append_revision_annotation, combine_revision
+from maxwell.discord.message_revisions import append_revision_annotation, combine_revision
 from utils import _safe_int, render_discord_context_text
 from maxwell_core.transport.context_helpers import (
     CONTEXT_TIMEZONE,
@@ -45,7 +45,7 @@ from maxwell_core.transport.context_helpers import (
     _live_self_name,
     _memory_requester_for,
 )
-from conversation_memory import aligned_history_keep
+from maxwell.conversation_memory import aligned_history_keep
 from .protocols import MAXWELL_BASE_KNOWLEDGE, DISCORD_CHAT_PROTOCOL
 from .history import canonical_history, compact_media_annotations, history_text, speaker_key
 
@@ -314,7 +314,7 @@ class ConversationPromptBuilder:
             )
 
         if host._control.get("emoji_context_enabled", True):
-            from discord_expressions import available_emojis, available_stickers
+            from maxwell.discord.expressions import available_emojis, available_stickers
             emojis = available_emojis(host, message.guild)
             stickers = available_stickers(host, message.guild)
             parts = []

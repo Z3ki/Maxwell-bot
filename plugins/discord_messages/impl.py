@@ -4,13 +4,13 @@ Moved out of the historical bot_tools.py monolith. Shared helpers live in
 ``tooling.helpers``.
 """
 from __future__ import annotations
-from generated_artifacts import generated_file
+from tooling.generated_artifacts import generated_file
 
 from types import SimpleNamespace
 
 from tooling import helpers as _helpers
 from tools import Tool
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 
 # Mechanical split: the original classes used the bot_tools module globals.
 # Bind every helper/name here so execute() bodies keep working unchanged.
@@ -19,7 +19,7 @@ for _name in dir(_helpers):
         continue
     globals().setdefault(_name, getattr(_helpers, _name))
 del _name
-from discord_account import application_client_id, bot_oauth_install_urls
+from maxwell.discord.account import application_client_id, bot_oauth_install_urls
 
 
 class ReactTool(Tool):
@@ -50,7 +50,7 @@ class ReactTool(Tool):
         raw = str(emoji or "").strip()
         if not raw:
             return "Error: emoji parameter is required"
-        from discord_expressions import channel_permissions, custom_emoji_id, resolve_custom_emoji
+        from maxwell.discord.expressions import channel_permissions, custom_emoji_id, resolve_custom_emoji
 
         guild = getattr(message, "guild", None)
         eid = custom_emoji_id(raw)
@@ -108,7 +108,7 @@ class ListExpressionsTool(Tool):
         return "List current-server/application emojis and official Discord stickers, including animated formats. Optional query filters names. Other servers' assets are excluded."
 
     async def execute(self, message: Message, query: str = "", **kwargs) -> str:
-        from discord_expressions import available_emojis, available_emoji_codes, available_stickers
+        from maxwell.discord.expressions import available_emojis, available_emoji_codes, available_stickers
 
         guild = getattr(message, "guild", None)
         needle = str(query or "").strip().lower()
@@ -328,7 +328,7 @@ class SendGifTool(Tool):
     ) -> str:
         import io
 
-        from discord_expressions import (
+        from maxwell.discord.expressions import (
             cannot_send,
             channel_permissions,
             mark_send_unavailable,
@@ -868,7 +868,7 @@ class SendMessageTool(Tool):
                 target_channel = ch
                 reply = False
 
-            from discord_expressions import cannot_send, mark_send_unavailable
+            from maxwell.discord.expressions import cannot_send, mark_send_unavailable
             if target_channel == getattr(message, "channel", None) and cannot_send(message, self.bot):
                 return "Error: cannot send here; use react or no_response instead"
             guild = getattr(target_channel, "guild", None)
@@ -2005,7 +2005,7 @@ class NoResponseTool(Tool):
             return "__NO_RESPONSE__"
         directed = getattr(self.bot, "_directly_addressed", None)
         control = getattr(self.bot, "_control", None) or {}
-        from discord_expressions import cannot_send
+        from maxwell.discord.expressions import cannot_send
         if (
             reason != "user_requested_silence"
             and not cannot_send(message, self.bot)

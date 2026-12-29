@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from jsonschema import validate, ValidationError
 
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from plugins.maxwell_extras import command_suite
 from plugins.maxwell_extras.byok import CredentialVault
 from plugins.maxwell_extras.config_tools import (

@@ -21,7 +21,7 @@ import re
 import shlex
 import shutil
 import socket
-import site_routes
+from maxwell.sites import routes as site_routes
 import tempfile
 import time
 import traceback
@@ -40,12 +40,12 @@ import uuid
 import discord
 from discord import Activity, File, Message, Status
 from tools import Tool
-from control_defaults import parse_bool
-from process_utils import communicate_process
-from identity import identity_values, process_name
-import site_backend
-import site_server
-import site_test
+from maxwell.control_defaults import parse_bool
+from maxwell.process_utils import communicate_process
+from maxwell.identity import identity_values, process_name
+from maxwell.sites import backend as site_backend
+from maxwell.sites import server as site_server
+from maxwell.sites import browser as site_test
 from utils import (  # single source of truth, fd-safe
     FileLock,
     _atomic_json_write_sync,
@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 try:  # noqa: E402
     import chess as _chess  # noqa: F401
 
-    from chess_game import (
+    from tooling.chess_game import (
         ChessManager as _ChessManager,
         annotate_legal_moves as _chess_annotate_legal_moves,
         choose_bot_move as _chess_choose_bot_move,
@@ -3527,7 +3527,7 @@ def site_expiry_label(entry: dict, control: dict) -> str:
 def _site_graph_note(bot, slug: str, *, refresh: bool = True) -> str:
     """One-line route graph for tool results. Never raises into the tool."""
     try:
-        from knowledge_graph import graph_from_bot, refresh_site
+        from maxwell.sites.knowledge_graph import graph_from_bot, refresh_site
 
         if refresh:
             note = refresh_site(bot, slug)
@@ -3910,7 +3910,7 @@ async def _web_search_collect(
 ) -> tuple[list[dict[str, str]], list[str]]:
     """Compatibility entry point; runtime tools reuse their SearchService."""
     from config import Config
-    from web_search import SearchService
+    from maxwell.web.search import SearchService
 
     service = SearchService(
         searxng_url=Config.SEARXNG_URL,
@@ -4952,7 +4952,7 @@ def _report_context_lines(message) -> list[str]:
 
 def _redact_report_text(text: str) -> str:
     try:
-        from diagnostics_safety import redact_diagnostics
+        from maxwell.diagnostics_safety import redact_diagnostics
 
         return redact_diagnostics(str(text or ""))
     except Exception:

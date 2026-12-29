@@ -1,6 +1,6 @@
 """Tests for new-channel / ticket-channel detection and greetings."""
 
-import channel_watch
+from maxwell.discord import channel_watch
 
 
 def test_ticket_signals():

@@ -10,7 +10,7 @@ import pytest
 
 from api.state import _sanitize_control
 from bot import MaxwellBot
-from control_defaults import DEAD_CONTROL_KEYS, DEFAULT_CONTROL, KNOWN_TOOLS
+from maxwell.control_defaults import DEAD_CONTROL_KEYS, DEFAULT_CONTROL, KNOWN_TOOLS
 
 
 class _Provider:

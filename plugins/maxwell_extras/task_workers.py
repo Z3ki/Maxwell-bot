@@ -16,7 +16,7 @@ from maxwell_core.providers.errors import (
     ProviderUnavailableError,
 )
 from tools import Tool
-from provider_limits import (
+from maxwell.provider_limits import (
     WORKER_TIMEOUT_MAX_SECONDS,
     request_timeout_seconds,
     worker_job_timeout_seconds,
@@ -191,7 +191,7 @@ def _provider_secrets(provider) -> tuple[str, ...]:
 
 def _sanitize(text: str, secrets=()) -> str:
     """Strip credentials, URL paths/queries and userinfo from diagnostic text."""
-    from diagnostics_safety import redact_diagnostics
+    from maxwell.diagnostics_safety import redact_diagnostics
 
     for secret in secrets:
         text = text.replace(secret, "[redacted]")
@@ -277,7 +277,7 @@ class DelegateTaskTool(Tool):
         self._active = 0
 
     def get_description(self):
-        from premium_access import subagents_require_premium
+        from maxwell.premium_access import subagents_require_premium
 
         opening = (
             "Premium: hand substantial work to a subagent."
@@ -300,7 +300,7 @@ class DelegateTaskTool(Tool):
         )
 
     async def _eligible(self, message):
-        from premium_access import subagents_require_premium
+        from maxwell.premium_access import subagents_require_premium
 
         uid = str(getattr(getattr(message, "author", None), "id", ""))
         if not uid.isdecimal():
@@ -353,7 +353,7 @@ class DelegateTaskTool(Tool):
             _log_failure("entitlement check", exc)
             return "refused: Premium entitlement or privacy state could not be verified"
         if not eligible:
-            from premium_access import subagents_require_premium
+            from maxwell.premium_access import subagents_require_premium
 
             if subagents_require_premium(self.bot):
                 return "refused: this feature requires an operator-granted Premium plan and a current request"
@@ -541,7 +541,7 @@ class DelegateTaskTool(Tool):
 
     async def _worker(self, message, task, provider, execution_lock):
         from bot import MaxwellBot, _current_request_provider
-        from tool_schemas import build_openai_tools
+        from tooling.schemas import build_openai_tools
 
         token = _inside_worker.set(True)
         personal = bool(
@@ -663,7 +663,7 @@ class DelegateTaskTool(Tool):
                         raise asyncio.CancelledError
                     job.steps += 1
                 if not await self._eligible(message):
-                    from premium_access import subagents_require_premium
+                    from maxwell.premium_access import subagents_require_premium
 
                     return {
                         "kind": task["kind"],
@@ -829,7 +829,7 @@ class DelegateTaskTool(Tool):
                     except Exception as exc:
                         _log_failure(f"tool {name}", exc, _provider_secrets(selected))
                         output = "Error: that tool failed. Continue the task with what you already have."
-                    from media_payloads import strip_media_payloads
+                    from maxwell.discord.media_payloads import strip_media_payloads
 
                     # Binary payloads are transient model inputs, never pasted into text,
                     # reports or persisted history. Keep a bounded amount per worker.

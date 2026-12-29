@@ -23,7 +23,7 @@ from typing import Any, Callable
 import discord
 from discord import Message
 
-from context_hydration import requester_can_read_history
+from maxwell.discord.context_hydration import requester_can_read_history
 from tools import Tool
 from maxwell_core.memory.scope import MemoryRequester
 from utils import FileLock, _atomic_json_write_sync, _load_json_safe, _safe_int, actor_is_admin

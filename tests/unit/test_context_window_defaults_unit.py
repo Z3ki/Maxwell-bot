@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 from api.state import _sanitize_control
 from bot import MaxwellBot, ToolCircuitBreaker
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from maxwell_core.prompts.conversation import transcript_tail_reserve
-from provider_limits import turn_timeout_seconds
+from maxwell.provider_limits import turn_timeout_seconds
 
 # Roughly the size of the real static system prompt with the bundled tools.
 SYSTEM_PROMPT_CHARS = 21000

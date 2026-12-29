@@ -13,8 +13,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from discord_media import clean_media_url
-from process_utils import communicate_process
+from maxwell.discord.media import clean_media_url
+from maxwell.process_utils import communicate_process
 
 _CDN_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
 _AUDIO_EXTS = {

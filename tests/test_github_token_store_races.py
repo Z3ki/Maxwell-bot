@@ -338,7 +338,7 @@ def test_logout_without_token_file_does_not_create_a_credential_snapshot(tmp_pat
 def test_token_write_cannot_restore_credentials_after_privacy_deletion(
     tmp_path, monkeypatch, operation,
 ):
-    import privacy
+    from maxwell import privacy
 
     path = tmp_path / "plugins" / "github_projects" / "user_tokens.json"
     store = github.TokenStore(path)
@@ -374,7 +374,7 @@ def test_stale_logout_cannot_delete_a_token_saved_after_privacy_deletion(tmp_pat
 def test_async_token_write_captures_request_before_waiting_for_store_lock(
     tmp_path, monkeypatch,
 ):
-    import privacy
+    from maxwell import privacy
 
     path = tmp_path / "plugins" / "github_projects" / "user_tokens.json"
     store = github.TokenStore(path)

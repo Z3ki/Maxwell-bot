@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     MIME_MAP,
     MaxwellBot,
     Path,
@@ -662,7 +662,7 @@ class MediaMixin:
 
     def _grid_entries(self, guild) -> list[tuple[str, str]]:
         """Current-server, application and official icons; no other guilds."""
-        from discord_expressions import available_emojis, available_stickers, emoji_image_url
+        from maxwell.discord.expressions import available_emojis, available_stickers, emoji_image_url
         entries = []
         for name, sticker in sorted(available_stickers(self, guild).items())[:self._GRID_MAX_STICKERS]:
             fmt = getattr(sticker, "format", None)

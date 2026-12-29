@@ -14,11 +14,11 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 from api.auth import _auth_middleware_unless_login
 from api.dashboard import register_dashboard
 from api.dashboard_auth import DashboardConfig
-from message_quota import MessageQuota
+from maxwell.usage.message_quota import MessageQuota
 from plugins.web_dashboard.links import DashboardError, DashboardLinks
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     Any,
     DM_BLOCKED_TOOLS,
     FileLock,
@@ -60,9 +60,9 @@ from bot_common import (
 )
 
 import time as _metrics_time
-import usage_metrics
+from maxwell.usage import metrics as usage_metrics
 from contextvars import ContextVar
-from tool_schemas import ends_turn
+from tooling.schemas import ends_turn
 from utils import actor_is_admin
 
 _loaded_native_tools: ContextVar[set[str] | None] = ContextVar(
@@ -196,7 +196,7 @@ class ToolCallsMixin:
         # Re-strip server-only _-keys AFTER extract so reasoning stays out too.
         params = {k: v for k, v in params.items() if not str(k).startswith("_")}
         params = _prepare_tool_params(name, params)
-        from diagnostics_safety import log_context
+        from maxwell.diagnostics_safety import log_context
         counts = (log_context.get() or {}).get("turn_counts")
         if counts is not None:
             counts["tool_count"] += 1
@@ -683,7 +683,7 @@ class ToolCallsMixin:
         # same message accumulates their names. When the batch is over it is
         # deleted; only Maxwell's final response remains in the channel.
         # Enabled by default; admins can silence a server with `/progress arguments:off`.
-        # See tool_progress.py for the full design.
+        # See tooling/progress.py for the full design.
         # If the caller already created+started a progress message (e.g. during
         # the LLM generation phase in _handle_message), reuse it so the same
         # Discord message transitions smoothly from generation progress to
@@ -948,7 +948,7 @@ class ToolCallsMixin:
                     dispatch_call["arguments"] = dispatch_args
                 line = await run_safely(dispatch_call)
                 tool_results.append(line)
-                from discord_expressions import social_result_is_terminal
+                from maxwell.discord.expressions import social_result_is_terminal
                 social_done = social_result_is_terminal(line)
                 if call["name"] == "send_message":
                     delivered = (
@@ -1352,7 +1352,7 @@ class ToolCallsMixin:
         # leftover no-op from the old gated catalog — keep the handler so a
         # stale call does not error, but do not offer it.
         names.discard("more_tools")
-        from premium_access import (
+        from maxwell.premium_access import (
             PREMIUM_TOOLS,
             premium_for_current_request,
             subagents_require_premium,
@@ -1576,7 +1576,7 @@ class ToolCallsMixin:
                 "If a worker reports GitHub is disconnected, give the user a fresh login link with github_repo action=auth."
             )
         else:
-            from premium_access import premium_withheld_note
+            from maxwell.premium_access import premium_withheld_note
             requester = getattr(getattr(message, "author", None), "id", None)
             note = premium_withheld_note(self, names, requester)
             if note:

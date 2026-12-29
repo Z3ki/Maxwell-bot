@@ -8,7 +8,7 @@ import pytest
 
 from maxwell_core.tools.spec import ToolSpec
 from message_pipeline import ReplyQueue
-from runtime_lifecycle import drain_timeout_seconds, shard_launch_kwargs
+from maxwell.runtime_lifecycle import drain_timeout_seconds, shard_launch_kwargs
 
 
 def test_drain_timeout_defaults_and_clamps(monkeypatch):

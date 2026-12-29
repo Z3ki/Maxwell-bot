@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Runtime for site backends written by Maxwell (see site_server.py).
+# Runtime for site backends written by Maxwell (see maxwell/sites/server.py).
 #
 # New apps use one standard stack: FastAPI/Uvicorn, one worker without reload,
 # and SQLite in /data. Flask/waitress remain installed to preserve existing

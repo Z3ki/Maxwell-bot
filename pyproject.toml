@@ -72,7 +72,7 @@ ignore = [
 # Mechanical split of bot.py: mixins bind shared globals via dir() loop and
 # bot.py re-exports bot_common for backwards-compatible `from bot import X`.
 "bot.py" = ["F401", "F403", "F405"]
-"bot_common.py" = ["F401"]
+"bot_parts/common.py" = ["F401"]
 "tooling/helpers.py" = ["F401", "F811"]
 "bot_tools.py" = ["F401", "F403"]
 
@@ -90,16 +90,15 @@ files = [
     "maxwell_core",
     "message_pipeline.py",
     "concurrency_safety.py",
-    "control_defaults.py",
+    "maxwell/control_defaults.py",
     "config.py",
-    "tool_registry.py",
-    "response_guard.py",
-    "message_quota.py",
-    "context_budget.py",
-    "provider_limits.py",
-    "premium_access.py",
-    "privacy.py",
-    "identity.py",
+    "tooling/reasoning.py",
+    "maxwell/discord/response_guard.py",
+    "maxwell/usage/message_quota.py",
+    "maxwell/provider_limits.py",
+    "maxwell/premium_access.py",
+    "maxwell/privacy.py",
+    "maxwell/identity.py",
     "plugins/maxwell_extras/style_freedom.py",
 ]
 follow_imports = "silent"
@@ -146,7 +145,7 @@ omit = [
     ".venv/*",
     "venv/*",
     # Manual live-API harness, never imported by the runtime.
-    "deep_test_harness.py",
+    "scripts/deep_test_harness.py",
 ]
 
 [tool.coverage.report]

@@ -10,7 +10,7 @@ from aiohttp import web
 from api.state import _sanitize_control
 from bot import MaxwellBot
 from config import Config
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from message_pipeline import ReplyQueue
 from providers import OpenAICompatibleProvider
 

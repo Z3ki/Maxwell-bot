@@ -268,7 +268,7 @@ def test_large_saved_context_fetches_all_selected_messages(tmp_path, monkeypatch
 
 
 def test_ask_maxwell_starts_selected_message_without_a_form(tmp_path, monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     from test_user_install import _interaction as transport_interaction
 
@@ -305,7 +305,7 @@ def test_ask_maxwell_starts_selected_message_without_a_form(tmp_path, monkeypatc
 
 
 def test_rewrite_modal_preserves_request_options_and_prevents_duplicate_submission(tmp_path, monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     from test_user_install import _interaction as transport_interaction
 

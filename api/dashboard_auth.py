@@ -231,7 +231,7 @@ class DashboardSessions:
             return None
 
     def _check_write(self, user_id, started_at):
-        from privacy import owned_write_allowed
+        from maxwell.privacy import owned_write_allowed
 
         root = self.path.parent.parent if self.path.parent.name == "dashboard" else self.path.parent
         if not owned_write_allowed(root, user_id, started_at):
@@ -239,7 +239,7 @@ class DashboardSessions:
 
     def mint_link(self, user: dict, guilds: list[dict], *, ttl: int = LINK_TTL, started_at=None) -> str:
         """One-time sign-in link token, written by the bot, redeemed by the API."""
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
 
         started_at = request_started_at() if started_at is None else started_at
         token = secrets.token_urlsafe(32)
@@ -298,7 +298,7 @@ class DashboardSessions:
             return cursor.rowcount == 1
 
     def create(self, user: dict, token: str, lifetime: int, *, started_at=None, **extra):
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
 
         started_at = request_started_at() if started_at is None else started_at
         cookie = secrets.token_urlsafe(32)

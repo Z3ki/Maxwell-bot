@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from context_hydration import requester_can_read_history
-from conversation_memory import ConversationMemoryManager, aligned_history_keep
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.conversation_memory import ConversationMemoryManager, aligned_history_keep
 from maxwell_core.memory.scope import MemoryRequester
 from message_pipeline import RequestJournal
 

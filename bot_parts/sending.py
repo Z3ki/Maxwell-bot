@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     MaxwellBot,
     _current_inbound,
     _current_inbound_effects,
@@ -17,7 +17,7 @@ from bot_common import (
 )
 
 
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 
 
 class SendingMixin:

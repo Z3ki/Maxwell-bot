@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urljoin, urlsplit
 
-from process_utils import communicate_process
+from maxwell.process_utils import communicate_process
 from tools import Tool
 
 from .clones import _mp3_bytes, download_cdn_audio, prepare_sample, select_audio
@@ -656,7 +656,7 @@ class TtsTool(Tool):
             return "Error: choose one reference source, reference or reference_audio_url"
         reference = reference_audio_url or reference or kwargs.get("ref") or kwargs.get("sample") or ""
         if reference:
-            from privacy import VOICE_VERSION, voice_policy
+            from maxwell.privacy import VOICE_VERSION, voice_policy
             preferences = getattr(self.bot, "_user_preferences", None)
             uid = str(getattr(getattr(message, "author", None), "id", ""))
             try:

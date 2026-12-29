@@ -237,7 +237,7 @@ def request_started_at():
     """Carry the originating turn's time through awaited tool work."""
     import sys
 
-    common = sys.modules.get("bot_common")
+    common = sys.modules.get("bot_parts.common")
     context = getattr(common, "_current_inbound", None)
     message = context.get() if context is not None else None
     created = getattr(message, "created_at", None)

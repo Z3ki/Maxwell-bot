@@ -4,7 +4,7 @@ Split out of bot.py; methods keep their original bodies.
 """
 
 from bot_parts import followups
-from bot_common import (
+from bot_parts.common import (
     Any,
     BYOK_TOOL_CALL_LIMIT,
     DEFAULT_CONTROL,
@@ -75,10 +75,10 @@ from bot_parts._compat import (  # noqa: F401
     _get_shared_session,
     _read_response_limited,
 )
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 from bot_parts.tool_calls import _loaded_native_tools
-from context_hydration import requester_can_read_history
-from media_payloads import merge_cached_images
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.discord.media_payloads import merge_cached_images
 from utils import actor_is_admin
 
 def _live_test_webhook(message):
@@ -1343,7 +1343,7 @@ class MessagesMixin:
                 end_inflight(self, "command")
 
     async def _acknowledge_read_only_channel(self, message) -> bool:
-        from discord_expressions import cannot_send
+        from maxwell.discord.expressions import cannot_send
         if not cannot_send(message, self):
             return False
         # No model call, typing/progress post, retry or DM for an unsendable ping.
@@ -1395,7 +1395,7 @@ class MessagesMixin:
                 except Exception:
                     logger.warning("Could not hand a work draft to the subagent", exc_info=True)
             return "That working draft stays off this chat. I couldn't start a subagent for this request."
-        from premium_access import subagents_require_premium
+        from maxwell.premium_access import subagents_require_premium
 
         if subagents_require_premium(self):
             return "That working draft stays off this chat. Building it needs a subagent, which needs Premium."
@@ -1509,7 +1509,7 @@ class MessagesMixin:
         # can skip posting into it and avoid racing the real reply.
         self._replying_channels.add(channel_id)
         current_task = asyncio.current_task()
-        from provider_limits import request_timeout_seconds, turn_timeout_seconds
+        from maxwell.provider_limits import request_timeout_seconds, turn_timeout_seconds
         ai_timeout = request_timeout_seconds(self, _current_request_provider.get())
         max_out_tokens = min(
             getattr(self.config, "AI_MAX_OUTPUT_TOKENS", 16384) or 16384,
@@ -2219,7 +2219,7 @@ class MessagesMixin:
                         break
                 finally:
                     await self._release_ai_slot()
-            from discord_expressions import social_result_is_terminal
+            from maxwell.discord.expressions import social_result_is_terminal
             if any(social_result_is_terminal(r) for r in all_tool_results):
                 normal_reply_sent = True
                 return

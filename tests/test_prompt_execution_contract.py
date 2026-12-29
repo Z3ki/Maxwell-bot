@@ -13,7 +13,7 @@ from maxwell_core.prompts.protocols import TOOL_PROTOCOL, MAXWELL_BASE_KNOWLEDGE
 from plugins.discord_messages.impl import ReactTool, DeleteMessageTool
 from plugins.discord_presence.impl import ChangePresenceTool, SetNicknameTool
 from plugins.runtime_controls.impl import ClearSleepTool
-from tool_schemas import returns_result
+from tooling.schemas import returns_result
 from api.state import _sanitize_control
 
 

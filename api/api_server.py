@@ -48,7 +48,7 @@ from api.storage import (  # noqa: E402
 # Resolve limits only after storage has loaded .env and the checkout is on
 # sys.path. Direct `python api/api_server.py` must enforce the same limits
 # as importing the API (and must not silently lose its rate limiter).
-import site_backend as _site_backend_for_api  # noqa: E402
+from maxwell.sites import backend as _site_backend_for_api  # noqa: E402
 
 _API_MAX_CONCURRENT = max(8, _int_env_safe("MAXWELL_API_MAX_CONCURRENT", 64))
 _API_CONCURRENCY_SEM = asyncio.Semaphore(_API_MAX_CONCURRENT)
@@ -59,7 +59,7 @@ _API_GLOBAL_LIMITER = _site_backend_for_api.RateLimiter(
     rate=_API_GLOBAL_RPS, burst=_API_GLOBAL_BURST
 )
 
-from control_defaults import (  # noqa: E402
+from maxwell.control_defaults import (  # noqa: E402
     DEFAULT_CONTROL,
     KNOWN_TOOLS,
     HISTORY_DEFAULT_MIGRATION,
@@ -157,9 +157,9 @@ from api.config import (  # noqa: E402
     CORS_ORIGIN,
     MAX_COMMANDS,
 )
-import site_backend  # noqa: E402
-import site_server  # noqa: E402
-from site_routes import SITE_MOUNT, server_path  # noqa: E402
+from maxwell.sites import backend as site_backend  # noqa: E402
+from maxwell.sites import server as site_server  # noqa: E402
+from maxwell.sites.routes import SITE_MOUNT, server_path  # noqa: E402
 
 from api.auth import (  # noqa: E402
     _auth_middleware_unless_login,
@@ -770,7 +770,7 @@ async def _site_delete_locked(slug):
 # append-only lists, same origin as the page, so a guestbook or a highscore
 # table is a fetch() away. Only sites created with backend=true are served,
 # everything is size-capped, and writes are rate-limited per IP because these
-# routes are deliberately unauthenticated. See site_backend.py.
+# routes are deliberately unauthenticated. See maxwell/sites/backend.py.
 _SITE_RATE = site_backend.RateLimiter(rate=2.0, burst=40)
 _SITE_READ_RATE = site_backend.RateLimiter(rate=10.0, burst=120)
 
@@ -971,7 +971,7 @@ async def site_items_delete(request):
 
 # ---------- Site backend servers (proxy to the per-site container) ----------
 # /bot/<slug>/api/<path> is the public face of a site's own server (see
-# site_server.py). Caddy sends that path here; we look the slug's loopback port
+# maxwell/sites/server.py). Caddy sends that path here; we look the slug's loopback port
 # up in the registry and pass the request through with the prefix stripped, so
 # a route the site defines as /notes is reached at /bot/<slug>/api/notes.
 #

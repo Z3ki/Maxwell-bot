@@ -6,7 +6,7 @@ import sqlite3
 import threading
 import time
 
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from maxwell_core.memory.scope import MemoryRequester
 
 
@@ -102,7 +102,7 @@ def test_late_reaction_patch_cannot_restore_identity_after_delete_and_reenable(t
 
 
 def test_periodic_cleanup_removes_reactor_without_authored_messages(tmp_path):
-    from privacy_data import cleanup_data
+    from maxwell.privacy_data import cleanup_data
 
     async def scenario():
         memory = ConversationMemoryManager(str(tmp_path))
@@ -128,7 +128,7 @@ def test_periodic_cleanup_removes_reactor_without_authored_messages(tmp_path):
 def test_processing_notice_matches_history_default(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-    from privacy import notice_text
+    from maxwell.privacy import notice_text
 
     monkeypatch.setenv("MAXWELL_PUBLIC_BASE_URL", "https://operator.test")
     preferences = UserPreferenceStore(tmp_path / "preferences.json")

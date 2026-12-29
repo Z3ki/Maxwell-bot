@@ -87,7 +87,7 @@ class InboxActTool(Tool):
         user_id: str | None = None,
         **kwargs,
     ) -> str:
-        from inbox import apply_inbox_action
+        from maxwell.discord.inbox import apply_inbox_action
 
         return await apply_inbox_action(
             self.bot,

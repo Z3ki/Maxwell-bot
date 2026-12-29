@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from plugins.maxwell_extras.user_preferences import (
     UserPreferenceStore,
     tracks_message_content,
 )
-from privacy import (
+from maxwell.privacy import (
     ConsentStore,
     STORAGE_VERSION,
     VOICE_VERSION,
@@ -22,7 +22,7 @@ from privacy import (
     policy_urls,
     voice_policy,
 )
-from privacy_data import cleanup_data, delete_data, deletion_text
+from maxwell.privacy_data import cleanup_data, delete_data, deletion_text
 
 
 def preferences(root):
@@ -164,7 +164,7 @@ def test_delete_cannot_be_undone_by_old_queued_write_or_restart(tmp_path):
 def test_deletion_partial_failure_is_visible_and_storage_stays_off(
     tmp_path, monkeypatch
 ):
-    import privacy_data
+    from maxwell import privacy_data
 
     store = preferences(tmp_path)
     store.set_default("1", "tracking", "on")
@@ -250,7 +250,7 @@ def test_selfhosted_policy_override_and_subpath():
 
 def test_notice_is_private_once_per_version_without_acceptance(tmp_path, monkeypatch):
     async def scenario():
-        from privacy import _ephemeral_notice
+        from maxwell.privacy import _ephemeral_notice
 
         store = preferences(tmp_path)
         bot = SimpleNamespace(
@@ -398,7 +398,7 @@ def test_dashboard_deletion_is_authenticated_and_revokes_sessions(
 ):
     from test_dashboard import setup as dashboard_setup
     from datetime import date
-    import usage_metrics
+    from maxwell.usage import metrics as usage_metrics
 
     async def scenario():
         async with dashboard_setup(tmp_path, monkeypatch) as (
@@ -430,7 +430,7 @@ def test_dashboard_deletion_is_authenticated_and_revokes_sessions(
 
 def test_dashboard_does_not_return_false_deletion_success(tmp_path, monkeypatch):
     from test_dashboard import setup as dashboard_setup
-    import privacy_data
+    from maxwell import privacy_data
 
     async def scenario():
         async with dashboard_setup(tmp_path, monkeypatch) as (
@@ -496,7 +496,7 @@ def test_next_release_is_blocked_without_review_evidence():
 
 
 def test_delete_data_revokes_manual_premium_grant_but_retains_short_usage_metadata(tmp_path):
-    from message_quota import MessageQuota
+    from maxwell.usage.message_quota import MessageQuota
     ledger = MessageQuota(tmp_path / "message_quota.sqlite3")
     ledger.configure("123", plan="premium")
     ledger.configure("456", plan="premium")

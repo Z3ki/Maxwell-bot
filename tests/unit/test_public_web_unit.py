@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from plugins.maxwell_extras.command_suite import command_definitions
 from plugins.maxwell_extras.user_install_features import modern_user_install_commands
 from plugins.web_dashboard.ui import command_definition as dashboard_command
-from usage_commands import HELP_COMMAND, USAGE_COMMAND
+from maxwell.usage.commands import HELP_COMMAND, USAGE_COMMAND
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"

@@ -275,7 +275,7 @@ def _bot(tmp_path, **config):
 
 def _authorized_bot(tmp_path, reference):
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-    from privacy import VOICE_VERSION, voice_policy
+    from maxwell.privacy import VOICE_VERSION, voice_policy
 
     bot = _bot(tmp_path)
     bot._user_preferences = UserPreferenceStore(

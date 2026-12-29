@@ -16,7 +16,7 @@ from bot import (
     _live_self_identity_line,
     _live_self_name,
 )
-from identity import fill_identity
+from maxwell.identity import fill_identity
 
 
 class FakeMemory:

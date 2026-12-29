@@ -2,7 +2,7 @@
 
 
 def setup(bot, ctx):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from .admin_commands import install_admin_commands
     from .command_suite import install_command_suite
     from .interaction_progress import install_interaction_progress
@@ -84,7 +84,7 @@ async def teardown(bot):
     manager = getattr(bot, "_task_jobs", None)
     if manager is not None:
         await manager.close()
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     ui.unwrap_session_send("maxwell_embed")
     ui.unwrap_session_send("interaction_progress")

@@ -1,6 +1,6 @@
 """Code-owned identity and tool/Discord protocol instructions."""
 
-from web_references import WEB_REFERENCE_INSTRUCTION
+from maxwell.web.references import WEB_REFERENCE_INSTRUCTION
 from .app_defaults import APP_REPLY_DEFAULTS
 
 MAXWELL_BASE_KNOWLEDGE = """## Identity

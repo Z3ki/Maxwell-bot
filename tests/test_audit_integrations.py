@@ -176,7 +176,7 @@ def test_provider_usage_is_not_swapped_during_response_cleanup():
 
 
 def test_repetition_guards_preserve_unclosed_code_fences():
-    from response_guard import break_echo_loop, scrub_repetitions
+    from maxwell.discord.response_guard import break_echo_loop, scrub_repetitions
 
     text = "```python\n" + 'print("same same same")\n' * 20
     assert scrub_repetitions(text) == text

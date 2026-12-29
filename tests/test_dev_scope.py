@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from bot import MaxwellBot
-from discord_account import sync_application_commands
+from maxwell.discord.account import sync_application_commands
 
 
 GUILD_ID = 1528838979976298616

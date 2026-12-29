@@ -12,7 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from conversation_memory import ConversationMemoryManager  # noqa: E402
+from maxwell.conversation_memory import ConversationMemoryManager  # noqa: E402
 from maxwell_core.memory.scope import MemoryRequester  # noqa: E402
 
 

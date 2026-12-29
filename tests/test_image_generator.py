@@ -12,7 +12,7 @@ from PIL import Image
 
 from bot_tools import HDImageGeneratorTool, ImageGeneratorTool
 from bot_tools import SendFileTool
-from generated_artifacts import begin_generated_files, reset_generated_files
+from tooling.generated_artifacts import begin_generated_files, reset_generated_files
 from plugins.images.impl import _generated_image_result
 from tooling.helpers import _public_files_target, _public_image_target
 

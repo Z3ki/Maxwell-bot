@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from api.state import _sanitize_control
 from bot import MaxwellBot
 from bot_parts import __all__ as bot_parts_exports
-from control_defaults import DEAD_CONTROL_KEYS, DEFAULT_CONTROL
+from maxwell.control_defaults import DEAD_CONTROL_KEYS, DEFAULT_CONTROL
 
 WATCH_KEYS = (
     "conversation_watch_enabled",

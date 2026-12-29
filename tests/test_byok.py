@@ -544,7 +544,7 @@ def test_invalid_limits_and_levels_fail_closed(settings):
 
 
 def test_provider_limits_separate_whole_task_from_llm_deadline():
-    from provider_limits import request_timeout_seconds, turn_timeout_seconds
+    from maxwell.provider_limits import request_timeout_seconds, turn_timeout_seconds
 
     bot = SimpleNamespace(
         config=SimpleNamespace(

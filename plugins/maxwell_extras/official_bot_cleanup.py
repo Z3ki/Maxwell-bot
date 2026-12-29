@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from bot_tools import LookupUserTool
-import tool_schemas
+from tooling import schemas as tool_schemas
 
 _INSTALLED = False
 

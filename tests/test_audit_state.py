@@ -7,9 +7,9 @@ import sqlite3
 import pytest
 
 from concurrency_safety import ChannelWorkQueues, KeyedLocks
-from context_budget import TIER_ORDER, allocate
-from inbox import InboxStore
-from knowledge_graph import KnowledgeGraph
+from maxwell_core.context_budget import TIER_ORDER, allocate
+from maxwell.discord.inbox import InboxStore
+from maxwell.sites.knowledge_graph import KnowledgeGraph
 
 
 @pytest.mark.parametrize("raw", ['{"items":', "[]", '{"items": {}}'])

@@ -11,7 +11,7 @@ import pytest
 from bot import MaxwellBot, ToolCircuitBreaker, _current_request_provider
 from maxwell_core.providers.errors import ProviderEmptyResponseError
 from maxwell_core.providers.models import ProviderResult
-from message_quota import MessageQuota
+from maxwell.usage.message_quota import MessageQuota
 from plugins.maxwell_extras.task_workers import DelegateTaskTool, _inside_worker
 from plugins.maxwell_extras.task_jobs import format_job
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore

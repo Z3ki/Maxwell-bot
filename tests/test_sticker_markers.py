@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from discord_expressions import extract_stickers
+from maxwell.discord.expressions import extract_stickers
 
 
 def _bot(names):

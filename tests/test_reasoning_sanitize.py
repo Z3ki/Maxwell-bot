@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import tool_registry  # noqa: E402
+from tooling import reasoning as tool_registry  # noqa: E402
 
 
 def test_short_reasoning_passes_through():

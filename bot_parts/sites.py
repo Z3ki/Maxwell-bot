@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     MaxwellBot,
     MemoryRequester,
     asyncio,
@@ -55,7 +55,7 @@ class SitesMixin:
         ):
             return
         try:
-            from knowledge_graph import refresh_site
+            from maxwell.sites.knowledge_graph import refresh_site
 
             slugs = list((getattr(self, "_sites", None) or {}) or [])
             n = 0

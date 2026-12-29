@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from tooling import helpers as _helpers
 from tools import Tool
-from discord_media import clean_media_url, discord_attachment_key, discord_message_link, resolve_discord_message
+from maxwell.discord.media import clean_media_url, discord_attachment_key, discord_message_link, resolve_discord_message
 
 # Mechanical split: the original classes used the bot_tools module globals.
 # Bind every helper/name here so execute() bodies keep working unchanged.
@@ -231,7 +231,7 @@ class SeeVideoTool(Tool):
             return False
 
     def _audio_enabled(self) -> bool:
-        from control_defaults import audio_input_enabled
+        from maxwell.control_defaults import audio_input_enabled
 
         return audio_input_enabled(self.bot)
 

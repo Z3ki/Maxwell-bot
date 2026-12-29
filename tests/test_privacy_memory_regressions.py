@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from conversation_memory import ConversationMemoryManager
-from knowledge_graph import KnowledgeGraph
+from maxwell.conversation_memory import ConversationMemoryManager
+from maxwell.sites.knowledge_graph import KnowledgeGraph
 from maxwell_core.memory.scope import MemoryRequester
-from privacy_data import cleanup_data, delete_data, delete_live_data, deletion_text
+from maxwell.privacy_data import cleanup_data, delete_data, delete_live_data, deletion_text
 
 
 def _row(mid, author_id, content, second=0, **metadata):
@@ -296,7 +296,7 @@ def test_opt_out_strips_reply_and_mention_identity(tmp_path):
 
 
 def test_author_deletion_removes_detached_chat_labels(tmp_path):
-    from knowledge_graph import delete_author_graph
+    from maxwell.sites.knowledge_graph import delete_author_graph
 
     db = sqlite3.connect(tmp_path / "graph.db")
     db.row_factory = sqlite3.Row

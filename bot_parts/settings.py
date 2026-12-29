@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     DEFAULT_CONTROL,
     Path,
     _atomic_json_write_sync,
@@ -26,7 +26,7 @@ from bot_common import (
 )
 
 from utils import FileLock
-from control_defaults import HISTORY_DEFAULT_MIGRATION, migrate_history_default, sanitize_control
+from maxwell.control_defaults import HISTORY_DEFAULT_MIGRATION, migrate_history_default, sanitize_control
 
 
 class SettingsMixin:

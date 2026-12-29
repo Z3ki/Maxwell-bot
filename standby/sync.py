@@ -77,7 +77,7 @@ def effective_controls(
     """Resolve primary overrides without loading its runtime or exporting other state."""
     # Export runs on the primary checkout. Standby's isolated import/runtime paths
     # must not need primary modules, including the shared defaults.
-    from control_defaults import DEFAULT_CONTROL, parse_bool
+    from maxwell.control_defaults import DEFAULT_CONTROL, parse_bool
 
     if not isinstance(source, dict):
         raise PolicyDenied("Primary control settings must be an object")

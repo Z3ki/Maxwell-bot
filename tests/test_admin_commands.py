@@ -13,7 +13,7 @@ from plugins.maxwell_extras.admin_commands import (
     _set_control,
 )
 from plugins.maxwell_extras.admin_commands import install_admin_commands
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 
 def test_admin_surface_splits_diagnostics_from_maintenance_and_removes_owner_command():

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from bot import MaxwellBot
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from maxwell_core.memory.scope import MemoryRequester
 from tooling.helpers import _chess_record
 

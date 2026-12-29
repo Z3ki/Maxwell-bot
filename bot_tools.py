@@ -91,7 +91,7 @@ from plugins.diagnostics.impl import ReportTool  # noqa: F401
 from plugins.diagnostics.impl import DebugTool  # noqa: F401
 from plugins.plugin_admin.impl import ManagePluginTool  # noqa: F401
 
-from discord_threads import CreateThreadTool, ThreadControlTool  # noqa: F401
+from maxwell.discord.threads import CreateThreadTool, ThreadControlTool  # noqa: F401
 
 
 def __getattr__(name: str):

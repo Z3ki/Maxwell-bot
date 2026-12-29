@@ -481,7 +481,7 @@ def main() -> None:
         "Discord Threads",
         "Create and control Discord threads Maxwell can work in.",
         '''"""Register Discord thread tools."""
-from discord_threads import CreateThreadTool, ThreadControlTool
+from maxwell.discord.threads import CreateThreadTool, ThreadControlTool
 
 
 def setup(bot, ctx=None):
@@ -515,7 +515,7 @@ from tooling.helpers import *  # noqa: F401,F403
 
 {class_exports}
 
-from discord_threads import CreateThreadTool, ThreadControlTool  # noqa: F401
+from maxwell.discord.threads import CreateThreadTool, ThreadControlTool  # noqa: F401
 
 
 def __getattr__(name: str):

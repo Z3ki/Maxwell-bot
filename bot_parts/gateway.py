@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     DISCORD_CHAT_PROTOCOL,
     MAXWELL_BASE_KNOWLEDGE,
     MaxwellBot,
@@ -145,7 +145,7 @@ class GatewayEventsMixin:
             )
         logger.info(f"Connected to {len(self.guilds)} guilds")
         self._load_emojis()
-        from discord_expressions import start_expression_refresh
+        from maxwell.discord.expressions import start_expression_refresh
         start_expression_refresh(self)
         await self._save_discord_state()
         if self._sleep_window_active():

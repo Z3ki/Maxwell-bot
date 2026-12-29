@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from usage_metrics import format_summary, stats
+from maxwell.usage.metrics import format_summary, stats
 
 
 def main():

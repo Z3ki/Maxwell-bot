@@ -17,9 +17,9 @@ import time
 from bot_parts.decisions import Decider, Predicate, probability, reserve
 from bot_parts.luna import Luna, MODEL
 from bot_parts.tool_calls import _lazy_native_enabled, _loaded_native_tools
-from context_hydration import requester_can_read_history
-from message_revisions import revision_overlay_for
-from tool_schemas import build_openai_tools, normalize_native_tool_calls
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.discord.message_revisions import revision_overlay_for
+from tooling.schemas import build_openai_tools, normalize_native_tool_calls
 
 logger = logging.getLogger(__name__)
 

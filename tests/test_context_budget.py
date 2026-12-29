@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from context_budget import (  # noqa: E402
+from maxwell_core.context_budget import (  # noqa: E402
     DEFAULT_MINIMUMS,
     DEFAULT_WEIGHTS,
     TIER_ORDER,

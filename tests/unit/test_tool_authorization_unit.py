@@ -12,7 +12,7 @@ import pytest
 
 import tooling.helpers as helpers
 from bot import MaxwellBot, _current_byok_tool_budget, _current_request_provider
-from bot_common import OPERATOR_MAILBOX_TOOLS, PUBLIC_RUNTIME_BLOCKED_TOOLS
+from bot_parts.common import OPERATOR_MAILBOX_TOOLS, PUBLIC_RUNTIME_BLOCKED_TOOLS
 
 ADMIN_ID = "1001"
 USER_ID = "2002"

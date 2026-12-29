@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     MaxwellBot,
     _PER_CHANNEL_STATE_CAPS,
     _compact_attachments_note,
@@ -145,7 +145,7 @@ class MemoryMixin:
         }
 
     def _load_emojis(self):
-        from discord_expressions import sync_guild
+        from maxwell.discord.expressions import sync_guild
         self._guild_emojis = {}
         self._guild_stickers = {}
         for guild in self.guilds:
@@ -153,11 +153,11 @@ class MemoryMixin:
                 sync_guild(self, guild)
 
     def _extract_stickers_from_text(self, text: str, guild) -> tuple[str, list]:
-        from discord_expressions import extract_stickers
+        from maxwell.discord.expressions import extract_stickers
         return extract_stickers(self, text, guild)
 
     def _render_custom_emojis(self, text: str, guild) -> str:
-        from discord_expressions import available_emojis, available_emoji_codes
+        from maxwell.discord.expressions import available_emojis, available_emoji_codes
         catalog = available_emojis(self, guild)
         codes = available_emoji_codes(self, guild)
         # Only current-server or application-owned markup is allowed.
@@ -232,7 +232,7 @@ class MemoryMixin:
         if reply_meta:
             item.update(reply_meta)
         raw_text = " ".join(str(getattr(message, "content", "") or "").split())
-        from message_revisions import snippet
+        from maxwell.discord.message_revisions import snippet
 
         item["revision_text"] = snippet(raw_text)
         getter = getattr(self, "revision_overlay_for", None)
@@ -319,7 +319,7 @@ class MemoryMixin:
             await asyncio.sleep(600)
             try:
                 await self._cleanup_stale_memory()
-                from privacy_data import cleanup_data
+                from maxwell.privacy_data import cleanup_data
                 await asyncio.to_thread(cleanup_data, self.config.DATA_DIR, self._user_preferences)
             except Exception as e:
                 logger.error(f"Memory cleanup error: {e}")

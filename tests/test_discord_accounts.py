@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from urllib.parse import parse_qs, urlparse
 
-from discord_account import (
+from maxwell.discord.account import (
     account_ids,
     application_client_id,
     bot_oauth_install_urls,
@@ -58,7 +58,7 @@ def test_clear_application_commands_puts_empty_list(monkeypatch):
             calls.append(("PUT", url, kwargs.get("json")))
             return FakeResp(200, [])
 
-    import discord_account as mod
+    from maxwell.discord import account as mod
     import aiohttp
 
     monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
@@ -104,9 +104,9 @@ def test_sync_application_commands_puts_payload(monkeypatch):
             calls.append(("PUT", url, kwargs.get("json")))
             return FakeResp(200, kwargs.get("json") or [])
 
-    import discord_account as mod
+    from maxwell.discord import account as mod
     import aiohttp
-    from user_install import USER_INSTALL_COMMANDS
+    from maxwell.discord.user_install import USER_INSTALL_COMMANDS
 
     monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
     synced = asyncio.run(
@@ -121,7 +121,7 @@ def test_sync_application_commands_puts_payload(monkeypatch):
 
 
 def test_user_install_integration_config_adds_user_context():
-    from discord_account import user_install_integration_config
+    from maxwell.discord.account import user_install_integration_config
 
     out = user_install_integration_config({"0": {}})
     assert "0" in out
@@ -171,7 +171,7 @@ def test_ensure_user_install_context_patches_when_missing(monkeypatch):
             calls.append(("PATCH", url, kwargs.get("json")))
             return FakeResp(200, kwargs.get("json") or {})
 
-    import discord_account as mod
+    from maxwell.discord import account as mod
     import aiohttp
 
     monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
@@ -234,7 +234,7 @@ def test_ensure_user_install_context_skips_patch_when_present(monkeypatch):
             calls.append(("PATCH", url, kwargs.get("json")))
             return FakeResp(200, {})
 
-    import discord_account as mod
+    from maxwell.discord import account as mod
     import aiohttp
 
     monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
@@ -346,7 +346,7 @@ def test_bot_invite_url_tool_returns_oauth_links(monkeypatch):
 
 def test_failed_global_sync_preserves_existing_guild_commands(monkeypatch):
     import aiohttp
-    from discord_account import sync_application_commands
+    from maxwell.discord.account import sync_application_commands
 
     calls = []
 

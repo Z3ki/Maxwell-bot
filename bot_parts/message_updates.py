@@ -4,7 +4,7 @@ Split out of bot.py; methods keep their original bodies.
 """
 
 from bot_parts import followups
-from bot_common import (
+from bot_parts.common import (
     Any,
     LATE_EMBED_WAIT_SECONDS,
     MaxwellBot,
@@ -22,8 +22,8 @@ from bot_common import (
     time,
 )
 
-from context_hydration import requester_can_read_history
-from media_payloads import merge_cached_images
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.discord.media_payloads import merge_cached_images
 from utils import actor_is_admin
 
 
@@ -575,7 +575,7 @@ class MessageUpdatesMixin:
 
     def revision_overlay_for(self, channel_id, message_id, guild_id=""):
         """In-process edit/delete note for this channel, or None."""
-        from message_revisions import revision_overlay_for
+        from maxwell.discord.message_revisions import revision_overlay_for
 
         return revision_overlay_for(self, channel_id, message_id, guild_id)
 
@@ -619,7 +619,7 @@ class MessageUpdatesMixin:
         content_in_payload: bool | None,
     ) -> bool:
         """Remember a bounded before/after note. False when a newer edit won."""
-        from message_revisions import (
+        from maxwell.discord.message_revisions import (
             apply_revision,
             classify_edit,
             forget_revision,
@@ -670,7 +670,7 @@ class MessageUpdatesMixin:
         self, message=None, *, message_id="", channel_id="", guild_id=""
     ) -> None:
         """Mark one already-seen message deleted. Never fetches or copies a body."""
-        from message_revisions import (
+        from maxwell.discord.message_revisions import (
             mark_deleted_note,
             remember_revision,
             revision_overlay_for,

@@ -139,7 +139,7 @@ def stage_oauth_login(
     path.parent.mkdir(parents=True, exist_ok=True)
     code = _new_confirmation_code()
     with FileLock(path, timeout=5):
-        from privacy import owned_write_allowed
+        from maxwell.privacy import owned_write_allowed
 
         if not owned_write_allowed(path.parent.parent.parent, uid, issued_at):
             raise ValueError("Request predates a privacy deletion; submit a new request")
@@ -266,7 +266,7 @@ class PolicyStore:
             return self._read()
     def _set_sync(self, uid, repo, changes, started_at):
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, uid, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new request")
             data = self._read()
@@ -281,7 +281,7 @@ class PolicyStore:
             return dict(current)
 
     async def set(self, uid: str, repo: str, changes: dict[str, Any]) -> dict[str, Any]:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         async with self.lock:
             return await asyncio.to_thread(self._set_sync, uid, repo, changes, request_started_at())
 
@@ -312,7 +312,7 @@ class TokenStore:
             return {"token": str(raw)}
         return {}
     def write(self, uid: str, token: str, *, started_at: float | None = None, **meta: Any) -> None:
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
         if started_at is None:
             started_at = request_started_at()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -327,13 +327,13 @@ class TokenStore:
             data[str(uid)] = row
             _json_atomic(self.path, data)
     async def set(self, uid: str, token: str, *, started_at: float | None = None, **meta: Any) -> None:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         if started_at is None:
             started_at = request_started_at()
         async with self.lock:
             await asyncio.to_thread(self.write, uid, token, started_at=started_at, **meta)
     def _clear_sync(self, uid: str, *, started_at: float | None = None) -> bool:
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
         if started_at is None:
             started_at = request_started_at()
         with FileLock(self.path, timeout=5.0):
@@ -346,7 +346,7 @@ class TokenStore:
                 _json_atomic(self.path, data)
             return existed
     async def clear(self, uid: str, *, started_at: float | None = None) -> bool:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         if started_at is None:
             started_at = request_started_at()
         async with self.lock:
@@ -364,7 +364,7 @@ class RepoKnowledge:
             return {}
     def _update_sync(self, uid, repo, facts, started_at):
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, uid, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new request")
             data = self._read()
@@ -382,7 +382,7 @@ class RepoKnowledge:
             _json_atomic(self.path, data)
 
     async def update(self, uid: str, repo: str, **facts: Any) -> None:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         async with self.lock:
             await asyncio.to_thread(self._update_sync, uid, repo, facts, request_started_at())
     async def get(self, uid: str, repo: str) -> dict[str, Any]:

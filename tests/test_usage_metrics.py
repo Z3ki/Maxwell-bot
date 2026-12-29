@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from datetime import date, timedelta
 
-import usage_metrics as metrics
+from maxwell.usage import metrics
 
 
 def _preferences(root, tracking):

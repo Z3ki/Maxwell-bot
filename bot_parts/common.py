@@ -36,14 +36,14 @@ import aiohttp
 import discord
 from discord.ext import commands
 from discord.utils import MISSING
-from process_utils import communicate_process
-from request_phase import TERMINAL_STATUSES
-from media_payloads import (
+from maxwell.process_utils import communicate_process
+from maxwell_core.request_phase import TERMINAL_STATUSES
+from maxwell.discord.media_payloads import (
     merge_followup_media,
     sanitize_media_memory,
     strip_media_payloads,
 )
-from discord_media import (
+from maxwell.discord.media import (
     clean_media_url,
     discord_attachment_key,
     discord_message_link,
@@ -51,7 +51,7 @@ from discord_media import (
     refresh_discord_media_url,
     resolve_discord_message,
 )
-from message_quota import (
+from maxwell.usage.message_quota import (
     FREE_MESSAGE_LIMIT as FREE_MESSAGE_LIMIT,
     FREE_WINDOW_SECONDS as FREE_WINDOW_SECONDS,
     MessageQuota,
@@ -59,10 +59,10 @@ from message_quota import (
     enforced_message_limit,
     enforced_window_seconds,
 )
-from usage_commands import install_usage_commands
-from diagnostics_safety import SafeLogFormatter
+from maxwell.usage.commands import install_usage_commands
+from maxwell.diagnostics_safety import SafeLogFormatter
 
-import channel_watch  # noqa: E402
+from maxwell.discord import channel_watch  # noqa: E402
 from concurrency_safety import (  # noqa: E402
     ChannelWorkQueues,
     KeyedLocks,
@@ -75,7 +75,7 @@ from message_pipeline import (  # noqa: E402
     RequestJournal,
     Watermarks,
 )
-from generated_artifacts import begin_generated_files, reset_generated_files  # noqa: E402
+from tooling.generated_artifacts import begin_generated_files, reset_generated_files  # noqa: E402
 from tooling.helpers import (  # noqa: E402
     ReasoningLogTool,
     notify_owner,
@@ -188,18 +188,18 @@ from maxwell_core.tools.dispatch import (
 )
 
 from config import Config  # noqa: E402
-from identity import (  # noqa: E402
+from maxwell.identity import (  # noqa: E402
     configured_admin_ids,
     fill_identity,
     identity_values,
     parse_birthday,
     process_name,
 )
-from context_budget import (  # noqa: E402
+from maxwell_core.context_budget import (  # noqa: E402
     BudgetPlan,
     allocate,
 )
-from control_defaults import (  # noqa: E402
+from maxwell.control_defaults import (  # noqa: E402
     DEAD_CONTROL_KEYS,
     DEFAULT_CONTROL,
     audio_input_enabled,
@@ -207,12 +207,12 @@ from control_defaults import (  # noqa: E402
     parse_bool,
     parse_int,
 )
-from inbox import (  # noqa: E402
+from maxwell.discord.inbox import (  # noqa: E402
     InboxStore,
     apply_inbox_action,
     needs_decision as inbox_needs_decision,
 )
-from web_references import (  # noqa: E402
+from maxwell.web.references import (  # noqa: E402
     WEB_REFERENCE_INSTRUCTION as WEB_REFERENCE_INSTRUCTION,
     begin_web_references,
     ensure_web_references,
@@ -223,44 +223,44 @@ from providers import (  # noqa: E402
     ProviderEmptyResponseError,
     ProviderUsageExhaustedError,
 )
-from conversation_memory import ConversationMemoryManager  # noqa: E402
+from maxwell.conversation_memory import ConversationMemoryManager  # noqa: E402
 from maxwell_core.memory.scope import MemoryRequester  # noqa: E402
-from discord_threads import (  # noqa: E402
+from maxwell.discord.threads import (  # noqa: E402
     ThreadStore,
     is_discord_thread,
 )
-from discord_account import (  # noqa: E402
+from maxwell.discord.account import (  # noqa: E402
     account_ids as _discord_account_ids,
     bot_intents,
     configured_bot_token,
     ensure_user_install_context,
     sync_application_commands,
 )
-from user_install import (  # noqa: E402
+from maxwell.discord.user_install import (  # noqa: E402
     USER_INSTALL_COMMANDS,
     handle_user_install_interaction,
     is_user_install_message,
     resolve_unanswered_interaction,
 )
-from tool_progress import (  # noqa: E402
+from tooling.progress import (  # noqa: E402
     is_hidden_progress_tool,
     make_progress as _make_tool_progress,
 )
-from tool_registry import (  # noqa: E402 — reasoning now rides inside tool calls
+from tooling.reasoning import (  # noqa: E402 — reasoning now rides inside tool calls
     extract_reasoning,
     record_reasoning,
 )
-from typing_status import (  # noqa: E402
+from maxwell.discord.typing_status import (  # noqa: E402
     typing_acquire,
     typing_release,
     typing_resume,
     typing_suspend,
 )
-import site_backend  # noqa: E402
-import site_server  # noqa: E402
-import site_test  # noqa: E402
+from maxwell.sites import backend as site_backend  # noqa: E402
+from maxwell.sites import server as site_server  # noqa: E402
+from maxwell.sites import browser as site_test  # noqa: E402
 from plugin_manager import PluginManager  # noqa: E402
-from tool_schemas import (  # noqa: E402
+from tooling.schemas import (  # noqa: E402
     REPLY_BURST_TOOL_NAMES,
     RESULT_TOOL_NAMES,
     TURN_ENDING_TOOL_NAMES,
@@ -292,14 +292,14 @@ from utils import (  # fd-safe, single source of truth  # noqa: E402
     message_reference_is_forward,
     render_discord_context_text,
 )
-from context_hydration import (  # noqa: E402
+from maxwell.discord.context_hydration import (  # noqa: E402
     hydrate_turn_context,
     hydration_value,
     is_pointer_only,
     message_text_without_mentions,
     reference_payload_usable,
 )
-from runtime_lifecycle import (  # noqa: E402
+from maxwell.runtime_lifecycle import (  # noqa: E402
     begin_inflight,
     drain_inflight,
     drain_timeout_seconds,
@@ -574,7 +574,7 @@ def render_custom_emoji_aliases(
     text = re.sub(r"<a?:([A-Za-z0-9_]{2,32}):>", r":\1:", text)
     # Prefer a live ID so an app emoji sharing a guild emoji's name stays the
     # selected asset. Fall back to the alias only when the ID is stale.
-    from discord_expressions import custom_emoji_id
+    from maxwell.discord.expressions import custom_emoji_id
     codes = emoji_codes if emoji_codes is not None else {
         eid: code for code in emojis.values() if (eid := custom_emoji_id(code))
     }
@@ -635,7 +635,7 @@ def _inactive_game_tools(message) -> set[str]:
     if not channel_id:
         return hidden
     try:
-        from chess_game import get_manager
+        from tooling.chess_game import get_manager
 
         game = get_manager().active(channel_id)
         if game is not None and not getattr(game, "is_over", True):

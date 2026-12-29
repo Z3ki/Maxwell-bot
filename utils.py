@@ -1121,7 +1121,7 @@ def _fsync_dir(dir_path: Path) -> None:
 
 # asyncio holds only a WEAK reference to a running task, so a detached
 # create_task() whose handle nobody keeps can be garbage-collected mid-flight.
-# providers.py and tool_progress.py learned this the hard way (dropped progress
+# providers.py and tooling/progress.py learned this the hard way (dropped progress
 # edits); the same pattern kills background loops — a collected
 # _daily_summarizer_loop() means LTM summarization just stops until the next
 # restart, with nothing in the logs. One process-wide strong-ref set, so a task

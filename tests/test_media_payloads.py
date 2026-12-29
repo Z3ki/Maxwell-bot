@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot import MaxwellBot
-from media_payloads import (
+from maxwell.discord.media_payloads import (
     merge_cached_images,
     merge_followup_media,
     sanitize_media_memory,

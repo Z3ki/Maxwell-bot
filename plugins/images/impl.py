@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from tooling import helpers as _helpers
 from tools import Tool
-from generated_artifacts import generated_file, register_generated_file
+from tooling.generated_artifacts import generated_file, register_generated_file
 
 # Mechanical split: the original classes used the bot_tools module globals.
 # Bind every helper/name here so execute() bodies keep working unchanged.

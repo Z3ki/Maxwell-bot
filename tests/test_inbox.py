@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 from bot import _tool_results_need_followup
 from bot_tools import InboxActTool, InboxListTool
-from inbox import KIND_RENDER_CAP_DEFAULT, InboxStore, apply_inbox_action, needs_decision
-from tool_schemas import TOOL_PARAMETERS
+from maxwell.discord.inbox import KIND_RENDER_CAP_DEFAULT, InboxStore, apply_inbox_action, needs_decision
+from tooling.schemas import TOOL_PARAMETERS
 
 
 def _item(iid, kind, created, state="unread", **extra):

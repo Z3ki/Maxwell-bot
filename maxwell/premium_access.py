@@ -15,7 +15,7 @@ def subagents_require_premium(bot) -> bool:
 
     Default is open. The control key is the way back, not a code edit.
     """
-    from control_defaults import DEFAULT_CONTROL
+    from maxwell.control_defaults import DEFAULT_CONTROL
 
     control = getattr(bot, "_control", None) or {}
     return bool(

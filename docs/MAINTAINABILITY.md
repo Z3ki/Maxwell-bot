@@ -31,7 +31,7 @@ and audit jobs use 3.12.
 | Plugin lifecycle | `maxwell_core/plugins/manager.py`, `lifecycle.py` | Setup, dependencies, rollback, teardown, reload, and resource ownership |
 | Registry compatibility | `maxwell_core/tools/publication.py` | Refresh dynamic schemas without stealing built-in or another manager's entries |
 | Scoped memory policy | `maxwell_core/memory/scope.py`, `base.py` | Authorization and deduplication tied to provenance |
-| Memory storage | `conversation_memory.py` | Scoped recent history, edit identity, and retention without vectors |
+| Memory storage | `maxwell/conversation_memory.py` | Scoped recent history, edit identity, and retention without vectors |
 | Request lifecycle | `message_pipeline.py`, `concurrency_safety.py` | Uncapped admission, conversation ordering, cancellation, and journal/watermark state |
 
 `bot.py` remains the Discord composition root and turn coordinator. Existing

@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 
 import discord
 
-from control_defaults import DEFAULT_CONTROL, GUILD_CAPABILITIES
+from maxwell.control_defaults import DEFAULT_CONTROL, GUILD_CAPABILITIES
 from tools import Tool
 from . import command_suite as suite
 from .dashboard_settings import read_json, save_server_settings, server_settings
@@ -149,7 +149,7 @@ async def change_setting(bot, context, scope, setting, value, *, reset=False):
             else:
                 await asyncio.to_thread(store.reset_default, uid, setting)
             if setting == "tracking":
-                from conversation_memory import forget_author
+                from maxwell.conversation_memory import forget_author
 
                 await forget_author(getattr(bot, "memory", None), uid)
             return
@@ -169,7 +169,7 @@ async def change_setting(bot, context, scope, setting, value, *, reset=False):
             raise ValueError("Choose a supported value for this setting.")
         await asyncio.to_thread(store.set_default, uid, setting, value)
         if setting == "tracking" and value == "off":
-            from conversation_memory import forget_author
+            from maxwell.conversation_memory import forget_author
 
             await forget_author(getattr(bot, "memory", None), uid)
         return

@@ -15,7 +15,7 @@ import os
 
 import pytest
 
-import site_test
+from maxwell.sites import browser as site_test
 
 
 # --------------------------------------------------------------------------

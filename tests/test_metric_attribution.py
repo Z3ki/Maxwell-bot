@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import bot_parts.ai as ai
-import usage_metrics
+from maxwell.usage import metrics as usage_metrics
 from maxwell_core.providers.models import ProviderPolicy, ProviderResult
 
 

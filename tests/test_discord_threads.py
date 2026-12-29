@@ -8,7 +8,7 @@ import discord
 import pytest
 
 from bot import MaxwellBot, _prepare_tool_params
-from discord_threads import (
+from maxwell.discord.threads import (
     CreateThreadTool,
     ThreadControlTool,
     ThreadStore,
@@ -16,7 +16,7 @@ from discord_threads import (
     is_discord_thread,
     sanitize_thread_name,
 )
-from tool_schemas import TOOL_PARAMETERS
+from tooling.schemas import TOOL_PARAMETERS
 
 
 class FakeThread:

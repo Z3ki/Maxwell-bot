@@ -40,7 +40,7 @@ class _Channel:
 
 
 def test_typing_release_returns_normally():
-    from typing_status import ChannelTyping
+    from maxwell.discord.typing_status import ChannelTyping
 
     async def run():
         status = ChannelTyping(_Channel())
@@ -52,7 +52,7 @@ def test_typing_release_returns_normally():
 
 
 def test_typing_release_still_propagates_caller_cancellation():
-    from typing_status import ChannelTyping
+    from maxwell.discord.typing_status import ChannelTyping
 
     async def run():
         channel = _Channel()
@@ -129,7 +129,7 @@ def test_truncated_call_after_nested_object_is_rejected():
 # runtime_lifecycle: every SHARD_ID out of range must not launch all shards
 # --------------------------------------------------------------------------
 def test_all_shard_ids_out_of_range_refuses_to_launch(monkeypatch):
-    from runtime_lifecycle import shard_launch_kwargs
+    from maxwell.runtime_lifecycle import shard_launch_kwargs
 
     monkeypatch.setenv("SHARD_COUNT", "2")
     monkeypatch.setenv("SHARD_IDS", "2,3")

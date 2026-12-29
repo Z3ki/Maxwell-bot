@@ -9,7 +9,7 @@ from plugins.maxwell_extras import taint_gate_cleanup
 
 
 def test_maxwell_slash_reply_uses_plain_text(monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     monkeypatch.setattr(ui, "_SEND_WRAPPERS", [])
     monkeypatch.setattr(ui.UserInstallSession, "send", ui.UserInstallSession._send_impl)
     maxwell_embed_output.install_maxwell_embed_output(SimpleNamespace())

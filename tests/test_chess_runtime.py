@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import chess
 import pytest
 
-import chess_game
+from tooling import chess_game
 from bot import MaxwellBot, ToolCircuitBreaker
 from plugins.chess import setup
 from plugins.chess import impl

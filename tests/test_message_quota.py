@@ -8,8 +8,8 @@ import pytest
 
 from api.state import _sanitize_control
 from bot import DISCORD_CHAT_PROTOCOL, MaxwellBot, _current_inbound
-from control_defaults import DEFAULT_CONTROL
-from message_quota import (
+from maxwell.control_defaults import DEFAULT_CONTROL
+from maxwell.usage.message_quota import (
     FREE_MESSAGE_LIMIT,
     PREMIUM_MESSAGE_LIMIT,
     MessageQuota,
@@ -17,7 +17,7 @@ from message_quota import (
     enforced_message_limit,
 )
 from providers import ProviderResult
-from usage_commands import (
+from maxwell.usage.commands import (
     HELP_COMMAND,
     command_help_text,
     handle_discovery_interaction,

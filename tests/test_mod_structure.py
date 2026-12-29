@@ -13,8 +13,8 @@ from bot_tools import (
     _is_youtube_url,
     DM_BLOCKED_TOOLS,
 )
-from control_defaults import KNOWN_TOOLS
-from tool_schemas import TOOL_PARAMETERS
+from maxwell.control_defaults import KNOWN_TOOLS
+from tooling.schemas import TOOL_PARAMETERS
 
 
 def _perms(**flags):

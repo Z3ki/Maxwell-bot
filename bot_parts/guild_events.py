@@ -4,7 +4,7 @@ Split out of bot.py; methods keep their original bodies.
 """
 
 from bot_parts import followups
-from bot_common import (
+from bot_parts.common import (
     MaxwellBot,
     asyncio,
     channel_watch,
@@ -87,7 +87,7 @@ class GuildEventsMixin:
         """Someone added this official bot to a server."""
         if not MaxwellBot._dev_scope_allows(self, guild, guild_id=guild.id):
             return
-        from discord_expressions import sync_guild
+        from maxwell.discord.expressions import sync_guild
         sync_guild(self, guild)
         self._dispatch_plugin_event("on_guild_join", guild)
         with contextlib.suppress(Exception):
@@ -111,12 +111,12 @@ class GuildEventsMixin:
 
     async def on_guild_emojis_update(self, guild, before, after):
         if MaxwellBot._dev_scope_allows(self, guild, guild_id=guild.id):
-            from discord_expressions import sync_guild
+            from maxwell.discord.expressions import sync_guild
             sync_guild(self, guild, emojis=after)
 
     async def on_guild_stickers_update(self, guild, before, after):
         if MaxwellBot._dev_scope_allows(self, guild, guild_id=guild.id):
-            from discord_expressions import sync_guild
+            from maxwell.discord.expressions import sync_guild
             sync_guild(self, guild, stickers=after)
 
 

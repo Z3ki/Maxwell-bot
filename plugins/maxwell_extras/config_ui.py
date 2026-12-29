@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import wraps
 from typing import Any
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 
 async def _send(interaction: Any, text: str) -> None:

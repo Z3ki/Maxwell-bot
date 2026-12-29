@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from media_payloads import merge_followup_media
+from maxwell.discord.media_payloads import merge_followup_media
 
 from maxwell_core.providers.models import ProviderPolicy
 

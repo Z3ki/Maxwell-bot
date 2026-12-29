@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 import aiohttp
 import discord
 
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 from utils import actor_is_admin
 from tools import Tool
 from maxwell_core.memory.scope import MemoryRequester
@@ -98,7 +98,7 @@ class ReminderStore:
     def _add_sync(self, owner_id, channel_id, text, due_at, started_at):
         from utils import FileLock
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, owner_id, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new reminder request")
             rows = self._read_sync()
@@ -111,7 +111,7 @@ class ReminderStore:
             return dict(row)
 
     async def add(self, *, owner_id, channel_id, text, due_at):
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         started_at = request_started_at()
         async with self._lock:
             return await asyncio.to_thread(self._add_sync, owner_id, channel_id, text, due_at, started_at)
@@ -590,7 +590,7 @@ class SendRichMessageTool(Tool):
         The channel adapter still reports the real channel's permissions so
         server tools can see them. This send does not use those permissions.
         """
-        from user_install import UserInstallChannelAdapter
+        from maxwell.discord.user_install import UserInstallChannelAdapter
 
         return isinstance(getattr(message, "channel", None), UserInstallChannelAdapter)
 

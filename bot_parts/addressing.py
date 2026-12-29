@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     discord,
     hydration_value,
     is_user_install_message,
@@ -15,7 +15,7 @@ from bot_common import (
     render_discord_context_text,
 )
 
-from context_hydration import requester_can_read_history, strip_addressing_mentions
+from maxwell.discord.context_hydration import requester_can_read_history, strip_addressing_mentions
 
 
 class AddressingMixin:

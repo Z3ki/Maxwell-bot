@@ -409,7 +409,7 @@ class Config:
 
     # Live tool progress messages are on by default. A per-server
     # `/progress arguments:off` silences a noisy server; MAXWELL_PROGRESS_MESSAGES=false
-    # disables the baseline globally. DMs never get them. See tool_progress.py.
+    # disables the baseline globally. DMs never get them. See tooling/progress.py.
     PROGRESS_MESSAGES = _bool_env("MAXWELL_PROGRESS_MESSAGES", True)
 
     # Custom streaming tool-call protocol. Native OpenAI-style tools= doesn't

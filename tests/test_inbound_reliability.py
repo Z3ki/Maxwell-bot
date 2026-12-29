@@ -1295,7 +1295,7 @@ def test_same_user_cancel_during_journal_begin_is_durable(tmp_path, monkeypatch)
 
 
 def _slash_message(bot, mid=101):
-    from user_install import UserInstallSession
+    from maxwell.discord.user_install import UserInstallSession
 
     followup = SimpleNamespace(payloads=[])
 
@@ -1322,7 +1322,7 @@ def _slash_message(bot, mid=101):
 
 
 def test_reliable_turn_always_answers_a_slash_interaction_on_error(tmp_path):
-    from user_install import INTERACTION_FALLBACK_TEXT
+    from maxwell.discord.user_install import INTERACTION_FALLBACK_TEXT
 
     bot = _bot(tmp_path)
     message, followup = _slash_message(bot)
@@ -1333,7 +1333,7 @@ def test_reliable_turn_always_answers_a_slash_interaction_on_error(tmp_path):
 
 
 def test_reliable_turn_answers_a_cancelled_slash_interaction(tmp_path):
-    from user_install import INTERACTION_STOPPED_TEXT
+    from maxwell.discord.user_install import INTERACTION_STOPPED_TEXT
 
     bot = _bot(tmp_path)
     message, followup = _slash_message(bot)
@@ -1373,8 +1373,8 @@ def test_reliable_turn_adds_no_fallback_after_a_delivered_slash_answer(tmp_path)
 
 
 def test_turn_metrics_capture_slash_failure_without_content(tmp_path, monkeypatch):
-    import usage_metrics
-    from diagnostics_safety import log_context
+    from maxwell.usage import metrics as usage_metrics
+    from maxwell.diagnostics_safety import log_context
 
     events = []
     monkeypatch.setattr(usage_metrics, "record_event", lambda *args, **fields: events.append((args, fields)))
@@ -1394,7 +1394,7 @@ def test_turn_metrics_capture_slash_failure_without_content(tmp_path, monkeypatc
 
 
 def test_model_metrics_capture_usage_and_byok_failure(tmp_path, monkeypatch):
-    import usage_metrics
+    from maxwell.usage import metrics as usage_metrics
     import bot_parts.ai as ai
 
     events = []
@@ -1429,8 +1429,8 @@ def test_model_metrics_capture_usage_and_byok_failure(tmp_path, monkeypatch):
 
 
 def test_turn_correlation_is_unique_inherited_and_reset(tmp_path, monkeypatch):
-    from diagnostics_safety import log_context
-    import usage_metrics
+    from maxwell.diagnostics_safety import log_context
+    from maxwell.usage import metrics as usage_metrics
 
     monkeypatch.setattr(usage_metrics, "record_event", lambda *args, **kwargs: None)
     bot = _bot(tmp_path)

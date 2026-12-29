@@ -5,7 +5,7 @@ import io
 from types import SimpleNamespace
 
 from plugins.maxwell_extras import interaction_progress as mod
-from user_install import UserInstallSession
+from maxwell.discord.user_install import UserInstallSession
 
 
 class _Message:

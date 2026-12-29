@@ -10,7 +10,7 @@ import pytest
 from bot import MaxwellBot
 
 from bot_tools import FetchUrlTool, SeeVideoTool
-from tool_schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
+from tooling.schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
 
 
 def _message():

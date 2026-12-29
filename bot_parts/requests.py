@@ -4,7 +4,7 @@ Split out of bot.py; methods keep their original bodies.
 """
 
 from bot_parts import followups
-from bot_common import (
+from bot_parts.common import (
     Any,
     BYOK_BUDGET_EXEMPT_TOOLS,
     BYOK_TOOL_CALL_LIMIT,
@@ -496,7 +496,7 @@ class RequestPipelineMixin:
 
         token = _current_inbound.set(message)
         inbox_token = _current_inbox_notices.set(())
-        from premium_access import current_plan, load_plan
+        from maxwell.premium_access import current_plan, load_plan
         plan_token = current_plan.set(None)
         request_provider_token = _current_request_provider.set(None)
         byok_budget_token = _current_byok_tool_budget.set({"calls": 0})
@@ -520,9 +520,9 @@ class RequestPipelineMixin:
         started = time.monotonic()
         request_provider = None
         user_install = is_user_install_message(message)
-        from diagnostics_safety import log_context
+        from maxwell.diagnostics_safety import log_context
         from uuid import uuid4
-        from usage_metrics import record_event
+        from maxwell.usage.metrics import record_event
         trigger = "interaction" if user_install else "message"
         metadata = {
             "trigger": trigger,
@@ -570,7 +570,7 @@ class RequestPipelineMixin:
             request_provider = await self._personal_provider(message)
             if request_provider is not None:
                 _current_request_provider.set(request_provider)
-            from provider_limits import request_turn_timeout_seconds
+            from maxwell.provider_limits import request_turn_timeout_seconds
             timeout = request_turn_timeout_seconds(self, request_provider, premium=current_plan.get() == (uid, "premium"))
             async with asyncio.timeout(timeout):
                 if row:

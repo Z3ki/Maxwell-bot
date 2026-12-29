@@ -1,6 +1,6 @@
 """Real backends for generated sites: one container per site.
 
-``site_backend.py`` gives a static page a place to keep things. This gives it a
+``maxwell/sites/backend.py`` gives a static page a place to keep things. This gives it a
 server — the site writes actual Python, it runs as its own process, and it owns
 its routes, its database, its secrets, and its outbound calls. New apps use
 FastAPI/Uvicorn and SQLite; legacy Flask applications remain supported.
@@ -42,14 +42,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from site_routes import client_guide, route_mount_errors, server_path
-from process_utils import communicate_process
+from maxwell.sites.routes import client_guide, route_mount_errors, server_path
+from maxwell.process_utils import communicate_process
 from utils import FileLock, FileLockTimeout, _atomic_json_write_sync, controller_id, docker_bind_path
 
 logger = logging.getLogger(__name__)
 
 IMAGE = "maxwell-site-runtime"
-DOCKERFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docker", "site-runtime")
+DOCKERFILE_DIR = str(Path(__file__).resolve().parents[2] / "docker" / "site-runtime")
 # A second controller on the same Docker daemon (e.g. Dev) sets
 # MAXWELL_CONTROLLER_ID so its backends never collide with Production's names,
 # labels, admission slots, or cleanup.

@@ -190,7 +190,7 @@ def test_byok_explicit_stream_request_scrubs_json_and_skips_progress_callbacks()
 
 @pytest.mark.parametrize("double_encoded", [False, True])
 def test_byok_scrubs_escaped_credentials_before_tool_argument_decoding(double_encoded):
-    from tool_schemas import normalize_native_tool_calls
+    from tooling.schemas import normalize_native_tool_calls
 
     credential = "private-token"
     escaped = "".join(f"\\u{ord(char):04x}" for char in credential)

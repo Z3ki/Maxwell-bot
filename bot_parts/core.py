@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     Any,
     BoundedStateDict,
     _PER_CHANNEL_STATE_CAPS,
@@ -446,7 +446,7 @@ class CoreMixin:
 
     def _wants_premium_model(self, quota_user_id: str, message) -> bool:
         """Premium-plan grant, or the experimental agentic routing switch."""
-        from premium_access import premium_for_current_request
+        from maxwell.premium_access import premium_for_current_request
         if premium_for_current_request(quota_user_id):
             return True
         # Experimental: requests that want something DONE (build, run, deploy,
@@ -650,7 +650,7 @@ class CoreMixin:
         await self.plugin_manager.complete_pending_setups()
         await self.ai_provider.initialize()
         self.memory.load_from_disk()
-        from privacy_data import cleanup_data
+        from maxwell.privacy_data import cleanup_data
         try:
             await asyncio.to_thread(cleanup_data, self.config.DATA_DIR, self._user_preferences)
         except Exception as exc:

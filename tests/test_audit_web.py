@@ -11,9 +11,9 @@ from aiohttp.test_utils import TestClient, TestServer
 
 import api.api_server as api
 import api.auth as auth
-import site_backend
-import site_server
-import site_test
+from maxwell.sites import backend as site_backend
+from maxwell.sites import server as site_server
+from maxwell.sites import browser as site_test
 
 
 def test_archived_vectors_are_not_reported_as_an_embedding_backlog(monkeypatch):

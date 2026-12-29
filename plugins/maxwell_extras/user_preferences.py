@@ -7,7 +7,7 @@ import json
 import threading
 import time
 
-from privacy import ConsentStore, STORAGE_VERSION
+from maxwell.privacy import ConsentStore, STORAGE_VERSION
 from pathlib import Path
 from typing import Any
 
@@ -131,7 +131,7 @@ class UserPreferenceStore:
             root["users"][uid] = row
             self._write(root)
         if key == "tracking" and value == "off" and self.path.parent.name == "maxwell_extras" and self.path.parent.parent.name == "plugins":
-            from usage_metrics import delete_user
+            from maxwell.usage.metrics import delete_user
             delete_user(self.path.parents[2], uid)
 
     def reset_default(self, user_id: Any, key: str) -> None:
@@ -188,7 +188,7 @@ class UserPreferenceStore:
 
     def update(self, user_id: Any, defaults: dict, personality: str, *, started_at=None) -> None:
         """Save a dashboard form atomically, sharing the Discord writer lock."""
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
 
         uid = str(user_id or "").strip()
         if not uid.isdigit() or not defaults.keys() <= _ALLOWED_DEFAULTS:
@@ -228,7 +228,7 @@ class UserPreferenceStore:
             root["users"][uid] = row
             self._write(root)
         if defaults.get("tracking") == "off" and self.path.parent.name == "maxwell_extras" and self.path.parent.parent.name == "plugins":
-            from usage_metrics import delete_user
+            from maxwell.usage.metrics import delete_user
             delete_user(self.path.parents[2], uid)
 
     def delete_personal(self, user_id):

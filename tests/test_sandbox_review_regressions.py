@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
-import site_server
+from maxwell.sites import server as site_server
 from plugins.sites.impl import CreateSiteTool, EditSiteTool
 from tooling import helpers
 

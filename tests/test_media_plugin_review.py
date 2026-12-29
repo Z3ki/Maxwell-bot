@@ -12,8 +12,8 @@ import chess
 import pytest
 from PIL import Image
 
-from chess_game import ChessGame
-from generated_artifacts import begin_generated_files, reset_generated_files
+from tooling.chess_game import ChessGame
+from tooling.generated_artifacts import begin_generated_files, reset_generated_files
 from plugins.chess import impl as chess_tools
 from plugins.images import impl as image_tools
 from plugins.tts_voice.impl import SpeechError, synthesize_speech

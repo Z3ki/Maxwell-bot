@@ -13,11 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 import discord
 import pytest
-import user_install
+from maxwell.discord import user_install
 
 from plugins.lastfm.client import API_URL, LastFmClient, LastFmError, signature
 from plugins.lastfm.service import LastFmService
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from utils import render_discord_context_text
 from plugins.lastfm.tools import LastFmAccountTool
 from plugins.lastfm.ui import install, uninstall

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from context_budget import allocate
+from maxwell_core.context_budget import allocate
 from maxwell_core.prompts.conversation import (
     ConversationPromptBuilder,
     ConversationPromptHooks,
@@ -158,7 +158,7 @@ def test_per_turn_context_is_marked_private():
 
 
 def test_history_and_live_turn_show_edit_and_deleted_notes():
-    from message_revisions import remember_revision, revision_overlay_for
+    from maxwell.discord.message_revisions import remember_revision, revision_overlay_for
 
     builder, message, memory = service()
     memory.rows[0]["prior_texts"] = ["hello there"]
@@ -352,7 +352,7 @@ def test_live_media_manifest_and_attachments_share_one_signed_url():
 
 
 def test_older_relevant_history_is_recalled_without_changing_recent_prefix(tmp_path):
-    from conversation_memory import ConversationMemoryManager
+    from maxwell.conversation_memory import ConversationMemoryManager
 
     async def scenario():
         builder, message, _ = service(memory_history_messages=2, tool_history_messages=0)

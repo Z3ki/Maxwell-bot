@@ -3,7 +3,7 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 
-from discord_media import clean_media_url
+from maxwell.discord.media import clean_media_url
 from tooling.helpers import _get_shared_session, _is_safe_url
 
 

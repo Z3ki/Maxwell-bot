@@ -63,7 +63,7 @@ def room(monkeypatch, tmp_path):
         for name in ("send_message", "list_channels", "list_roles", "shell")
     }
     bot.tools["music_info"] = MusicInfoTool(bot, None)
-    monkeypatch.setattr("tool_schemas._PLUGIN_RESULT_TOOL_NAMES", {"music_info"})
+    monkeypatch.setattr("tooling.schemas._PLUGIN_RESULT_TOOL_NAMES", {"music_info"})
     # The live registry outranks the legacy name set, and an unrelated plugin
     # publication owner being collected can rewrite that set mid-test. Pin the
     # result contract in the canonical registry so the turn decision is stable.

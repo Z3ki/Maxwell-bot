@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from bot import MaxwellBot
 from bot_tools import FetchUrlTool, SeeImageTool
-from tool_schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
+from tooling.schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
 from utils import is_direct_image_url, is_gif_page_url
 
 

@@ -7,7 +7,7 @@ from plugins.shell.impl import ShellTool
 from plugins.shell.isolation import SANDBOX_LIMITS, docker_run_args
 from plugins.user_storage.store import UserStorage
 from plugins.user_storage.tool import StorageTool
-from site_server import boot_failure_excerpt
+from maxwell.sites.server import boot_failure_excerpt
 
 PREMIUM = "111111111111111111"
 FREE = "222222222222222222"

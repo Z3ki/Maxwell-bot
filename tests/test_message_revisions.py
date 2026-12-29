@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from bot import MaxwellBot
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from maxwell_core.memory.scope import MemoryRequester
-from message_revisions import (
+from maxwell.discord.message_revisions import (
     MAX_EDIT_COUNT,
     MAX_PRIOR_SNIPPETS,
     MAX_SNIPPET_CHARS,
@@ -119,7 +119,7 @@ def test_uncached_edit_uses_stored_wording_then_stops_growing():
 
 def test_deleted_mark_does_not_invent_a_body():
     note = apply_revision(None, classify_edit(_msg("secret"), _msg("public"), content_in_payload=True), "public")
-    from message_revisions import mark_deleted_note
+    from maxwell.discord.message_revisions import mark_deleted_note
 
     deleted = mark_deleted_note(note)
     rendered = format_revision_annotation(deleted)

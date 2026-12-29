@@ -9,7 +9,7 @@ import pytest
 
 from bot import MaxwellBot
 from bot_tools import SendMessageTool
-from user_install import (
+from maxwell.discord.user_install import (
     USER_INSTALL_COMMAND_NAME,
     USER_INSTALL_COMMANDS,
     USER_INSTALL_MESSAGE_ASK,
@@ -633,7 +633,7 @@ def test_handle_ignores_other_commands():
 
 
 def test_saved_visibility_is_used_for_slash_and_message_actions(tmp_path, monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras import user_install_features as features
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
 
@@ -693,7 +693,7 @@ def test_saved_visibility_is_used_for_slash_and_message_actions(tmp_path, monkey
 
 def test_private_dm_app_receives_live_context_and_participant_metadata(tmp_path, monkeypatch):
     import discord
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     store = UserPreferenceStore(tmp_path / "prefs.json")
     store.set_default(1, "visibility", "private")
@@ -729,7 +729,7 @@ def test_private_dm_app_receives_live_context_and_participant_metadata(tmp_path,
 
 
 def test_resolved_message_keeps_reply_chain_buttons_embeds_and_audio():
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from utils import render_discord_context_text
     interaction = _interaction()
     target = ui._message_from_resolved({
@@ -751,7 +751,7 @@ def test_resolved_message_keeps_reply_chain_buttons_embeds_and_audio():
 
 
 def test_register_replaces_only_the_matching_discord_command_type(monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     monkeypatch.setattr(ui, "USER_INSTALL_COMMANDS", [
         {"name": "Ask Maxwell", "type": 2},
@@ -765,7 +765,7 @@ def test_register_replaces_only_the_matching_discord_command_type(monkeypatch):
 
 
 def test_failed_non_ai_command_does_not_start_public_ai_turn(monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     async def failing_handler(*_):
         raise RuntimeError("private operator detail")
@@ -790,7 +790,7 @@ def test_failed_non_ai_command_does_not_start_public_ai_turn(monkeypatch):
 
 def test_stalled_preference_read_gets_private_error_without_ai_turn(monkeypatch):
     import time
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     monkeypatch.setattr(ui, "_INTERACTION_HANDLERS", [])
     monkeypatch.setattr(ui, "USER_INSTALL_PREFLIGHT_SECONDS", 0.02)

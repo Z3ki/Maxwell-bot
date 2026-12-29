@@ -5,7 +5,7 @@ Moved out of the historical bot_tools.py monolith. Shared helpers live in
 """
 from __future__ import annotations
 
-import site_validate
+from maxwell.sites import validate as site_validate
 from tooling import helpers as _helpers
 from tools import Tool
 
@@ -627,8 +627,8 @@ class CreateSiteTool(Tool):
                 if owner and owner != user_id:
                     return False
                 if not owner or previous.get("backend"):
-                    from site_backend import destroy as destroy_site_store
-                    from site_server import destroy as destroy_site_server
+                    from maxwell.sites.backend import destroy as destroy_site_store
+                    from maxwell.sites.server import destroy as destroy_site_server
 
                     destroy_site_store(self.bot.config.DATA_DIR, slug)
                     destroy_site_server(self.bot.config.DATA_DIR, slug)
@@ -1027,7 +1027,7 @@ class DeleteSiteTool(_SiteOwnedTool):
         # rebuilds slugs still in sites.json, so a deleted site's subgraph
         # would otherwise linger in the prompt block forever.
         with contextlib.suppress(Exception):
-            from knowledge_graph import drop_site as _drop_site_graph
+            from maxwell.sites.knowledge_graph import drop_site as _drop_site_graph
 
             await asyncio.to_thread(_drop_site_graph, self.bot, slug)
         if save_error is not None:

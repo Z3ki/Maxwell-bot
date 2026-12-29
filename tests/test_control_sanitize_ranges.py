@@ -9,7 +9,7 @@ legitimate 0 is not mistaken for "unset".
 import pytest
 
 from api.state import _sanitize_control
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 
 
 def test_every_default_key_survives_sanitize():

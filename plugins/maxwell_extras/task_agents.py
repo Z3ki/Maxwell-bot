@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import ClassVar
 
-from privacy import owned_write_allowed, request_started_at, retention_days
+from maxwell.privacy import owned_write_allowed, request_started_at, retention_days
 from tools import Tool
 from .task_workers import has_premium, WORKER_TOOLS, _FAMILIES
 

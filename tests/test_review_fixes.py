@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from bot import strip_tool_payload_leaks
-from tool_schemas import TOOL_PARAMETERS, build_openai_tools
+from tooling.schemas import TOOL_PARAMETERS, build_openai_tools
 
 
 def test_native_calls_from_string_does_not_consume_stash():

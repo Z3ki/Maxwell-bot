@@ -120,7 +120,7 @@ class ScheduleStore:
         marker before it takes this database, so a check outside the lock can
         pass and then insert after the rows are gone.
         """
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
 
         when = request_started_at() if started_at is None else started_at
         if not owned_write_allowed(self.path.parent.parent.parent, user_id, when):

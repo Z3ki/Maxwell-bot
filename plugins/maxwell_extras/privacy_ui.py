@@ -7,8 +7,8 @@ import logging
 
 import discord
 
-from privacy import VOICE_VERSION, policy_urls, voice_policy
-from privacy_data import delete_live_data, deletion_text
+from maxwell.privacy import VOICE_VERSION, policy_urls, voice_policy
+from maxwell.privacy_data import delete_live_data, deletion_text
 from .config_ui import _send, _acknowledge
 
 logger = logging.getLogger(__name__)

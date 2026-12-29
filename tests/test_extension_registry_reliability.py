@@ -243,7 +243,7 @@ def test_registry_canonical_names_and_retained_protection_keep_owner_index():
 
 
 def test_dynamic_schema_catalog_refreshes_and_preserves_another_manager(tmp_path, monkeypatch):
-    import tool_schemas
+    from tooling import schemas as tool_schemas
 
     base_schema = {"type": "object", "properties": {"base": {"type": "string"}}}
     monkeypatch.setattr(tool_schemas, "TOOL_PARAMETERS", {"builtin": base_schema})
@@ -281,7 +281,7 @@ def test_later_silent_publication_clears_older_result_contract(monkeypatch):
     """
     import gc
 
-    import tool_schemas
+    from tooling import schemas as tool_schemas
     from maxwell_core.tools.publication import publish_plugin_tools
 
     monkeypatch.setattr(tool_schemas, "TOOL_PARAMETERS", {})

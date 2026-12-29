@@ -16,7 +16,7 @@ from message_pipeline import ReplyQueue
 from plugins.maxwell_extras.task_jobs import TaskJobs, ManageTasksTool
 from plugins.maxwell_extras.task_job_store import TaskJobStore, active_job
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-from privacy_data import delete_data, delete_live_data
+from maxwell.privacy_data import delete_data, delete_live_data
 from test_premium_task_workers import setup, TASKS, call
 
 
@@ -702,7 +702,7 @@ def test_completion_claim_is_durable_idempotent_and_never_reposted_after_restart
 
 
 def test_runtime_drain_counts_detached_jobs_after_chat_turn_ends(tmp_path):
-    from runtime_lifecycle import inflight_busy, _inflight_tasks
+    from maxwell.runtime_lifecycle import inflight_busy, _inflight_tasks
 
     async def run():
         bot, msg, _, engine, manager = environment(tmp_path)
@@ -838,7 +838,7 @@ def test_text_only_worker_is_nudged_then_ends_as_no_tools_not_completed(tmp_path
 
 @pytest.mark.parametrize("plan", ["free", "premium"])
 def test_detached_worker_keeps_the_callers_real_plan_snapshot(tmp_path, plan):
-    from premium_access import current_plan
+    from maxwell.premium_access import current_plan
 
     async def run():
         bot, msg, _, engine, manager = environment(tmp_path)

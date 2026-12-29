@@ -8,7 +8,7 @@ import sys
 import sqlite3
 from datetime import datetime, timezone
 
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from maxwell_core.memory.scope import MemoryRequester
 
 
@@ -188,7 +188,7 @@ class BlockLegacy:
 sys.meta_path.insert(0, BlockLegacy())
 from bot import MaxwellBot
 from config import Config
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 bot = MaxwellBot()
 assert isinstance(bot.memory, ConversationMemoryManager)
 assert 'recall_cross_server_memory' not in bot.tools

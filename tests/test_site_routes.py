@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-import site_routes
-import site_server
+from maxwell.sites import routes as site_routes
+from maxwell.sites import server as site_server
 from tooling.helpers import _site_api_path_warnings, format_site_file_read
 
 

@@ -11,8 +11,8 @@ import asyncio
 import logging
 from typing import Any
 
-import user_install as ui
-from message_quota import (
+from maxwell.discord import user_install as ui
+from maxwell.usage.message_quota import (
     FREE_WINDOW_SECONDS,
     enforced_message_limit,
     enforced_window_seconds,
@@ -176,7 +176,7 @@ async def handle_discovery_interaction(bot: Any, interaction: Any) -> bool:
             topic=options.get("topic"),
             dashboard=getattr(bot, "_dashboard_links", None) is not None,
         )
-        from privacy import policy_urls
+        from maxwell.privacy import policy_urls
         links = policy_urls(getattr(bot, "config", None))
         text = "Privacy: `/config → Privacy` manages optional history and deletion. Requests still use AI providers.\n" + " · ".join(f"[{key.title()}]({url})" for key, url in links.items()) + "\n\n" + text
     else:

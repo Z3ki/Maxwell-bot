@@ -382,7 +382,7 @@ async def cancel_idle_games(bot) -> None:
     turn) frees its channel slot even when nobody touches chess tools
     again. Games live across restarts; this is what ends them.
     """
-    from chess_game import IDLE_TIMEOUT_SECONDS
+    from tooling.chess_game import IDLE_TIMEOUT_SECONDS
 
     manager = _chess_get_manager()
     if manager is None:

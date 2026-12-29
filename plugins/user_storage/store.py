@@ -405,7 +405,7 @@ class UserStorage:
 
     def _request_current(self, uid: str, started_at: float | None) -> bool:
         """True when this request may create data. Read the marker in the lock."""
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
 
         when = request_started_at() if started_at is None else started_at
         return owned_write_allowed(self.root.parent.parent, uid, when)

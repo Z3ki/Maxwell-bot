@@ -17,7 +17,7 @@ from aiohttp import web
 
 from api.dashboard_auth import LINK_SESSION_TTL, DashboardConfig, DashboardSessions
 from api.dashboard_panels import Panels
-from control_defaults import GUILD_CAPABILITIES
+from maxwell.control_defaults import GUILD_CAPABILITIES
 from plugins.maxwell_extras.byok import (
     PROVIDERS,
     CredentialVault,
@@ -32,7 +32,7 @@ from plugins.maxwell_extras.dashboard_settings import (
     server_settings,
 )
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-from site_backend import RateLimiter
+from maxwell.sites.backend import RateLimiter
 
 logger = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "dashboard"
@@ -491,7 +491,7 @@ class Dashboard:
                 started_at=request.get(_PRIVACY_STARTED, time.time()),
             )
             if defaults.get("tracking") == "off":
-                from conversation_memory import delete_author_content_file
+                from maxwell.conversation_memory import delete_author_content_file
 
                 try:
                     await asyncio.to_thread(
@@ -504,16 +504,16 @@ class Dashboard:
                     raise web.HTTPBadRequest(
                         text="Message storage is off, but stored messages could not be deleted. Try again."
                     ) from None
-        from user_install import USER_INSTALL_CONTEXT_COUNTS
+        from maxwell.discord.user_install import USER_INSTALL_CONTEXT_COUNTS
 
         result = await asyncio.to_thread(self.preferences.get, user_id)
         result["context_counts"] = USER_INSTALL_CONTEXT_COUNTS
         return self.response(result)
 
     async def privacy(self, request, session):
-        from privacy import policy_urls
-        from privacy_data import delete_data
-        from usage_metrics import export_user as export_usage_metrics
+        from maxwell.privacy import policy_urls
+        from maxwell.privacy_data import delete_data
+        from maxwell.usage.metrics import export_user as export_usage_metrics
         uid = session["user"]["id"]
         if request.method == "DELETE":
             result = await asyncio.to_thread(delete_data, self.data_dir(), uid, self.preferences, sessions=self.sessions)

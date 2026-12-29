@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from bot import MaxwellBot
-from context_hydration import (
+from maxwell.discord.context_hydration import (
     hydrate_turn_context,
     hydration_value,
     is_pointer_only,
@@ -272,7 +272,7 @@ def test_live_prompt_includes_hydrated_context():
 
 
 def test_pointer_uses_scoped_stored_history_when_discord_history_is_unavailable(tmp_path):
-    from conversation_memory import ConversationMemoryManager
+    from maxwell.conversation_memory import ConversationMemoryManager
 
     async def scenario():
         memory = ConversationMemoryManager(str(tmp_path))

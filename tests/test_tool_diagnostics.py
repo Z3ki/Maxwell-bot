@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from diagnostics_safety import redact_diagnostics, sanitize_tool_args
+from maxwell.diagnostics_safety import redact_diagnostics, sanitize_tool_args
 
 from bot import MaxwellBot, ToolCircuitBreaker
 
@@ -236,7 +236,7 @@ def test_gate_refusal_reasons_surface_but_exception_text_stays_masked():
 def test_site_file_params_accept_native_json_shapes():
     import jsonschema
 
-    from tool_schemas import TOOL_PARAMETERS
+    from tooling.schemas import TOOL_PARAMETERS
 
     cases = (
         ("create_site", {"name": "x", "title": "t", "files": {"a.html": "hi"}}),

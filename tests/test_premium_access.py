@@ -5,7 +5,7 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from bot import MaxwellBot
-from premium_access import (
+from maxwell.premium_access import (
     current_plan,
     load_plan,
     premium_for_current_request,

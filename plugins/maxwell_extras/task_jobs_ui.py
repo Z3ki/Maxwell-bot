@@ -77,7 +77,7 @@ async def show_tasks(manager, interaction, uid, job_id=None):
 
 
 async def handle_tasks(bot, interaction):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
 
     data = ui._interaction_data(interaction)
     if data.get("name") != "tasks":

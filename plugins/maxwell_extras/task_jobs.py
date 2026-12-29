@@ -15,7 +15,7 @@ from typing import ClassVar
 
 import discord
 
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 from tools import Tool
 from .task_job_store import TaskJobStore, active_job, LIVE_STATES
 
@@ -162,7 +162,7 @@ class TaskJobs:
             return "refused: task workers are disabled"
         try:
             if not await engine._eligible(message):
-                from premium_access import subagents_require_premium
+                from maxwell.premium_access import subagents_require_premium
 
                 if subagents_require_premium(self.bot):
                     return "refused: Premium and a current authorized request are required"
@@ -372,7 +372,7 @@ class TaskJobs:
 
     async def _run(self, job, tasks, timeout_minutes=None):
         from bot import _current_inbound, _current_byok_tool_budget
-        from premium_access import current_plan, load_plan
+        from maxwell.premium_access import current_plan, load_plan
 
         active_job.set((self, job))
         _current_inbound.set(job.message)

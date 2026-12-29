@@ -1,6 +1,6 @@
 """Minimal emergency text responder: no plugins, commands, APIs, or file tools.
 
-Do not import bot_common/config or primary modules here: that would load the
+Do not import bot_parts.common or config or primary modules here: that would load the
 primary plugin/media/background stack and defeat the isolation boundary.
 """
 

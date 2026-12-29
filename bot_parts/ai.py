@@ -3,7 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
-from bot_common import (
+from bot_parts.common import (
     DEFAULT_CONTROL,
     _current_inbound,
     _safe_int,
@@ -70,7 +70,7 @@ class AIMixin:
         quota_user_id = kwargs.pop("quota_user_id", None)
         charge_message = bool(kwargs.pop("charge_message", False))
         selected_provider = provider or self.ai_provider
-        from provider_limits import request_timeout_seconds
+        from maxwell.provider_limits import request_timeout_seconds
         kwargs.setdefault("timeout", request_timeout_seconds(self, selected_provider))
         if provider is None:
             for key, value in self._night_fallback_kwargs().items():
@@ -104,7 +104,7 @@ class AIMixin:
                 getattr(getattr(self, "config", None), "AI_PREMIUM_MODEL", "") or ""
             ).strip()
             if premium_model:
-                from premium_access import current_plan, load_plan
+                from maxwell.premium_access import current_plan, load_plan
                 uid = str(quota_user_id or "")
                 snapshot = current_plan.get()
                 premium = snapshot == (uid, "premium") if snapshot and snapshot[0] == uid else await load_plan(self, uid) == "premium"
@@ -116,9 +116,9 @@ class AIMixin:
         from plugins.maxwell_extras.task_job_store import active_job
         if active_job.get() is None:
             await typing_resume(self, getattr(message, "channel", None))
-        from diagnostics_safety import log_context
+        from maxwell.diagnostics_safety import log_context
         from maxwell_core.providers.routing import provider_attempt_observer
-        from usage_metrics import record_event
+        from maxwell.usage.metrics import record_event
 
         hint = shadow = None
         if charge_message and provider is None and active_job.get() is None and kwargs.get("tools"):
@@ -287,7 +287,7 @@ class AIMixin:
                 enabled_plugins=("core",),
                 base=base,
             )
-        from privacy import policy_urls
+        from maxwell.privacy import policy_urls
         urls = policy_urls(cfg)
         policy_links = "\n".join(f"{name.title()}: {url}" for name, url in urls.items()) if urls else (
             "This operator has not configured policy URLs. Ask the operator for them; never substitute another deployment's policies."

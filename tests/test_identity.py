@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from bot import DISCORD_CHAT_PROTOCOL, MAXWELL_BASE_KNOWLEDGE, MaxwellBot
-from identity import (
+from maxwell.identity import (
     configured_admin_ids,
     default_wake_words,
     fill_identity,
@@ -105,7 +105,7 @@ def test_config_identity_defaults_are_empty_without_env():
     # Child asserts field names only — never prints the actual values.
     out = _run(
         "from config import Config\n"
-        "from identity import identity_values\n"
+        "from maxwell.identity import identity_values\n"
         "bad = []\n"
         "checks = [\n"
         "    ('CREATOR_NAME', Config.CREATOR_NAME, ''),\n"
@@ -222,7 +222,7 @@ def test_default_wake_words_from_bot_name():
 
 def test_partner_companion_code_is_gone():
     """The second-bot GF/partner persona must not still be wired in."""
-    import identity as identity_mod
+    from maxwell import identity as identity_mod
     from config import Config
 
     assert not hasattr(identity_mod, "is_partner_persona")
