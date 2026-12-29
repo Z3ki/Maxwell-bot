@@ -30,7 +30,7 @@ MAXWELL_FOLLOWUP_EFFORT=none
 ```
 
 4. Require an explicit saved tracking On choice with current optional history consent, public visibility, context above zero, history permission and enabled memory. Users with a personal provider, exhausted quotas or unavailable settings are excluded. Existing direct and private requests continue as before.
-5. Review the content-free `followup` logs for requests, tokens and positive decisions. Compare outcomes against consented test examples before allowing posts. The [Decisions predicate](https://developers.openai.com/api/docs/guides/decisions) returns a model estimate. The default threshold is conservative and has no measured accuracy for your guild. Tune within 0.80–1.00. Refusals, invalid probabilities, timeouts and errors stay quiet. The decider interface allows another implementation later. Only OpenAI is implemented.
+5. Review the content-free `followup` and `optional predicate=reply` logs for requests, tokens and positive decisions. Compare outcomes against consented test examples before allowing posts. The [Decisions predicate](https://developers.openai.com/api/docs/guides/decisions) returns a model estimate. The default threshold is conservative and has no measured accuracy for your guild. Tune within 0.80–1.00. Refusals, invalid probabilities, timeouts and errors stay quiet. The decider interface allows another implementation later. Only OpenAI is implemented.
 6. Use `live` only when ready for public replies. Set mode to `off` and restart to disable and clear all windows. Removing an enrollment requires a restart. Withdrawing history consent blocks further evaluation and delivery on the next permission check.
 
 ## What runs

@@ -72,6 +72,8 @@ That adds the friendly `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` settings whil
 
 ## Provider examples
 
+See [Luna and optional follow-ups](docs/LUNA_FOLLOWUPS.md) for the OpenAI configuration. [Request efficiency](docs/REQUEST_EFFICIENCY.md) covers the offline benchmarks, tool loading and the separate opt-in Decisions pilot.
+
 ### Local Ollama
 
 ```env
