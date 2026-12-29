@@ -1,28 +1,20 @@
-"""Missed-message recovery, inbound retries, watermarks and state persistence.
+"""Missed-message recovery, inbound retries, watermarks and state persistence."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import discord
 
 from bot_parts.common import (
-    Any,
-    MaxwellBot,
-    Path,
-    SimpleNamespace,
-    _REQUEST_TERMINAL,
-    _atomic_json_write_sync,
-    _current_inbound,
-    _current_inbox_notices,
-    asyncio,
-    contextlib,
-    datetime,
-    discord,
-    inbox_needs_decision,
-    json,
-    logger,
-    time,
-    timezone,
+    MaxwellBot, _REQUEST_TERMINAL, _atomic_json_write_sync, _current_inbound,
+    _current_inbox_notices, inbox_needs_decision, logger,
 )
-
 
 
 class RecoveryMixin:

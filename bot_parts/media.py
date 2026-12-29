@@ -1,51 +1,29 @@
-"""Inbound media extraction: attachments, embeds, stickers, emoji grids and linked media.
-
-Split out of bot.py; methods keep their original bodies.
-"""
+"""Inbound media extraction: attachments, embeds, stickers, emoji grids and linked media."""
 
 from utils import IMAGE_EXTENSIONS
+import asyncio
+import base64
+import hashlib
+import html
+import inspect
+import io
+import re
+import tempfile
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+import aiohttp
+import discord
+
 from bot_parts.common import (
-    MIME_MAP,
-    MaxwellBot,
-    Path,
-    TEXT_ATTACHMENT_MAX_BYTES,
-    _IMAGE_FETCH_UA,
-    _current_inbound,
-    _decode_readable_text,
-    _is_safe_url,
-    _is_text_attachment,
-    _is_youtube_url,
-    _owner_audio_input_enabled,
-    _safe_int,
-    aiohttp,
-    asyncio,
-    base64,
-    clean_media_url,
-    communicate_process,
-    discord,
-    discord_attachment_key,
-    discord_message_link,
-    hashlib,
-    html,
-    inspect,
-    io,
-    is_gif_page_url,
-    iter_message_payloads,
-    logger,
-    media_urls_in_text,
-    message_combined_content,
-    parse_bool,
-    re,
-    refresh_discord_media_url,
-    render_discord_context_text,
+    MIME_MAP, MaxwellBot, TEXT_ATTACHMENT_MAX_BYTES, _IMAGE_FETCH_UA, _current_inbound,
+    _decode_readable_text, _is_safe_url, _is_text_attachment, _is_youtube_url,
+    _owner_audio_input_enabled, _safe_int, clean_media_url, communicate_process,
+    discord_attachment_key, discord_message_link, is_gif_page_url,
+    iter_message_payloads, logger, media_urls_in_text, message_combined_content,
+    parse_bool, refresh_discord_media_url, render_discord_context_text,
     resolve_discord_message,
-    tempfile,
-    urljoin,
-    urlparse,
 )
-
-
-
 from bot_parts._compat import (  # noqa: F401
     _get_shared_session,
     _read_response_limited,

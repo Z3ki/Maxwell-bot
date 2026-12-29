@@ -1,23 +1,12 @@
-"""Prompt assembly: budgets, entity blocks, thread context and repetition checks.
+"""Prompt assembly: budgets, entity blocks, thread context and repetition checks."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import re
 
 from bot_parts.common import (
-    BudgetPlan,
-    ConversationPromptBuilder,
-    ConversationPromptHooks,
-    DEFAULT_CONTROL,
-    MaxwellBot,
-    _current_request_provider,
-    _memory_requester_for,
-    _safe_int,
-    allocate,
-    logger,
-    message_chars,
-    re,
+    BudgetPlan, ConversationPromptBuilder, ConversationPromptHooks, DEFAULT_CONTROL,
+    MaxwellBot, _current_request_provider, _memory_requester_for, _safe_int, allocate,
+    logger, message_chars,
 )
-
 
 
 class PromptingMixin:

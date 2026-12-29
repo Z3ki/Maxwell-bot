@@ -1,18 +1,12 @@
-"""Guild/member/relationship event handlers.
+"""Guild/member/relationship event handlers."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+
+import discord
 
 from bot_parts import followups
-from bot_parts.common import (
-    MaxwellBot,
-    asyncio,
-    channel_watch,
-    contextlib,
-    discord,
-    logger,
-    process_name,
-)
+from bot_parts.common import MaxwellBot, channel_watch, logger, process_name
 
 
 

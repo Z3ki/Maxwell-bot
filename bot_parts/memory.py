@@ -1,26 +1,15 @@
-"""Conversation memory storage, memory cleanup loops and emoji helpers.
+"""Conversation memory storage, memory cleanup loops and emoji helpers."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import re
+from datetime import datetime, timedelta, timezone
 
 from bot_parts.common import (
-    MaxwellBot,
-    _PER_CHANNEL_STATE_CAPS,
-    _compact_attachments_note,
-    _compact_embeds_note,
-    _current_inbound,
-    _message_created_at_iso,
-    asyncio,
-    datetime,
-    logger,
-    message_has_visible_payload,
-    re,
-    render_custom_emoji_aliases,
+    MaxwellBot, _PER_CHANNEL_STATE_CAPS, _compact_attachments_note,
+    _compact_embeds_note, _current_inbound, _message_created_at_iso, logger,
+    message_has_visible_payload, render_custom_emoji_aliases,
     render_discord_context_text,
-    timedelta,
-    timezone,
 )
-
 
 
 class MemoryMixin:

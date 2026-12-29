@@ -1,16 +1,12 @@
-"""Typing-status tracking, presence formatting and live-typing helpers.
+"""Typing-status tracking, presence formatting and live-typing helpers."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import time
 
-from bot_parts.common import (
-    asyncio,
-    contextlib,
-    discord,
-    time,
-    typing_acquire,
-    typing_release,
-)
+import discord
+
+from bot_parts.common import typing_acquire, typing_release
 
 
 

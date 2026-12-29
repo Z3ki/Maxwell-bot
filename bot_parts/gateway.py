@@ -1,25 +1,15 @@
-"""Gateway lifecycle events: ready/resume/disconnect and slash-command sync.
+"""Gateway lifecycle events: ready/resume/disconnect and slash-command sync."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import sys
+import time
 
 from bot_parts.common import (
-    DISCORD_CHAT_PROTOCOL,
-    MAXWELL_BASE_KNOWLEDGE,
-    MaxwellBot,
-    USER_INSTALL_COMMANDS,
-    asyncio,
-    contextlib,
-    ensure_user_install_context,
-    fill_identity,
-    handle_user_install_interaction,
-    logger,
-    notify_owner,
-    sync_application_commands,
-    sys,
-    time,
+    DISCORD_CHAT_PROTOCOL, MAXWELL_BASE_KNOWLEDGE, MaxwellBot, USER_INSTALL_COMMANDS,
+    ensure_user_install_context, fill_identity, handle_user_install_interaction, logger,
+    notify_owner, sync_application_commands,
 )
-
 
 
 class GatewayEventsMixin:

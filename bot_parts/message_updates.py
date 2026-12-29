@@ -1,25 +1,19 @@
-"""Message-edit handling, raw update decoding and inflight refresh.
+"""Message-edit handling, raw update decoding and inflight refresh."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import hashlib
+import json
+import time
+from types import SimpleNamespace
+from typing import Any
+
+import discord
 
 from bot_parts import followups
 from bot_parts.common import (
-    Any,
-    LATE_EMBED_WAIT_SECONDS,
-    MaxwellBot,
-    SimpleNamespace,
-    _coerce_utc_datetime,
-    asyncio,
-    contextlib,
-    discord,
-    hashlib,
-    hydrate_turn_context,
-    json,
-    logger,
-    message_combined_content,
-    preserve_message_delivery,
-    time,
+    LATE_EMBED_WAIT_SECONDS, MaxwellBot, _coerce_utc_datetime, hydrate_turn_context,
+    logger, message_combined_content, preserve_message_delivery,
 )
 
 from maxwell.discord.context_hydration import requester_can_read_history

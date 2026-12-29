@@ -1,61 +1,29 @@
-"""Tool-call execution, native call recovery, taint tracking and tool prompt selection.
+"""Tool-call execution, native call recovery, taint tracking and tool prompt selection."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import discord
 
 from bot_parts.common import (
-    Any,
-    DM_BLOCKED_TOOLS,
-    FileLock,
-    KNOWN_TOOL_NAMES,
-    MaxwellBot,
-    OPERATOR_MAILBOX_TOOLS,
-    PUBLIC_RUNTIME_BLOCKED_TOOLS,
-    Path,
-    REPLY_BURST_TOOL_NAMES,
-    RESULT_TOOL_NAMES,
-    TOOL_PROTOCOL,
-    _GATED_MOD_TOOLS,
-    _GLOBAL_IDENTITY_TOOLS,
-    _MAX_TAINTED_MESSAGES,
-    _atomic_json_write_sync,
-    _inactive_game_tools,
-    _is_private_chat,
-    _make_tool_progress,
-    _message_created_at_iso,
-    _mod_tool_refusal,
-    _mod_tools_allowed,
-    _prepare_tool_params,
-    _tool_denial_text,
-    _tool_results_need_followup,
-    asyncio,
-    build_openai_tools,
-    contextlib,
-    contract_groups,
-    datetime,
-    discord,
-    elide_tool_calls_for_history,
-    ensure_web_references,
-    extract_reasoning,
-    guild_capability_for_tool,
-    is_discord_thread,
-    is_hidden_progress_tool,
-    is_permission_denied_result,
-    json,
-    logger,
-    normalize_native_tool_calls,
-    notify_owner,
-    parse_bool,
-    re,
-    recover_text_tool_calls,
-    result_contract,
-    returns_result,
-    sanitize_media_memory,
-    strip_media_payloads,
-    strip_model_artifact_leaks,
-    strip_tool_payload_leaks,
-    time,
-    timezone,
+    DM_BLOCKED_TOOLS, FileLock, KNOWN_TOOL_NAMES, MaxwellBot, OPERATOR_MAILBOX_TOOLS,
+    PUBLIC_RUNTIME_BLOCKED_TOOLS, REPLY_BURST_TOOL_NAMES, RESULT_TOOL_NAMES,
+    TOOL_PROTOCOL, _GATED_MOD_TOOLS, _GLOBAL_IDENTITY_TOOLS, _MAX_TAINTED_MESSAGES,
+    _atomic_json_write_sync, _inactive_game_tools, _is_private_chat,
+    _make_tool_progress, _message_created_at_iso, _mod_tool_refusal, _mod_tools_allowed,
+    _prepare_tool_params, _tool_denial_text, _tool_results_need_followup,
+    build_openai_tools, contract_groups, elide_tool_calls_for_history,
+    ensure_web_references, extract_reasoning, guild_capability_for_tool,
+    is_discord_thread, is_hidden_progress_tool, is_permission_denied_result, logger,
+    normalize_native_tool_calls, notify_owner, parse_bool, recover_text_tool_calls,
+    result_contract, returns_result, sanitize_media_memory, strip_media_payloads,
+    strip_model_artifact_leaks, strip_tool_payload_leaks,
 )
 
 import time as _metrics_time
@@ -760,6 +728,16 @@ class ToolCallsMixin:
                 handler = manager.get_tool(call["name"]) if manager is not None else None
             return handler is not None and not getattr(handler, "side_effects", True)
 
+        async def record_skipped(call, line, reason):
+            result_by_id[call["id"]] = line
+            tool_results.append(line)
+            try:
+                args = dict(call.get("arguments") or {})
+                args.pop("reasoning", None)
+                await MaxwellBot._remember_tool_call(self, message, call["name"], args, line)
+            except Exception as exc:
+                logger.warning("Failed to record skipped %s: %s", reason, exc)
+
         async def run_all():
             pending: list[dict] = []
 
@@ -824,19 +802,7 @@ class ToolCallsMixin:
                             "Tool no_response: Skipped duplicate — "
                             "only one no_response is allowed per turn"
                         )
-                        result_by_id[call["id"]] = line
-                        tool_results.append(line)
-                        try:
-                            skip_args = {
-                                k: v
-                                for k, v in (call.get("arguments") or {}).items()
-                                if k != "reasoning"
-                            }
-                            await MaxwellBot._remember_tool_call(
-                                self, message, call["name"], skip_args, line
-                            )
-                        except Exception as e:
-                            logger.warning(f"Failed to record skipped no_response: {e}")
+                        await record_skipped(call, line, "no_response")
                         continue
                     if send_message_seen:
                         line = (
@@ -847,21 +813,7 @@ class ToolCallsMixin:
                             "wanted silence, or drop the send_message if "
                             "you wanted to stay silent."
                         )
-                        result_by_id[call["id"]] = line
-                        tool_results.append(line)
-                        try:
-                            skip_args = {
-                                k: v
-                                for k, v in (call.get("arguments") or {}).items()
-                                if k != "reasoning"
-                            }
-                            await MaxwellBot._remember_tool_call(
-                                self, message, call["name"], skip_args, line
-                            )
-                        except Exception as e:
-                            logger.warning(
-                                f"Failed to record skipped no_response after send: {e}"
-                            )
+                        await record_skipped(call, line, "no_response after send")
                         continue
                     line = await run_safely(call)
                     tool_results.append(line)
@@ -878,21 +830,7 @@ class ToolCallsMixin:
                         "ended the turn; remove the no_response if you want "
                         "to send a message"
                     )
-                    result_by_id[call["id"]] = line
-                    tool_results.append(line)
-                    try:
-                        skip_args = {
-                            k: v
-                            for k, v in (call.get("arguments") or {}).items()
-                            if k != "reasoning"
-                        }
-                        await MaxwellBot._remember_tool_call(
-                            self, message, call["name"], skip_args, line
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            f"Failed to record skipped terminal after no_response: {e}"
-                        )
+                    await record_skipped(call, line, "terminal after no_response")
                     continue
                 if (
                     call["name"] == "wait"

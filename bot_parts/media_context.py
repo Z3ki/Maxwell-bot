@@ -1,18 +1,8 @@
-"""Media-context caching and summaries for the prompt.
-
-Split out of bot.py; methods keep their original bodies.
-"""
+"""Media-context caching and summaries for the prompt."""
 
 from bot_parts.common import (
-    MAX_VISUAL_MEMORY_IMAGES,
-    MEDIA_CONTEXT_USES,
-    MaxwellBot,
-    PRIOR_VISUAL_REFERENCE_RE,
-    VISUAL_REFERENCE_RE,
-    _safe_int,
-    iter_message_snapshots,
-    logger,
-    parse_bool,
+    MAX_VISUAL_MEMORY_IMAGES, MEDIA_CONTEXT_USES, MaxwellBot, PRIOR_VISUAL_REFERENCE_RE,
+    VISUAL_REFERENCE_RE, _safe_int, iter_message_snapshots, logger, parse_bool,
 )
 
 from maxwell.discord.context_hydration import requester_can_read_history

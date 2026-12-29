@@ -1,18 +1,12 @@
-"""Mention detection, reply-chain resolution and reply-context rendering.
+"""Mention detection, reply-chain resolution and reply-context rendering."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import re
+
+import discord
 
 from bot_parts.common import (
-    discord,
-    hydration_value,
-    is_user_install_message,
-    iter_message_snapshots,
-    logger,
-    message_reference_is_forward,
-    process_name,
-    re,
-    render_discord_context_text,
+    hydration_value, is_user_install_message, iter_message_snapshots, logger,
+    message_reference_is_forward, process_name, render_discord_context_text,
 )
 
 from maxwell.discord.context_hydration import requester_can_read_history, strip_addressing_mentions

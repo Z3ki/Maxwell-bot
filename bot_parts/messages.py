@@ -1,75 +1,36 @@
-"""on_message entrypoint, command queue and reply delivery.
+"""on_message entrypoint, command queue and reply delivery."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import logging
+import math
+import os
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, cast
+
+import aiohttp
+import discord
 
 from bot_parts import followups
 from bot_parts.common import (
-    Any,
-    BYOK_TOOL_CALL_LIMIT,
-    DEFAULT_CONTROL,
-    FileLock,
-    MaxwellBot,
-    MessageQuotaExceeded,
-    Path,
-    ProviderEmptyResponseError,
-    ProviderUsageExhaustedError,
-    SITE_READ_LOOP_MARKER,
-    _REQUEST_TERMINAL,
-    _RETIRED_PREFIX_COMMANDS,
-    _apply_send_followup_guard,
-    _atomic_json_write_sync,
-    _auto_format_discord,
-    _current_request_provider,
-    _format_user_error,
-    _is_safe_url,
-    _is_unknown_reference_error,
-    _make_tool_progress,
-    _only_promise_results,
-    _safe_int,
-    _sanitize_visible_reply,
-    _should_skip_plaintext_after_send,
-    _spawn_background,
-    _tool_results_need_followup,
-    _turn_sent_message,
-    aiohttp,
-    apply_inbox_action,
-    asyncio,
-    begin_inflight,
-    cast,
-    contextlib,
-    contract_groups,
-    datetime,
-    discord,
-    end_inflight,
-    ensure_web_references,
-    hydrate_turn_context,
-    hydration_value,
-    is_pointer_only,
-    is_user_install_message,
-    iter_message_payloads,
-    json,
-    logger,
-    logging,
-    math,
-    merge_followup_media,
-    message_combined_content,
-    message_has_visible_payload,
-    message_reference_is_forward,
-    message_text_without_mentions,
-    notify_owner,
-    os,
-    parse_bool,
-    re,
-    reference_payload_usable,
-    time,
-    timezone,
-    trim_tool_tail,
-    typing_suspend,
+    BYOK_TOOL_CALL_LIMIT, DEFAULT_CONTROL, FileLock, MaxwellBot, MessageQuotaExceeded,
+    ProviderEmptyResponseError, ProviderUsageExhaustedError, SITE_READ_LOOP_MARKER,
+    _REQUEST_TERMINAL, _RETIRED_PREFIX_COMMANDS, _apply_send_followup_guard,
+    _atomic_json_write_sync, _auto_format_discord, _current_request_provider,
+    _format_user_error, _is_safe_url, _is_unknown_reference_error, _make_tool_progress,
+    _only_promise_results, _safe_int, _sanitize_visible_reply,
+    _should_skip_plaintext_after_send, _spawn_background, _tool_results_need_followup,
+    _turn_sent_message, apply_inbox_action, begin_inflight, contract_groups,
+    end_inflight, ensure_web_references, hydrate_turn_context, hydration_value,
+    is_pointer_only, is_user_install_message, iter_message_payloads, logger,
+    merge_followup_media, message_combined_content, message_has_visible_payload,
+    message_reference_is_forward, message_text_without_mentions, notify_owner,
+    parse_bool, reference_payload_usable, trim_tool_tail, typing_suspend,
 )
-
-
-
 from bot_parts._compat import (  # noqa: F401
     _get_shared_session,
     _read_response_limited,
@@ -87,7 +48,6 @@ def _live_test_webhook(message):
     webhooks = {value.strip() for value in os.getenv("LIVE_TEST_WEBHOOK_IDS", "").split(",") if value.strip()}
     channels = {value.strip() for value in os.getenv("LIVE_TEST_CHANNEL_IDS", "").split(",") if value.strip()}
     return bool(webhook_id and channel_id and webhook_id in webhooks and channel_id in channels)
-
 
 
 def _channel_gate(host, message) -> tuple[bool, str | None]:

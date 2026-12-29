@@ -1,16 +1,9 @@
-"""Site-request detection, HTML routing and the knowledge-graph prompt block.
+"""Site-request detection, HTML routing and the knowledge-graph prompt block."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import re
+import time
 
-from bot_parts.common import (
-    MaxwellBot,
-    MemoryRequester,
-    logger,
-    parse_bool,
-    re,
-    time,
-)
+from bot_parts.common import MaxwellBot, MemoryRequester, logger, parse_bool
 
 
 

@@ -1,43 +1,25 @@
-"""Inbound request admission, outcome recording and reply dispatch.
+"""Inbound request admission, outcome recording and reply dispatch."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import math
+import time
+from typing import Any
+
+import aiohttp
+import discord
 
 from bot_parts import followups
 from bot_parts.common import (
-    Any,
-    BYOK_BUDGET_EXEMPT_TOOLS,
-    BYOK_TOOL_CALL_LIMIT,
-    MaxwellBot,
-    MessageQuotaExceeded,
-    OPERATOR_MAILBOX_TOOLS,
-    PUBLIC_RUNTIME_BLOCKED_TOOLS,
-    RESULT_TOOL_NAMES,
-    _REQUEST_TERMINAL,
-    _current_byok_tool_budget,
-    _current_inbound,
-    _current_inbound_effects,
-    _current_inbox_notices,
-    _current_request_provider,
-    aiohttp,
-    asyncio,
-    begin_generated_files,
-    begin_web_references,
-    cancel_once,
-    contextlib,
-    discord,
-    guild_capability_for_tool,
-    hydration_value,
-    is_user_install_message,
-    json,
-    logger,
-    math,
-    reset_generated_files,
-    reset_web_references,
-    resolve_unanswered_interaction,
-    time,
+    BYOK_BUDGET_EXEMPT_TOOLS, BYOK_TOOL_CALL_LIMIT, MaxwellBot, MessageQuotaExceeded,
+    OPERATOR_MAILBOX_TOOLS, PUBLIC_RUNTIME_BLOCKED_TOOLS, RESULT_TOOL_NAMES,
+    _REQUEST_TERMINAL, _current_byok_tool_budget, _current_inbound,
+    _current_inbound_effects, _current_inbox_notices, _current_request_provider,
+    begin_generated_files, begin_web_references, cancel_once, guild_capability_for_tool,
+    hydration_value, is_user_install_message, logger, reset_generated_files,
+    reset_web_references, resolve_unanswered_interaction,
 )
-
 
 
 from utils import actor_is_admin

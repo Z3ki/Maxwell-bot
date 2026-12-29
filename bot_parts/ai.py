@@ -1,29 +1,17 @@
-"""AI provider selection, night-fallback, generation and AI-slot limiting.
+"""AI provider selection, night-fallback, generation and AI-slot limiting."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import os
+import re
+import time
+from datetime import datetime, timezone
 
 from bot_parts.common import (
-    DEFAULT_CONTROL,
-    _current_inbound,
-    _safe_int,
-    asyncio,
-    contextlib,
-    datetime,
-    enforced_message_limit,
-    enforced_window_seconds,
-    fill_identity,
-    identity_values,
-    logger,
-    os,
-    parse_birthday,
-    parse_bool,
-    re,
-    time,
-    timezone,
-    typing_resume,
+    DEFAULT_CONTROL, _current_inbound, _safe_int, enforced_message_limit,
+    enforced_window_seconds, fill_identity, identity_values, logger, parse_birthday,
+    parse_bool, typing_resume,
 )
-
 
 
 class AIMixin:
