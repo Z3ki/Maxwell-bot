@@ -24,11 +24,13 @@ from maxwell_core.providers.errors import (
 )
 from maxwell_core.providers.factory import openai_compat_provider, provider_from_config
 from maxwell_core.providers.models import (
+    CompletionMessage,
     GenerationDefaults,
     ProviderCapabilities,
     ProviderConfig,
     ProviderPolicy,
     ProviderResult,
+    snapshot_messages,
 )
 from maxwell_core.providers.routing import ProviderRouter
 from plugins.maxwell_extras.byok import make_request_provider
@@ -306,6 +308,67 @@ def test_router_deterministic_rejection_or_cooldown_skips_failed_upstream(status
         == len(router.fallback._session.payloads)
         == 1
     )
+
+
+def test_prompt_snapshot_preserves_aliases_and_copies_subclass_metadata():
+    class TaggedText(str):
+        pass
+
+    tagged = TaggedText("hello")
+    tagged.metadata = []
+    plain = {"role": "user", "content": "hi"}
+    wrapped = CompletionMessage(plain, usage={"tokens": [1]})
+    nested = {"role": "assistant", "content": [plain, wrapped, tagged]}
+    rows = [plain, plain, nested, wrapped, {"role": "user", "content": tagged}]
+    nested["parent"] = rows
+    copied = snapshot_messages(rows)
+
+    assert copied[0] is copied[1] is copied[2]["content"][0]
+    assert copied[0] is not plain
+    assert copied[2]["parent"] is copied
+    assert copied[3] is copied[2]["content"][1]
+    assert copied[4]["content"] is copied[2]["content"][2]
+    copied[3].usage["tokens"].append(2)
+    copied[4]["content"].metadata.append(1)
+    assert wrapped.usage == {"tokens": [1]}
+    assert tagged.metadata == []
+
+
+def test_router_isolates_original_and_retry_from_provider_mutations():
+    rows = [
+        {"role": "system", "content": "instruction"},
+        {"role": "assistant", "tool_calls": [{"function": {"name": "lookup"}}]},
+        {"role": "user", "content": "question"},
+    ]
+
+    class Endpoint(ChatProvider):
+        def __init__(self, name):
+            self.name = name
+
+        async def initialize(self):
+            return True
+
+        async def generate_response(self, messages, **kwargs):
+            assert messages[0]["content"] == "instruction"
+            assert messages[1]["tool_calls"][0]["function"]["name"] == "lookup"
+            assert messages[-1]["content"] == "question"
+            assert f"Route: {self.name}." in messages[-2]["content"]
+            if self.name == "primary":
+                messages[0]["content"] = "private primary override"
+                messages[1]["tool_calls"][0]["function"]["name"] = "other"
+                messages.pop()
+                assert rows[0]["content"] == "instruction"
+                # A live caller may also edit its request during an attempt.
+                rows[-1]["content"] = "later edit"
+                raise ProviderUnavailableError("temporary failure")
+            return ProviderResult("answer", provider=self.name)
+
+    router = ProviderRouter(Endpoint("primary"), Endpoint("fallback"))
+    result = asyncio.run(router.generate_response(rows, fast_fallback=True))
+    assert result.provider == "fallback"
+    assert len(rows) == 3
+    assert rows[1]["tool_calls"][0]["function"]["name"] == "lookup"
+    assert rows[-1]["content"] == "later edit"
 
 
 def test_router_night_preference_and_vision_are_independent_clients():

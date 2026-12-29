@@ -1,7 +1,6 @@
 """OpenAI-compatible chat transport and compatibility helpers for Maxwell."""
 
 import asyncio
-import copy
 from functools import wraps
 import hmac
 import ipaddress
@@ -28,6 +27,7 @@ from maxwell_core.providers.models import (
     ProviderEndpoint,
     ProviderPolicy,
     ProviderResult,
+    snapshot_messages as _snapshot_messages,
 )
 from maxwell_core.providers.errors import (
     ProviderError,
@@ -273,6 +273,10 @@ def _bounded_provider_request(method):
             ) from None
 
     return bounded
+
+
+def _luna_chat(endpoint: ProviderEndpoint, model: str) -> bool:
+    return model == "gpt-6-luna" and endpoint.base_url == "https://api.openai.com/v1"
 
 
 class OpenAICompatibleProvider(ChatProvider):
@@ -829,7 +833,7 @@ class OpenAICompatibleProvider(ChatProvider):
             # OpenAI/OpenRouter omit streaming usage unless asked. Without it
             # completion_tokens is 0 and TPS is guessed or missing.
             data["stream_options"] = {"include_usage": True}
-        if effective_model == "gpt-6-luna" and endpoint.base_url == "https://api.openai.com/v1":
+        if _luna_chat(endpoint, effective_model):
             # Chat Completions only supports Luna functions at effort none.
             data.pop("thinking", None)
             data.pop("reasoning", None)
@@ -1193,7 +1197,7 @@ class OpenAICompatibleProvider(ChatProvider):
             if not self.available:
                 raise ProviderUnavailableError("Provider not available")
 
-        chat_messages = copy.deepcopy(messages)
+        chat_messages = _snapshot_messages(messages)
 
         all_media = []
         if media:
@@ -1743,6 +1747,9 @@ class OpenAICompatibleProvider(ChatProvider):
                         if (
                             reasoning_effort_rejected(resp.status, raw_error_text)
                             and data.get("reasoning_effort") == "none"
+                            # Luna forces none for functions. Retrying as off
+                            # would send the identical rejected payload.
+                            and not _luna_chat(endpoint, data["model"])
                         ):
                             if self._learn_reasoning_off(endpoint, data["model"]):
                                 logger.warning(
@@ -1759,7 +1766,10 @@ class OpenAICompatibleProvider(ChatProvider):
                         rejected = [
                             name
                             for name in forbidden_body_fields(resp.status, raw_error_text)
-                            if name in data
+                            if name in data and not (
+                                _luna_chat(endpoint, data["model"])
+                                and name in {"reasoning_effort", "max_completion_tokens"}
+                            )
                         ]
                         if rejected:
                             known = self._rejected_fields(

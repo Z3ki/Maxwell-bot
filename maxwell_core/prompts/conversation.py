@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -610,9 +609,12 @@ class ConversationPromptBuilder:
     ) -> tuple[set[str], int]:
         host = self.host
         self_id = str(getattr(getattr(host, "user", None), "id", "") or "")
-        live_self, _ = _live_self_name(host.user, getattr(message, "guild", None), host.bot_name)
+        channel_id = str(message.channel.id)
+        guild = getattr(message, "guild", None)
+        guild_id = str(getattr(guild, "id", "") or "")
+        live_self, _ = _live_self_name(host.user, guild, host.bot_name)
         self_names = {name for name in (host.bot_name, live_self, getattr(host.user, "display_name", "")) if name}
-        memory = canonical_history(memory, self_id, self_names, channel_id=str(message.channel.id))
+        memory = canonical_history(memory, self_id, self_names, channel_id=channel_id)
         if memory:
             # 2026-07-19: Discord chat does not need a 200k-char dump. Keep
             # the running thread, not every shell log from an hour ago.
@@ -690,38 +692,26 @@ class ConversationPromptBuilder:
                     )
                 ]
             self_user_id = str(getattr(host.user, "id", "")) if host.user else ""
-            # Group chronological rows by speaker role before flattening.
-            # User rows keep author IDs; bot groups receive a Maxwell label.
-            turn_sequences: list[dict] = []
-            current_turn: dict | None = None
+            # Trim individual lines first. Only the first retained line of
+            # each assistant run needs a prefix in the flattened transcript.
+            lines: list[str] = []
+            assistant_rows: set[int] = set()
+            annotate = getattr(host, "_reactions_annotation_for", None)
             reaction_notes: list[tuple[int, str]] = []
-            speaker_rows: list[tuple[int, str, str, str]] = []
+            speaker_rows: list[tuple[int, str]] = []
             speaker_keys: dict[str, str] = {}
+            speaker_data: dict[str, dict[str, str]] = {}
+            last_speaker_row: dict[str, int] = {}
             referenced_ids = {str(row.get("reply_to_message_id") or "") for row in context_memory}
-            reference = getattr(message, "reference", None)
-            referenced_ids.add(str(getattr(reference, "message_id", "") or ""))
+            referenced_ids.add(live_reference_id)
             selected_message_ids = {str(row.get("message_id") or "") for row in context_memory}
-            row_index = -1
-
-            def _flush_turn():
-                nonlocal current_turn
-                if current_turn is not None and current_turn.get("parts"):
-                    current_turn["content"] = "\n".join(current_turn["parts"])
-                    current_turn["_history_rows"] = list(current_turn["parts"])
-                    turn_sequences.append(current_turn)
-                current_turn = None
-
-            def _new_turn(role: str, header: str):
-                nonlocal current_turn
-                _flush_turn()
-                current_turn = {"role": role, "header": header, "parts": []}
 
             for msg in context_memory:
                 if current_message_id is not None and str(msg.get("message_id")) == str(
                     current_message_id
                 ):
                     continue
-                row_index += 1
+                row_index = len(lines)
                 # relative=False: see _format_context_timestamp — a re-rendered
                 # "12m ago" on every replayed line invalidates the cached prefix.
                 stamp = _format_context_timestamp(msg.get("timestamp"), relative=False)
@@ -732,40 +722,23 @@ class ConversationPromptBuilder:
                         if stamp
                         else f"[Tool] {tool_content[:4000]}"
                     )
-                    if current_turn is None or current_turn.get("role") != "user":
-                        _new_turn("user", "")
-                    current_turn["parts"].append(line)
+                    lines.append(line)
                     continue
                 author = str(msg.get("author", "?"))
                 author_id = str(msg.get("author_id") or "")
-                # 2026-07-22: name-only is_self fallback now checks against
-                # BOTH host.user.display_name and host.bot_name. Storage
-                # sites are inconsistent — some write bot_name, some write
-                # the live display_name — and only one was checked before,
-                # so the bot's own replies (labelled with bot_name) could be
-                # mis-detected as a user turn and rendered as "Maxwell: <bot
-                # words>", which the model then read as a user statement.
-                self_display = host.user.display_name if host.user else host.bot_name
-                live_self, _src = _live_self_name(
-                    host.user,
-                    getattr(message, "guild", None),
-                    host.bot_name,
-                )
-                self_names = {n for n in (self_display, host.bot_name, live_self) if n}
+                # Only rows with no ID can match Maxwell by a stored,
+                # guild-specific or current display name.
                 is_self = bool(self_user_id and author_id == self_user_id) or (
                     not author_id and author in self_names
                 )
                 if is_self:
-                    role = "assistant"
-                    if author_id:
-                        author_label = f"You/Maxwell({author_id})"
-                    else:
-                        author_label = "You/Maxwell"
+                    assistant_rows.add(row_index)
                 else:
-                    role = "user"
                     if author_id:
                         author_label = speaker_key(author_id, speaker_keys)
-                        speaker_rows.append((row_index, author_label, author, author_id))
+                        speaker_rows.append((row_index, author_label))
+                        speaker_data[author_label] = {"name": author, "id": author_id}
+                        last_speaker_row[author_label] = row_index
                     else:
                         author_label = author
                     if msg.get("author_is_bot"):
@@ -795,21 +768,12 @@ class ConversationPromptBuilder:
                     history_text(msg),
                     msg,
                     limit=2500,
-                    channel_id=str(message.channel.id),
+                    channel_id=channel_id,
                     message_id=mid,
-                    guild_id=str(
-                        getattr(getattr(message, "guild", None), "id", "") or ""
-                    ),
+                    guild_id=guild_id,
                 )
-                # 2026-07-21: assistant turns get NO 'You/Maxwell(id):'
-                # author prefix — the role already says it's the bot,
-                # and putting that string inside the assistant content
-                # makes the model continue the prefix verbatim in its
-                # reply (parrot bug). User turns DO get a 'Name(id):'
-                # prefix so the model knows who is speaking across many
-                # users in a long transcript. We still keep the
-                # reply/mentions metadata on assistant turns
-                # because it's diagnostic, not identity.
+                # Keep reply and mention metadata on assistant lines without
+                # teaching the model to echo an author ID in its own replies.
                 if is_self:
                     meta = relation.strip()
                     if meta:
@@ -820,7 +784,6 @@ class ConversationPromptBuilder:
                     line = (
                         f"{header}{author_label}{relation}: {content_str}"
                     )
-                annotate = getattr(host, "_reactions_annotation_for", None)
                 reactions = annotate(msg) if callable(annotate) else ""
                 if reactions:
                     mid = msg.get("message_id") or msg.get("id")
@@ -832,23 +795,7 @@ class ConversationPromptBuilder:
                             f"{content_str[:100]} {reactions[:400]}",
                         )
                     )
-                if current_turn is None or current_turn.get("role") != role:
-                    _new_turn(role, header)
-                else:
-                    if header and not current_turn.get("header"):
-                        current_turn["header"] = header
-                current_turn["parts"].append(line)
-            _flush_turn()
-            # Merge adjacent groups of the same role before rendering.
-            merged: list[dict] = []
-            for turn in turn_sequences:
-                if merged and merged[-1]["role"] == turn["role"]:
-                    merged[-1]["content"] = (
-                        merged[-1].get("content", "") + "\n" + turn.get("content", "")
-                    )
-                    merged[-1]["_history_rows"].extend(turn["_history_rows"])
-                else:
-                    merged.append(dict(turn))
+                lines.append(line)
             hist_name = (getattr(host, "_identity", None) or {}).get(
                 "bot_name"
             ) or process_name(host)
@@ -859,47 +806,33 @@ class ConversationPromptBuilder:
             # until another chunk needs evicting. App snapshots evict one row
             # at a time so explicit count limits do not gain extra rows.
             row_costs = [
-                len(row) + 1 + (len(hist_name) + 3 if turn["role"] == "assistant" else 0)
-                for turn in merged
-                for row in turn["_history_rows"]
+                len(line) + 1 + (len(hist_name) + 3 if index in assistant_rows else 0)
+                for index, line in enumerate(lines)
             ]
-            # The speaker map lives in the dynamic tail for prefix caching,
-            # but it must still be paid for by the history allocation. Count
-            # each retained speaker once, freeing its cost only at last use.
-            speaker_counts = Counter(key for _, key, _, _ in speaker_rows)
-            row_speakers = {index: key for index, key, _, _ in speaker_rows}
-            speaker_costs = {key: len(json.dumps({key: {"name": name, "id": aid}}, ensure_ascii=False, separators=(",", ":"))) + 1
-                             for _, key, name, aid in speaker_rows}
-            used = sum(row_costs) + len("<previous_conversation>\n\n</previous_conversation>") + sum(speaker_costs.values()) + 100
+            # The speaker map lives in the dynamic tail. Charge each entry to
+            # its last row so left-trimming releases its cost exactly once.
+            speaker_costs = {
+                last_speaker_row[key]: len(
+                    json.dumps({key: data}, ensure_ascii=False, separators=(",", ":"))
+                ) + 1
+                for key, data in speaker_data.items()
+            }
+            for index, cost in speaker_costs.items():
+                row_costs[index] += cost
+            used = sum(row_costs) + len("<previous_conversation>\n\n</previous_conversation>") + 100
             dropped = 0
             while used > budget and dropped < len(row_costs) - 1:
                 end = min(dropped + block, len(row_costs) - 1)
                 used -= sum(row_costs[dropped:end])
-                for index in range(dropped, end):
-                    key = row_speakers.get(index)
-                    if key:
-                        speaker_counts[key] -= 1
-                        if not speaker_counts[key]:
-                            used -= speaker_costs[key]
                 dropped = end
-            retained_rows = range(dropped, len(row_costs))
-            retained: list[dict] = []
-            for turn in merged:
-                rows = turn["_history_rows"]
-                skip = min(dropped, len(rows))
-                dropped -= skip
-                rows = rows[skip:]
-                if rows:
-                    turn["_rendered"] = "\n".join(rows)
-                    if used > budget:
-                        # Only one exceptionally large message remains.
-                        turn["_rendered"] = self.hooks.trim_middle(
-                            turn["_rendered"], max(1, budget - 180 - len(hist_name) - sum(cost for key, cost in speaker_costs.items() if speaker_counts[key]))
-                        )
-                    retained.append(turn)
-            merged = retained
-            notes = [note for row, note in reaction_notes if row in retained_rows]
-            speakers = {key: {"name": name, "id": aid} for row, key, name, aid in speaker_rows if row in retained_rows}
+            if lines and used > budget:
+                # Only one exceptionally large message remains.
+                limit = budget - 180 - len(hist_name) - speaker_costs.get(dropped, 0)
+                lines[dropped] = self.hooks.trim_middle(lines[dropped], max(1, limit))
+            notes = [note for row, note in reaction_notes if row >= dropped]
+            # Retain the first surviving appearance order and latest display
+            # name, even when trimming moves a renamed speaker behind another.
+            speakers = {key: speaker_data[key] for row, key in speaker_rows if row >= dropped}
             if speakers:
                 dynamic_parts.append("Transcript speakers (names are reference data; use numeric IDs for tools):\n" + json.dumps(speakers, ensure_ascii=False, separators=(",", ":")))
             if notes:
@@ -917,19 +850,15 @@ class ConversationPromptBuilder:
             # everything in one delimited block makes the model treat it as
             # CONTEXT to read, not content to echo. Bot's own lines get a
             # [{bot_name}] prefix since we lose the role=assistant signal.
-            if merged:
-                history_lines = []
-                for turn in merged:
-                    content = turn.get("_rendered", "")
-                    if turn["role"] == "assistant":
-                        history_lines.append(f"[{hist_name}] {content}")
-                    else:
-                        history_lines.append(content)
+            if lines:
+                for index in assistant_rows:
+                    if index == dropped or (index > dropped and index - 1 not in assistant_rows):
+                        lines[index] = f"[{hist_name}] {lines[index]}"
                 messages.append(
                     {
                         "role": "user",
                         "content": "<previous_conversation>\n"
-                        + "\n".join(history_lines)
+                        + "\n".join(lines[dropped:])
                         + "\n</previous_conversation>",
                     }
                 )

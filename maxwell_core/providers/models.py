@@ -7,6 +7,34 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
+def _plain_text_row(row: dict) -> bool:
+    for key, value in row.items():
+        if type(key) is not str or type(value) is not str:
+            return False
+    return True
+
+
+def snapshot_messages(messages: list[dict]) -> list[dict]:
+    """Isolate request and retry payloads without recursing into plain text.
+
+    Only built-in dicts of built-in strings can be copied directly. Keep one
+    deepcopy memo across all rows, including the fast path, so references to
+    other rows in tool or media metadata retain their original relationships.
+    """
+    if type(messages) is not list:
+        return copy.deepcopy(messages)
+    result: list[dict] = []
+    memo: dict[int, Any] = {id(messages): result}
+    for row in messages:
+        if type(row) is dict and id(row) not in memo and _plain_text_row(row):
+            item = row.copy()
+            memo[id(row)] = item
+        else:
+            item = copy.deepcopy(row, memo)
+        result.append(item)
+    return result
+
+
 class ProviderAuthentication(Protocol):
     """Resolve credentials at request time; implementations own their lifecycle."""
 

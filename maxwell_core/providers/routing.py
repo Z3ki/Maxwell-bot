@@ -21,7 +21,7 @@ from .errors import (
     ProviderMediaUnsupportedError,
     ProviderUnavailableError,
 )
-from .models import CompletionMessage, ProviderPolicy
+from .models import CompletionMessage, ProviderPolicy, snapshot_messages
 
 logger = logging.getLogger(__name__)
 provider_attempt_observer = ContextVar("provider_attempt_observer", default=None)
@@ -171,7 +171,7 @@ class ProviderRouter(ChatProvider):
         self, messages, *, prefer_fallback=False, fast_fallback=False, **kwargs
     ):
         media_profile = _media_profile(messages, kwargs)
-        messages = copy.deepcopy(messages)
+        messages = snapshot_messages(messages)
         order = self._order(media_profile, prefer_fallback, kwargs.get("model"))
         dead: set[str] = set()
         # A per-request budget (e.g. task workers) replaces the router default.
@@ -238,7 +238,7 @@ class ProviderRouter(ChatProvider):
             # Keep model identity at the end of the prompt, leaving the
             # stable cached prefix untouched. Each retry gets its own snapshot.
             effective_model = self._model_for(selected, options.get("model"))
-            attempt_messages = copy.deepcopy(messages)
+            attempt_messages = snapshot_messages(messages)
             model_context = {
                 "role": "system",
                 "content": (

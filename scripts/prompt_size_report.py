@@ -109,6 +109,7 @@ def make_bot(MaxwellBot, ToolCircuitBreaker, temp):
     def no_credentials(*args, **kwargs):
         raise RuntimeError("Credential operations are disabled in this report")
     byok.effective_settings = byok.make_request_provider = byok.parse_model_support = no_credentials
+    byok.probe_connection = no_credentials
     sys.modules[byok.__name__] = byok
     from plugins.maxwell_extras.config_tools import ConfigureTool, GetConfigurationTool, OpenConfigurationTool
     from plugins.maxwell_extras.tools import ReminderTool, SendRichMessageTool, InspectMediaUrlTool
@@ -192,7 +193,7 @@ async def report(MaxwellBot, bot, discord):
         size("system + dynamic + tools", system + dynamic + payload)
 
 
-def main():
+def main(report_fn=report):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1],
                         help="checkout to measure (default: this script's checkout)")
@@ -229,7 +230,7 @@ def main():
         from bot import MaxwellBot, ToolCircuitBreaker
 
         bot = make_bot(MaxwellBot, ToolCircuitBreaker, temp)
-        asyncio.run(report(MaxwellBot, bot, discord))
+        asyncio.run(report_fn(MaxwellBot, bot, discord))
 
 
 if __name__ == "__main__":
