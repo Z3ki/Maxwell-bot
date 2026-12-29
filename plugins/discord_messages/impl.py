@@ -1005,6 +1005,11 @@ class SendMessageTool(Tool):
                         raise
                     if len(chunks) > 1:
                         await asyncio.sleep(0.2)
+            delivered = getattr(self.bot, "_followup_delivered", None)
+            if (sent_any and not cross_chat and callable(delivered)
+                    and (target is None or getattr(target, "id", None) == getattr(message, "id", None))):
+                with contextlib.suppress(Exception):
+                    await delivered(message, sent)
             # Return the marker followed by the actual sent content. The
             # content is what the bot said, so recalling it in memory is
             # correct. We intentionally do NOT include leakable debug prose

@@ -3,6 +3,7 @@
 Split out of bot.py; methods keep their original bodies.
 """
 
+from bot_parts import followups
 from bot_common import (
     Any,
     BYOK_BUDGET_EXEMPT_TOOLS,
@@ -70,6 +71,8 @@ class RequestPipelineMixin:
         is generating turns faster than the bot can answer them, which is a
         capacity problem and not something to discover from user complaints.
         """
+        if isinstance(entry.message, followups.Delivery):
+            return
         stats = getattr(self, "_reply_drop_counts", None)
         if not isinstance(stats, dict):
             stats = {}
@@ -480,6 +483,8 @@ class RequestPipelineMixin:
 
     async def _run_reliable_turn(self, message, content: str | None = None):
         """Own the entire turn, including preparation, cancellation and cleanup."""
+        if isinstance(message, followups.Delivery):
+            return await self._followups.send(message, content)
         journal = getattr(self, "_request_journal", None)
         max_attempts = int(self._inbound_setting("inbound_retry_attempts", 2, 1, 5))
 
@@ -644,6 +649,10 @@ class RequestPipelineMixin:
                 str(getattr(message, "id", "") or "")
             )
             await MaxwellBot._release_turn_context(self, state)
+            service = getattr(self, "_followups", None)
+            if service:
+                with contextlib.suppress(Exception):
+                    service.finish(cid, message.id, turn_outcome)
             MaxwellBot._clear_turn_flags(self, cid, current)
             if active_messages.get(cid) is message:
                 active_messages.pop(cid, None)
