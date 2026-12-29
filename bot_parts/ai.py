@@ -120,6 +120,19 @@ class AIMixin:
         from maxwell_core.providers.routing import provider_attempt_observer
         from usage_metrics import record_event
 
+        hint = shadow = None
+        if charge_message and provider is None and active_job.get() is None and kwargs.get("tools"):
+            mode = os.getenv("MAXWELL_TOOL_HINTS_MODE")
+            if mode in ("rules", "shadow", "on"):
+                from bot_parts.tool_hints import first_round_hint
+                if mode == "shadow":
+                    shadow = asyncio.create_task(first_round_hint(self, message, kwargs, mode))
+                else:
+                    hint = await first_round_hint(self, message, kwargs, mode)
+                    if hint and hint.schema:
+                        # First generation only. The catalog and loaded set are unchanged.
+                        kwargs["tools"] = [*kwargs["tools"], hint.schema]
+
         started = time.monotonic()
         attempts = 0
 
@@ -221,6 +234,11 @@ class AIMixin:
         observer_token = provider_attempt_observer.set(record_attempt)
         try:
             result = await selected_provider.generate_response(messages, **kwargs)
+            with contextlib.suppress(Exception):
+                if shadow and shadow.done() and not shadow.cancelled():
+                    hint = shadow.result()
+                if hint:
+                    hint.observe(result)
             if not attempts:
                 record_attempt(getattr(result, "provider", None), getattr(result, "model", None),
                                result, None, (time.monotonic() - started) * 1000)
@@ -231,6 +249,10 @@ class AIMixin:
             raise
         finally:
             provider_attempt_observer.reset(observer_token)
+            if shadow and not shadow.done():
+                # Never hold a direct response for a shadow prediction.
+                shadow.cancel()
+                await asyncio.gather(shadow, return_exceptions=True)
 
 
     def _get_personality(self) -> str:

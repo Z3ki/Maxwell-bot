@@ -331,7 +331,10 @@ class FetchUrlTool(Tool):
             if "json" in content_type or url.endswith(".json"):
                 text = raw.decode(errors="replace")
                 with contextlib.suppress(Exception):
-                    text = json.dumps(json.loads(text), indent=2, ensure_ascii=False)
+                    # Leave more room for source data under the caller's text cap.
+                    text = json.dumps(
+                        json.loads(text), separators=(",", ":"), ensure_ascii=False
+                    )
             elif (
                 "html" in content_type
                 or "<html" in raw[:500].decode(errors="replace").lower()

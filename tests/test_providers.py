@@ -1698,15 +1698,17 @@ def test_media_strip_retry_survives_the_last_attempt():
         ]
     )
     provider._session = session
+    rows = [{"role": "user", "content": "what is this"}]
 
     async def run():
         message = await provider.generate_chat_completion(
-            [{"role": "user", "content": "what is this"}],
+            rows,
             media=[{"b64": "img", "mime_type": "image/png"}],
         )
         assert message["content"] == "ok"
 
     asyncio.run(run())
+    assert rows == [{"role": "user", "content": "what is this"}]
     assert len(session.payloads) == 2
     # Second attempt carries plain text, no image parts.
     retried = session.payloads[1]["messages"][-1]["content"]
@@ -2112,3 +2114,25 @@ def test_malformed_usage_does_not_discard_successful_generation(value):
         "total_tokens": 3, "cost_usd": 0.002,
     }
     assert len(session.payloads) == 1
+
+
+@pytest.mark.parametrize("reason", [
+    "invalid option for reasoning_effort",
+    '{"type":"extra_forbidden","loc":["body","max_completion_tokens"]}',
+    '{"type":"extra_forbidden","loc":["body","reasoning_effort"]}',
+])
+def test_luna_rejects_invalid_chat_contract_without_replaying_or_dropping_cap(reason):
+    from maxwell_core.providers.errors import ProviderInvalidRequestError
+
+    provider = OpenAICompatibleProvider("https://api.openai.com/v1", "gpt-6-luna", 512)
+    provider.available = True
+    session = FakeSequenceSession([FakeErrorResponse(400, reason), FakeResponse()])
+    provider._session = session
+    with pytest.raises(ProviderInvalidRequestError):
+        asyncio.run(provider.generate_chat_completion(
+            [{"role": "user", "content": "hi"}],
+            tools=[{"type": "function", "function": {"name": "lookup"}}],
+        ))
+    assert len(session.payloads) == 1
+    assert session.payloads[0]["reasoning_effort"] == "none"
+    assert session.payloads[0]["max_completion_tokens"] == 512

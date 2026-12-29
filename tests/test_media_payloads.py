@@ -9,10 +9,30 @@ import pytest
 
 from bot import MaxwellBot
 from media_payloads import (
+    merge_cached_images,
     merge_followup_media,
     sanitize_media_memory,
     strip_media_payloads,
 )
+
+
+def test_cached_duplicates_require_matching_payload_and_origin():
+    photo = {"message_id": 99, "filename": "photo.png", "mime_type": "image/png", "b64": "QUFB"}
+    current = [photo, dict(photo), dict(photo, message_id=None)]
+    distinct = [
+        dict(photo, message_id=100),
+        dict(photo, message_id=None),
+        dict(photo, filename="other.png"),
+        dict(photo, source="emoji_grid"),
+        dict(photo, mime_type="image/webp"),
+        dict(photo, b64="QkJC"),
+    ]
+    cached = [dict(photo, message_id="99"), *distinct]
+    expected = [*current, *distinct]
+    assert merge_cached_images(current, cached) == expected
+    assert len(current) == 3 and len(cached) == 7
+    assert merge_cached_images([], cached) == cached
+    assert merge_cached_images(current, []) == current
 
 
 @pytest.mark.parametrize("kind", ["IMAGE", "AUDIO"])

@@ -1,7 +1,11 @@
 """fetch_url: SSRF-safe redirects, private URL refusal, usable page text."""
 
 import asyncio
+import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 
 from bot_tools import (
     FetchUrlTool,
@@ -175,6 +179,55 @@ def test_fetch_url_taints_on_untrusted_page(monkeypatch):
     )
     assert result == "untrusted"
     assert tainted.get("ok") is True
+
+
+def _sample_json_results():
+    return {
+        "results": [
+            {
+                "id": i,
+                "title": f"Café  menu {i} — 東京",
+                "source": f"https://example.org/menus/{i}?a=1&b=2#lunch",
+                "details": {"open": i % 2 == 0, "price": 12.5, "note": None},
+            }
+            for i in range(20)
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "mime"),
+    [("feed", "application/json; charset=utf-8"), ("feed.json", "text/plain")],
+)
+def test_fetch_json_compacts_before_limit_without_losing_data(monkeypatch, path, mime):
+    page = f"https://example.org/{path}"
+    data = _sample_json_results()
+    pretty = json.dumps(data, indent=2, ensure_ascii=False)
+    compact = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+    fetch = AsyncMock(return_value=(page, mime, pretty.encode()))
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
+    tool = FetchUrlTool(None)
+    full = _run(tool.execute(None, url=page))
+    assert full == compact
+    assert len(full) < len(pretty)
+    assert json.loads(full) == data
+    assert _run(tool.execute(None, url=page, max_length=str(len(full)))) == full
+    clipped = _run(tool.execute(None, url=page, max_length="120"))
+    assert clipped == full[:120] + "\n... (truncated)"
+
+
+@pytest.mark.parametrize(
+    ("mime", "body"),
+    [
+        ("application/json", '{\n  "missing": "Café",\n}'),
+        ("text/plain", '{\n  "preserve": "Café"\n}'),
+    ],
+)
+def test_fetch_leaves_malformed_json_and_plain_text_alone(monkeypatch, mime, body):
+    page = "https://example.org/feed"
+    fetch = AsyncMock(return_value=(page, mime, body.encode()))
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
+    assert _run(FetchUrlTool(None).execute(None, url=page)) == body
 
 
 def test_fetch_url_returns_complete_multi_megabyte_text(monkeypatch):

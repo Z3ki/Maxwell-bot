@@ -443,11 +443,19 @@ class DelegateTaskTool(Tool):
         # If it does not fit, truncate its raw tool rows instead.
         allowance = available - summary_chars - 2048
         newest = _shrink_batch(chunks[-1], allowance)
+        if newest is None and len(chunks) == 1:
+            # No older rounds need a checkpoint. Reclaim only its summary
+            # space, keeping the usual output size when the first fit worked.
+            newest = _shrink_batch(chunks[-1], allowance + summary_chars)
         if newest is None:
             raise ValueError(
                 "The newest tool output is too large for the worker context; "
                 "request a smaller section"
             )
+        if len(chunks) == 1:
+            # A large first round can trigger compaction on its own. It must
+            # stay paired and bounded, but there is no earlier work to summarize.
+            return [newest]
         # Retain whole additional recent batches: never orphan a tool result
         # from its call.
         split = len(chunks) - 1

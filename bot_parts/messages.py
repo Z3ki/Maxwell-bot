@@ -78,6 +78,7 @@ from bot_parts._compat import (  # noqa: F401
 from response_guard import strip_internal_context
 from bot_parts.tool_calls import _loaded_native_tools
 from context_hydration import requester_can_read_history
+from media_payloads import merge_cached_images
 from utils import actor_is_admin
 
 def _live_test_webhook(message):
@@ -1659,7 +1660,7 @@ class MessagesMixin:
                         )
         # Current attachments always go through. Cached images are gated above;
         # otherwise normal chat gets polluted by yesterday's meme/screenshot.
-        active_media = current_images + cached_media + self._current_binary_media(media)
+        active_media = merge_cached_images(current_images, cached_media) + self._current_binary_media(media)
         media_summary = self._format_media_summary(media, active_media)
         # If the message carries attachable media but nothing made it into the
         # turn (a failed/partial extraction, an embed that didn't download, a
@@ -1719,7 +1720,8 @@ class MessagesMixin:
                 has_media=bool(active_media),
                 media_summary=media_summary,
             )
-            seen_version_before = turn_context.get("seen_version", 0)
+            # Refresh owns the prompt rebuild and retries if another edit
+            # lands while it is building. Use its version-checked result.
             (
                 message,
                 content,
@@ -1736,14 +1738,6 @@ class MessagesMixin:
                 media_summary,
                 messages,
             )
-            if turn_context.get("seen_version", 0) != seen_version_before:
-                # Rebuild so an edit that arrived mid-prep is what the model sees.
-                messages = await self._build_messages(
-                    message,
-                    content,
-                    has_media=bool(active_media),
-                    media_summary=media_summary,
-                )
             turn_context["message"] = message
             turn_context["content"] = content
             turn_context["media"] = list(media)

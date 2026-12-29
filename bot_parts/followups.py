@@ -9,7 +9,8 @@ import time
 
 import discord
 
-from bot_parts.luna import Decider, Luna
+from bot_parts.decisions import Decider, probability, reserve
+from bot_parts.luna import Luna
 from maxwell_core.transport.output_safety import _sanitize_visible_reply
 from context_hydration import requester_can_read_history
 from message_quota import enforced_message_limit, enforced_window_seconds
@@ -261,14 +262,10 @@ class Followups:
         w.job = self.bot._track_task(asyncio.create_task(self.evaluate(msg, w)))
 
     def reserve(self):
-        now = time.monotonic()
-        while self.calls and self.calls[0] <= now - 3600:
-            self.calls.popleft()
-        if len(self.calls) >= self.limit:
-            logger.info("followup outcome=budget")
-            return False
-        self.calls.append(now)
-        return True
+        if reserve(self.calls, self.limit):
+            return True
+        logger.info("followup outcome=budget")
+        return False
 
     async def evaluate(self, msg, w):
         try:
@@ -286,8 +283,8 @@ class Followups:
                 return
             w.attempts += 1
             w.next_call = time.monotonic() + 5
-            p = await self.decider.probability(evidence)
-            positive = type(p) in (float, int) and self.threshold <= p <= 1
+            p = probability(await self.decider.probability(evidence))
+            positive = p is not None and p >= self.threshold
             logger.info("followup positive=%s live=%s", positive, self.live)
             if not positive or not self.live or not await self.allowed(msg, w):
                 return
