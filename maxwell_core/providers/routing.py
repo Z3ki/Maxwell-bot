@@ -36,6 +36,31 @@ _TRANSIENT_TRANSPORT_ERRORS = (
 )
 
 
+_MEDIA_PART_TYPES = {"image_url": "image", "input_audio": "audio", "video_url": "video"}
+
+
+def _media_profile(messages, options) -> frozenset[str]:
+    """Fixed, bounded signature of attachments, not private content or MIME strings."""
+    profile = {
+        _MEDIA_PART_TYPES[part["type"]]
+        for message in messages
+        for part in (
+            message.get("content")
+            if isinstance(message.get("content"), list)
+            else []
+        )
+        if isinstance(part, dict) and part.get("type") in _MEDIA_PART_TYPES
+    }
+    if options.get("images"):
+        profile.add("image")
+    for item in options.get("media") or ():
+        if isinstance(item, dict) and item.get("b64"):
+            family = str(item.get("mime_type") or "").lower().split("/", 1)[0]
+            if family in {"image", "audio", "video"}:
+                profile.add(family)
+    return frozenset(profile)
+
+
 class ProviderRouter(ChatProvider):
     """Keep routing budgets, cooldowns and credential sources outside clients.
 
@@ -89,7 +114,9 @@ class ProviderRouter(ChatProvider):
             first_byte_timeout if 0 < first_byte_timeout < float("inf") else 0.0
         )
         self._cooldowns: dict[str, float] = {}
-        self._media_incapable: set[str] = set()
+        # A failed audio request does not prove the model is text-only; an
+        # overridden premium model also differs from the default on this route.
+        self._media_incapable: deque[tuple[str, str, frozenset[str]]] = deque(maxlen=128)
         self._timing_history = deque(maxlen=100)
         self.available = False
 
@@ -118,7 +145,12 @@ class ProviderRouter(ChatProvider):
             if isinstance(result, BaseException):
                 logger.warning("Provider session cleanup failed")
 
-    def _order(self, has_media: bool, prefer_fallback: bool):
+    def _model_for(self, provider: ChatProvider, override: str | None) -> str:
+        configured = getattr(provider, "model", "unknown")
+        return (override or configured) if provider is self.primary else configured
+
+    def _order(self, media_profile: frozenset[str], prefer_fallback: bool, model=None):
+        has_media = bool(media_profile)
         first = self.vision if has_media and self.vision else self.primary
         order = [first]
         if self.fallback:
@@ -129,24 +161,18 @@ class ProviderRouter(ChatProvider):
             order.remove(self.fallback)
             order.insert(0, self.fallback)
         return sorted(
-            order, key=lambda p: has_media and p.name in self._media_incapable
+            order,
+            key=lambda p: has_media and (
+                p.name, self._model_for(p, model), media_profile
+            ) in self._media_incapable,
         )
 
     async def generate_response(
         self, messages, *, prefer_fallback=False, fast_fallback=False, **kwargs
     ):
-        has_media = bool(kwargs.get("media") or kwargs.get("images")) or any(
-            isinstance(part, dict)
-            and part.get("type") in {"image_url", "input_audio", "video_url"}
-            for message in messages
-            for part in (
-                message.get("content")
-                if isinstance(message.get("content"), list)
-                else []
-            )
-        )
+        media_profile = _media_profile(messages, kwargs)
         messages = copy.deepcopy(messages)
-        order = self._order(has_media, prefer_fallback)
+        order = self._order(media_profile, prefer_fallback, kwargs.get("model"))
         dead: set[str] = set()
         # A per-request budget (e.g. task workers) replaces the router default.
         requested = kwargs.pop("retry_attempts", None)
@@ -211,10 +237,7 @@ class ProviderRouter(ChatProvider):
             tried.add(selected.name)
             # Keep model identity at the end of the prompt, leaving the
             # stable cached prefix untouched. Each retry gets its own snapshot.
-            effective_model = (
-                (options.get("model") or getattr(selected, "model", "unknown"))
-                if selected is self.primary else getattr(selected, "model", "unknown")
-            )
+            effective_model = self._model_for(selected, options.get("model"))
             attempt_messages = copy.deepcopy(messages)
             model_context = {
                 "role": "system",
@@ -272,7 +295,10 @@ class ProviderRouter(ChatProvider):
                         time.monotonic() + self.cooldown_seconds
                     )
                 if isinstance(error, ProviderMediaUnsupportedError):
-                    self._media_incapable.add(selected.name)
+                    if media_profile:
+                        key = (selected.name, effective_model, media_profile)
+                        if key not in self._media_incapable:
+                            self._media_incapable.append(key)
                     dead.add(selected.name)
                     if all(p.name in dead for p in order):
                         # Preserve the existing final text-only degradation.
@@ -285,10 +311,10 @@ class ProviderRouter(ChatProvider):
                             "role": "system",
                             "content": "Media attachments are unavailable: no configured model accepted them. No attachment pixels or audio were delivered. Do not describe unseen media; explain this limitation if the answer depends on it.",
                         })
-                        has_media = False
+                        media_profile = frozenset()
                         dead.clear()
                         dead.update(stalled)
-                        order = self._order(False, prefer_fallback)
+                        order = self._order(media_profile, prefer_fallback)
                     max_attempts = max(max_attempts, attempt + len(order))
                 elif isinstance(error, ProviderFirstByteTimeoutError):
                     stalled.add(selected.name)

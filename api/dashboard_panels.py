@@ -26,11 +26,29 @@ def _control(root: Path) -> dict:
     return read_json(root / "bot_control.json", dict, {})
 
 
-def _plugin_on(root: Path, plugin_id: str) -> bool:
+def _plugin_on(root: Path, plugin_id: str, uid: str) -> bool:
+    """Mirror bundled plugin enablement/denials for a personal dashboard."""
+    from maxwell_core.plugins.manager import PluginManager
     from plugins.maxwell_extras.dashboard_settings import read_json
 
     state = read_json(root / "plugins.json", dict, {}).get("plugins", {})
-    return bool(state.get(plugin_id, {}).get("enabled_globally", True))
+    if not isinstance(state, dict):
+        raise TypeError("Plugin settings could not be read safely.")
+    # All plugins reported in this panel are bundled and enabled by default.
+    config = state.get(plugin_id, {"enabled_globally": True})
+    if not isinstance(config, dict):
+        raise TypeError("Plugin settings could not be read safely.")
+    if uid in PluginManager._user_ids(config.get("denied_users", [])):
+        return False
+    return PluginManager._as_bool(config.get("enabled_globally"), False) or (
+        uid in PluginManager._user_ids(config.get("allowed_users", []))
+    )
+
+
+def _schedules_on(root: Path, uid: str, control: dict) -> bool:
+    return _plugin_on(root, "schedules", uid) and bool(
+        control.get("premium_task_workers_enabled", True)
+    )
 
 
 class Panels:
@@ -82,6 +100,7 @@ class Panels:
     # ---- plan -----------------------------------------------------------
 
     def _plan(self, uid: str) -> dict:
+        from config import Config
         from message_quota import (
             MessageQuota,
             enforced_message_limit,
@@ -89,6 +108,7 @@ class Panels:
             usage_percent,
         )
         from plugins.schedules.store import daily_run_limit, max_per_user, min_interval_minutes
+        from plugins.user_storage.urls import public_base
 
         root = self.root()
         control = _control(root)
@@ -96,7 +116,17 @@ class Panels:
         quota = ledger.status(uid, enforced_message_limit(control), enforced_window_seconds(control))
         premium = quota["plan"] == "premium"
         storage = self.storage().status(uid)
+        storage_enabled = _plugin_on(root, "user_storage", uid)
+        storage_available = storage_enabled and storage["quota_bytes"] > 0
+        schedules_enabled = _schedules_on(root, uid, control)
         workers = bool(control.get("premium_task_workers_enabled", True))
+        shell_extension = False
+        if premium and Config.ENABLE_SHELL and _plugin_on(root, "shell", uid):
+            from plugins.shell.impl import ShellTool
+
+            shell_extension = (
+                ShellTool._premium_timeout_seconds() > ShellTool._timeout_seconds()
+            )
         # Same temporary switch as delegate_task. Missing key stays open.
         subagents_open = not bool(control.get("subagents_require_premium", False))
         enabled = bool(control.get("message_quota_enabled", False))
@@ -112,23 +142,40 @@ class Panels:
                 "resets_in": 0 if unlimited else quota["resets_in"],
             },
             "storage": {
-                "enabled": _plugin_on(root, "user_storage"),
+                "enabled": storage_enabled,
                 "used_bytes": storage["used_bytes"],
                 "quota_bytes": storage["quota_bytes"],
                 "files": storage["files"],
             },
             "schedules": {
-                "enabled": _plugin_on(root, "schedules") and workers,
+                "enabled": schedules_enabled,
                 "max": max_per_user(),
                 "min_minutes": min_interval_minutes(),
                 "daily_runs": daily_run_limit(),
             },
             "features": [
-                {"id": "subagents", "label": "Background subagents (delegate_task)", "on": workers and (premium or subagents_open)},
-                {"id": "storage", "label": "Persistent /storage that survives sandbox wipes", "on": premium},
-                {"id": "hosting", "label": "Your own public web folder at /u/<handle>/", "on": premium},
-                {"id": "schedules", "label": "Scheduled wake-ups (cron or one time)", "on": premium and workers},
-                {"id": "shell", "label": "Longer shell commands", "on": premium},
+                {
+                    "id": "subagents",
+                    "label": "Background subagents (delegate_task)",
+                    "on": workers and _plugin_on(root, "maxwell_extras", uid)
+                    and (premium or subagents_open),
+                },
+                {
+                    "id": "storage",
+                    "label": "Persistent /storage that survives sandbox wipes",
+                    "on": storage_available,
+                },
+                {
+                    "id": "hosting",
+                    "label": "Your own public web folder at /u/<handle>/",
+                    "on": storage_available and bool(public_base()),
+                },
+                {
+                    "id": "schedules",
+                    "label": "Scheduled wake-ups (cron or one time)",
+                    "on": premium and schedules_enabled,
+                },
+                {"id": "shell", "label": "Longer shell commands", "on": shell_extension},
             ],
         }
 
@@ -138,23 +185,29 @@ class Panels:
     # ---- files ----------------------------------------------------------
 
     def _listing(self, uid: str) -> dict:
-        from plugins.user_storage.urls import public_root, public_url
+        from plugins.user_storage.urls import public_base, public_root, public_url
 
         storage = self.storage()
         status = storage.status(uid)
-        handle = status["handle"]
+        # Public serving pauses when the quota is zero; retain the owned handle
+        # as metadata, but don't display a public URL that will return 404.
+        handle = status["handle"] if status["quota_bytes"] > 0 else None
         entries = []
         if status["quota_bytes"] > 0 or status["files"]:
             for entry in storage.list(uid, "", limit=2000):
                 row = entry.as_dict()
                 row["public_url"] = public_url(handle, entry.path) if handle else ""
                 entries.append(row)
+        enabled = _plugin_on(self.root(), "user_storage", uid)
         return {
             "status": status,
             "public_root": public_root(handle) if handle else "",
             "entries": entries,
             "upload_limit": UPLOAD_LIMIT,
-            "enabled": _plugin_on(self.root(), "user_storage"),
+            "enabled": enabled,
+            "hosting_enabled": (
+                enabled and status["quota_bytes"] > 0 and bool(public_base())
+            ),
         }
 
     async def files(self, request, session):
@@ -164,12 +217,17 @@ class Panels:
         try:
             if request.method == "DELETE":
                 path = request.query.get("path", "")
-                await asyncio.to_thread(self.storage().delete, uid, path)
+                await asyncio.to_thread(
+                    self.storage().delete, uid, path,
+                    started_at=self.dashboard.request_started(request),
+                )
             return self.dashboard.response(await asyncio.to_thread(self._listing, uid))
         except StorageError as exc:
             raise self._bad(exc) from None
 
     def _require_space(self, uid: str) -> None:
+        if not _plugin_on(self.root(), "user_storage", uid):
+            raise web.HTTPForbidden(text="Persistent storage is turned off on this bot.")
         if self.storage().quota(uid) <= 0:
             raise web.HTTPForbidden(text="Persistent storage is part of Premium on this bot.")
 
@@ -194,8 +252,13 @@ class Panels:
             if size > UPLOAD_LIMIT:
                 raise web.HTTPRequestEntityTooLarge(max_size=UPLOAD_LIMIT, actual_size=size)
             chunks.append(chunk)
+        # An upload can outlast a grant or plugin setting change.
+        await asyncio.to_thread(self._require_space, uid)
         try:
-            await asyncio.to_thread(self.storage().write, uid, path, b"".join(chunks))
+            await asyncio.to_thread(
+                self.storage().write, uid, path, b"".join(chunks),
+                started_at=self.dashboard.request_started(request),
+            )
             return self.dashboard.response(await asyncio.to_thread(self._listing, uid))
         except StorageError as exc:
             raise self._bad(exc) from None
@@ -208,7 +271,10 @@ class Panels:
         await asyncio.to_thread(self._require_space, uid)
         body = await self._json(request)
         try:
-            await asyncio.to_thread(self.storage().mkdir, uid, str(body.get("path", "")))
+            await asyncio.to_thread(
+                self.storage().mkdir, uid, str(body.get("path", "")),
+                started_at=self.dashboard.request_started(request),
+            )
             return self.dashboard.response(await asyncio.to_thread(self._listing, uid))
         except StorageError as exc:
             raise self._bad(exc) from None
@@ -218,10 +284,13 @@ class Panels:
 
         uid = self.uid(session)
         await asyncio.to_thread(self._require_owned_write, request, uid)
+        await asyncio.to_thread(self._require_space, uid)
         body = await self._json(request)
         try:
             await asyncio.to_thread(
-                self.storage().move, uid, str(body.get("src", "")), str(body.get("dst", ""))
+                self.storage().move, uid, str(body.get("src", "")),
+                str(body.get("dst", "")),
+                started_at=self.dashboard.request_started(request),
             )
             return self.dashboard.response(await asyncio.to_thread(self._listing, uid))
         except StorageError as exc:
@@ -278,7 +347,10 @@ class Panels:
         await asyncio.to_thread(self._require_space, uid)
         body = await self._json(request)
         try:
-            await asyncio.to_thread(self.storage().set_handle, uid, str(body.get("handle", "")))
+            await asyncio.to_thread(
+                self.storage().set_handle, uid, str(body.get("handle", "")),
+                started_at=self.dashboard.request_started(request),
+            )
             return self.dashboard.response(await asyncio.to_thread(self._listing, uid))
         except StorageError as exc:
             raise self._bad(exc) from None
@@ -317,14 +389,16 @@ class Panels:
         control = _control(self.root())
         return {
             "premium": self.premium(uid),
-            "enabled": _plugin_on(self.root(), "schedules")
-            and bool(control.get("premium_task_workers_enabled", True)),
+            "enabled": _schedules_on(self.root(), uid, control),
             "schedules": rows,
             "history": store.history(uid, 20),
             "limits": {"max": max_per_user(), "min_minutes": min_interval_minutes(), "daily_runs": daily_run_limit()},
         }
 
     def _require_premium(self, uid: str) -> None:
+        root = self.root()
+        if not _schedules_on(root, uid, _control(root)):
+            raise web.HTTPForbidden(text="Scheduled wake-ups are turned off on this bot.")
         if not self.premium(uid):
             raise web.HTTPForbidden(text="Scheduled wake-ups are part of Premium on this bot.")
 
@@ -337,7 +411,7 @@ class Panels:
             raise ValueError(f"{label} must be at most {limit} characters.")
         return text
 
-    def _create(self, uid: str, body: dict) -> None:
+    def _create(self, uid: str, body: dict, started_at: float) -> None:
         from plugins.schedules.cron import zone
         from plugins.schedules.planning import NAME_LIMIT, PROMPT_LIMIT, plan_at, plan_cron
 
@@ -355,10 +429,11 @@ class Panels:
         # The web has no channel context, so web-made schedules report by DM.
         self.schedules().add(
             user_id=uid, name=name or prompt[:40], kind="cron" if cron else "once", spec=spec,
-            tz=tz_name, prompt=prompt, channel_id="", guild_id="", dm=True, next_run=first,
+            tz=tz_name, prompt=prompt, channel_id="", guild_id="", dm=True,
+            next_run=first, started_at=started_at,
         )
 
-    def _update(self, uid: str, sid: str, body: dict) -> None:
+    def _update(self, uid: str, sid: str, body: dict, started_at: float) -> None:
         from plugins.schedules.cron import zone
         from plugins.schedules.planning import NAME_LIMIT, PROMPT_LIMIT, next_run, plan_at, plan_cron
 
@@ -403,7 +478,7 @@ class Panels:
             if body.get("enabled") is True and not row["enabled"]:
                 changes["last_status"] = "resumed from the dashboard"
         if changes:
-            store.update(uid, sid, **changes)
+            store.update(uid, sid, started_at=started_at, **changes)
 
     async def schedules_view(self, request, session):
         from plugins.schedules.cron import CronError
@@ -415,7 +490,9 @@ class Panels:
                 await asyncio.to_thread(self._require_owned_write, request, uid)
             if request.method == "POST":
                 body = await self._json(request)
-                await asyncio.to_thread(self._create, uid, body)
+                await asyncio.to_thread(
+                    self._create, uid, body, self.dashboard.request_started(request),
+                )
             elif request.method in {"PUT", "DELETE"}:
                 sid = request.match_info.get("schedule_id", "")
                 if request.method == "DELETE":
@@ -423,7 +500,9 @@ class Panels:
                         raise web.HTTPNotFound(text="That schedule no longer exists.")
                 else:
                     body = await self._json(request)
-                    await asyncio.to_thread(self._update, uid, sid, body)
+                    await asyncio.to_thread(
+                        self._update, uid, sid, body, self.dashboard.request_started(request),
+                    )
         except (CronError, ScheduleLimitError) as exc:
             raise self._bad(exc) from None
         return self.dashboard.response(await asyncio.to_thread(self._schedule_rows, uid))

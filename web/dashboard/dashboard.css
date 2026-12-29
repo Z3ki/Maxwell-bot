@@ -359,6 +359,11 @@ footer code { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255,
 }
 @media (max-width: 620px) {
   .topbar { height: 56px; padding: 0 14px; gap: 8px; }
+  /* Keep every destination discoverable on phones, rather than hiding the
+     storage and schedule controls beyond a horizontal scroller. */
+  .menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .menu .nav { width: 100%; min-height: 44px; white-space: normal; flex-wrap: wrap; }
+  .menu .nav:first-child { grid-column: 1 / -1; }
   #account { gap: 8px; }
   .brand { gap: 5px; }
   .tag, #username { display: none; }

@@ -370,6 +370,42 @@ def test_router_learns_media_failure_and_degrades_only_after_all_slots_fail():
     asyncio.run(run())
 
 
+
+def test_router_tries_audio_capable_route_when_primary_would_drop_all_media():
+    # The primary must not report success after silently omitting the request's
+    # only attachment. A subsequent image-only turn should still go to primary.
+    router = _router([FakeResponse()], [FakeResponse()], retry_attempts=1)
+    router.primary.enable_audio_input = False
+    router.fallback.enable_audio_input = True
+    messages = [{"role": "user", "content": "inspect the attachment"}]
+    audio = [{"b64": "audio-data", "mime_type": "audio/wav"}]
+    first = asyncio.run(router.generate_response(messages, media=audio))
+    assert first.provider == "fallback"
+    assert router.primary._session.payloads == []
+    sent = router.fallback._session.payloads[0]["messages"][-1]["content"]
+    assert {"type": "input_audio", "input_audio": {"data": "audio-data", "format": "wav"}} in sent
+    second = asyncio.run(router.generate_response(messages, images=["image-data"]))
+    assert second.provider == "primary"
+    assert len(router.primary._session.payloads) == 1
+    assert messages == [{"role": "user", "content": "inspect the attachment"}]
+
+
+def test_router_media_hint_for_default_model_does_not_demote_premium_override():
+    router = _router(
+        [FakeErrorResponse(404, "No endpoints found that support image input"), FakeResponse()],
+        [FakeResponse()],
+        retry_attempts=1,
+    )
+    messages = [{"role": "user", "content": "inspect the attachment"}]
+    first = asyncio.run(router.generate_response(messages, images=["image-data"]))
+    assert first.provider == "fallback"
+    second = asyncio.run(router.generate_response(
+        messages, images=["image-data"], model="premium-vision-model"
+    ))
+    assert second.provider == "primary"
+    assert router.primary._session.payloads[-1]["model"] == "premium-vision-model"
+
+
 def test_media_routing_reaches_primary_after_vision_and_fallback_fail(monkeypatch):
     async def no_wait(_seconds):
         pass

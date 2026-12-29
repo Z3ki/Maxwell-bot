@@ -7,6 +7,7 @@ start an AI turn and never send a DM.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -59,7 +60,7 @@ _HELP_TOPICS = {
     "start": (
         "Getting started",
         [
-            "`/maxwell prompt:<your question>` — brief plain-text answers by default.",
+            "`/maxwell prompt:<your question>` — brief, public answers by default. Choose Private for a reply only you see.",
             "Message → Apps → Ask Maxwell replies directly to the selected message.",
             "Summarize, Explain, and Fact-check run immediately. Rewrite / Translate opens a form.",
             "`/tasks` — privately review or cancel a background job.",
@@ -75,6 +76,7 @@ _HELP_TOPICS = {
             "`/config` → Personality — set or clear a personal writing preference.",
             "`/config` → Reply visibility — choose private or public replies; public is the default.",
             "`/config` → My AI provider — connect a custom endpoint, configure timeouts, context and reasoning, test it, or remove its key privately.",
+            "`/config` → More options → Recent messages — select context. Private replies in server channels and disabled message storage do not use surrounding channel history.",
         ],
     ),
     "server": (
@@ -178,7 +180,22 @@ async def handle_discovery_interaction(bot: Any, interaction: Any) -> bool:
         links = policy_urls(getattr(bot, "config", None))
         text = "Privacy: `/config → Privacy` manages optional history and deletion. Requests still use AI providers.\n" + " · ".join(f"[{key.title()}]({url})" for key, url in links.items()) + "\n\n" + text
     else:
-        text = usage_text_for(bot, _user_id(interaction))
+        # A quota read can wait for the SQLite writer. Acknowledge the private
+        # command before accessing the database and keep I/O off Discord's loop.
+        response = getattr(interaction, "response", None)
+        defer = getattr(response, "defer", None)
+        done = getattr(response, "is_done", None)
+        try:
+            if callable(defer) and not (callable(done) and done()):
+                await defer(ephemeral=True)
+        except Exception:
+            logger.warning("Could not acknowledge usage command", exc_info=False)
+            return True
+        try:
+            text = await asyncio.to_thread(usage_text_for, bot, _user_id(interaction))
+        except Exception:
+            logger.warning("Could not read message allowance", exc_info=False)
+            text = "Message allowance is unavailable right now. Please try again."
     try:
         await ui._ephemeral(interaction, text[:1900])
     except Exception:

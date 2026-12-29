@@ -342,3 +342,47 @@ def test_bot_invite_url_tool_returns_oauth_links(monkeypatch):
         ).execute(SimpleNamespace())
     )
     assert missing.startswith("Error:")
+
+
+def test_failed_global_sync_preserves_existing_guild_commands(monkeypatch):
+    import aiohttp
+    from discord_account import sync_application_commands
+
+    calls = []
+
+    class Response:
+        status = 400
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def text(self):
+            return "invalid command"
+
+    class Session:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        def put(self, url, **kwargs):
+            calls.append((url, kwargs.get("json")))
+            return Response()
+
+        def get(self, url, **_):
+            raise AssertionError(f"must preserve guild commands after rejection: {url}")
+
+    monkeypatch.setattr(aiohttp, "ClientSession", Session)
+    payload = [{"name": "maxwell", "type": 1, "description": "Ask Maxwell"}]
+    result = asyncio.run(sync_application_commands(
+        "fake-token", payload, application_id=99, guild_ids=[10, 11],
+    ))
+    assert result == {"global": 0, "guild": 0}
+    assert calls == [("https://discord.com/api/v10/applications/99/commands", payload)]

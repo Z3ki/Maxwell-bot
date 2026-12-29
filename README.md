@@ -1,9 +1,17 @@
-This codebase is such a mess...
-
-
 # Maxwell
 
-Maxwell is an official Discord AI bot with multimodal chat, tool calling, memory, operator controls, moderation tools, image generation, web tools, generated sites, and optional second transports. It connects to a configured OpenAI-compatible API endpoint.
+**Your AI companion on Discord. Self-host it, connect your own model, and keep control of your community.**
+
+Maxwell is an open-source Discord bot that uses Discord's official bot API and a configurable AI provider. It connects conversational AI with the tools needed to act on a request: search for sources, inspect attachments, build and share files, and manage Discord servers with permission checks.
+
+- Chat naturally, use `/maxwell`, or ask from a message's context menu.
+- Change personal reply preferences and AI connections privately with `/config` or `/dashboard` when configured.
+- Choose an OpenAI-compatible hosted or local provider; optional features depend on your configuration.
+- Host your own instance using Docker, or explore the [public project website](https://z3ki.dev/).
+
+[Installation](docs/INSTALL.md) · [Configuration](docs/CONFIGURATION.md) · [Dashboard](docs/DASHBOARD.md) · [Security](SECURITY.md) · [Production checklist](docs/PRODUCTION_CHECKLIST.md)
+
+Maxwell is an independent project, not an official Discord product. Public hosting and paid features require separate operator review; passing automated tests is not a guarantee that any particular deployment is ready for public use.
 
 ## Install — easiest path
 
@@ -112,7 +120,7 @@ docker compose logs -f maxwell
 # Check config/dependencies
 docker compose exec maxwell python3 doctor.py
 
-# Probe configured chat endpoints
+# Probe model-list endpoint (reachability, not end-to-end chat)
 docker compose exec maxwell python3 doctor.py --probe
 
 # Stop Maxwell

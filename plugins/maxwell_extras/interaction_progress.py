@@ -17,7 +17,7 @@ from tool_progress import is_hidden_progress_tool
 from user_install import (
     USER_INSTALL_MESSAGE_CAP,
     UserInstallSession,
-    is_user_install_command,
+    is_ai_turn_command,
     is_user_install_message,
 )
 
@@ -552,7 +552,7 @@ def install_interaction_progress(bot: Any, ctx: Any = None) -> None:
     _patch_tool_progress()
 
     async def pre_handler(_bot_obj: Any, interaction: Any) -> bool:
-        if is_user_install_command(interaction):
+        if is_ai_turn_command(interaction):
             _begin(interaction)
         return False
 

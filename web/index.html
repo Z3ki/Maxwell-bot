@@ -13,6 +13,11 @@
 <meta property="og:title" content="Maxwell · An open-source AI cat for Discord">
 <meta property="og:description" content="Meet Maxwell, a free, open-source Discord bot. Summarize a thread, research with sources, build websites and games, or play music with friends.">
 <meta property="og:url" content="https://maxwell.z3ki.dev/">
+<meta property="og:image" content="https://maxwell.z3ki.dev/assets/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Maxwell, an open-source AI cat for Discord, with a tuxedo-cat mascot on a dark background.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
 <link rel="preload" href="/assets/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -51,7 +56,7 @@
         <a class="btn" href="https://discord.com/oauth2/authorize?client_id=1472755214623703190&amp;scope=bot+applications.commands&amp;permissions=0"><svg class="i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Add to server</a>
         <a class="btn btn-ghost" href="https://discord.com/oauth2/authorize?client_id=1472755214623703190&amp;integration_type=1&amp;scope=applications.commands"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>Add to account</a>
       </div>
-      <p class="hero-note">Free to use. <a href="/install/">Which install do I need?</a></p>
+      <p class="hero-note">Free to start · <a href="/install/">Choose your install</a> · <a href="/guide/#self-host">Self-host</a></p>
     </div>
 
     <section class="demo" aria-label="Example Discord conversations">
@@ -61,7 +66,7 @@
       <div class="demo-frame">
         <div class="demo-bar">
           <span class="channel"><span aria-hidden="true">#</span> general</span>
-          <span class="demo-label">Example</span>
+          <span class="demo-label">Example, not live</span>
         </div>
         <div class="demo-tabs" role="tablist" aria-label="Choose an example">
           <button type="button" role="tab" id="tab-build" aria-controls="scene-build" aria-selected="true">Build</button>
@@ -124,6 +129,25 @@
   </div>
 </section>
 
+<section class="onboarding" aria-label="Get started in three steps">
+  <div class="wrap">
+    <ol class="quickstart">
+      <li>
+        <span class="step-number" aria-hidden="true">01</span>
+        <div><h2><a href="/install/">Add Maxwell</a></h2><p>To a server you manage or to your own Discord account.</p></div>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true">02</span>
+        <div><h2><a href="/guide/#ask">Try <code>/maxwell</code></a></h2><p>Ask a question, share an attachment or try a prompt above.</p></div>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true">03</span>
+        <div><h2><a href="/guide/#settings">Make it yours</a></h2><p>Use <code>/config</code> for privacy, reply style and your own AI key.</p></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
 <section class="section" id="features" aria-labelledby="features-title">
   <div class="wrap">
     <div class="section-head">
@@ -149,12 +173,12 @@
       <a href="/guide/#extras">
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
         <h3>Make something</h3>
-        <p>Ask for an image, edit an attachment or turn a few lines into a voice clip.</p>
+        <p>Ask for an image, edit an attachment or synthesize speech when media tools are enabled.</p>
       </a>
       <a href="/guide/#extras">
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/></svg>
         <h3>Bring the music</h3>
-        <p>Join voice, ask for a song and queue the next one. Turn on autoplay when you want it.</p>
+        <p>With music enabled, join voice, queue a song or turn on autoplay.</p>
       </a>
       <a href="/guide/#server">
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -197,24 +221,24 @@
     <div>
       <p class="eyebrow">Hosted bot</p>
       <h2 id="plans-title">Free and Premium</h2>
-      <p>Chat, research, code and site hosting are free. Premium adds persistent storage, a public folder and scheduled jobs.</p>
-      <p>There’s no checkout. The operator grants Premium manually.</p>
+      <p>Start with chat, research, code and site hosting. Premium adds persistent storage, a public folder and scheduled jobs where enabled.</p>
+      <p>There’s no checkout. The operator grants Premium manually. Features and allowances depend on the deployment; run <code>/usage</code> to see your current allowance.</p>
       <a class="text-link" href="/guide/#self-host">Host your own copy →</a>
     </div>
     <div class="compare-wrap">
       <table class="compare">
-        <caption class="sr-only">Free and Premium compared</caption>
+        <caption class="sr-only">Default Free and Premium capabilities; deployments can configure these features</caption>
         <thead><tr><th scope="col">On the hosted bot</th><th scope="col">Free</th><th scope="col">Premium</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Messages per 5 hours</th><td>Standard</td><td class="yes">Larger</td></tr>
-          <tr><th scope="row">Research, code and media</th><td class="yes">Included</td><td class="yes">Included</td></tr>
-          <tr><th scope="row">Hosted sites</th><td class="yes">Included</td><td class="yes">Included</td></tr>
-          <tr><th scope="row">Saved files</th><td class="no">No</td><td class="yes">100 MB</td></tr>
-          <tr><th scope="row">Public folder</th><td class="no">No</td><td class="yes">Included</td></tr>
-          <tr><th scope="row">Signed share links</th><td class="no">No</td><td class="yes">1 hr to 30 days</td></tr>
-          <tr><th scope="row">Schedules</th><td class="no">No</td><td class="yes">Up to 10</td></tr>
-          <tr><th scope="row">Background tasks</th><td class="yes">Included</td><td class="yes">Included</td></tr>
-          <tr><th scope="row">Shell timeout</th><td>Standard</td><td class="yes">10 min</td></tr>
+          <tr><th scope="row">Message allowance (when enabled)</th><td>Standard</td><td class="yes">Larger by default</td></tr>
+          <tr><th scope="row">Research, code and media</th><td class="yes">When enabled</td><td class="yes">When enabled</td></tr>
+          <tr><th scope="row">Hosted sites</th><td class="yes">When enabled</td><td class="yes">When enabled</td></tr>
+          <tr><th scope="row">Saved files</th><td class="no">No by default</td><td class="yes">100 MB by default</td></tr>
+          <tr><th scope="row">Public folder</th><td class="no">No by default</td><td class="yes">Included</td></tr>
+          <tr><th scope="row">Signed share links</th><td class="no">No by default</td><td class="yes">1 hr to 30 days</td></tr>
+          <tr><th scope="row">Schedules</th><td class="no">No</td><td class="yes">Default: 10</td></tr>
+          <tr><th scope="row">Background tasks</th><td class="yes">Can be enabled</td><td class="yes">When enabled</td></tr>
+          <tr><th scope="row">Shell timeout</th><td>Standard</td><td class="yes">Can be higher</td></tr>
         </tbody>
       </table>
     </div>
@@ -226,12 +250,12 @@
     <div>
       <p class="eyebrow">Your dashboard</p>
       <h2 id="settings-title">Make it yours</h2>
-      <p>Run <code>/dashboard</code> in Discord for a private sign-in link. Set your language, adjust reply length or connect your own AI provider.</p>
+      <p>Run <code>/dashboard</code> in Discord for a private sign-in link, or sign in with Discord on deployments that use OAuth. Set your language, adjust reply length or connect your own AI provider.</p>
       <a class="btn" href="/dashboard/">Open dashboard →</a>
     </div>
     <div id="open">
       <h3>What gets saved?</h3>
-      <p>History is on by default. Turn it off under <code>/config</code> → Privacy to delete saved history. Your request still goes to the selected AI provider.</p>
+      <p>Local conversation history is on by default. Turn it off under <code>/config</code> → Privacy to stop saving and remove your stored conversation history. Your request still goes to AI providers; other feature records have their own retention rules.</p>
       <div class="links-row">
         <a class="text-link" href="/privacy/">Privacy policy</a>
         <a class="text-link" href="/terms/">Terms of service</a>
@@ -250,7 +274,7 @@
     <div class="faq-list">
       <details open>
         <summary>Is Maxwell free?</summary>
-        <p>Yes. The hosted bot is free to use with a message allowance that refills over a rolling 5-hour window, and the code is MIT licensed. Premium is a manual grant from the operator. There are no paid plans.</p>
+        <p>Yes. The hosted bot is free to use, subject to its configured limits and feature availability. Run <code>/usage</code> to check your message allowance. The code is MIT licensed. Premium is a manual grant from the operator. There are no paid plans.</p>
       </details>
       <details>
         <summary>Should I add it to a server or to my account?</summary>
@@ -262,15 +286,15 @@
       </details>
       <details>
         <summary>What happens to my files when the sandbox resets?</summary>
-        <p>The sandbox is wiped after about ten idle minutes. Hosted sites and games stay live. On Premium, everything in <code>/storage</code> is saved and restored, and finished subagent builds are copied to <code>/storage/jobs/</code>.</p>
+        <p>The temporary shell sandbox is normally wiped after ten idle minutes. Published sites are separate from sandbox files. Premium storage can survive a reset, subject to its quota; save important files under <code>/storage</code> or download them.</p>
       </details>
       <details>
         <summary>How do schedules work?</summary>
-        <p>A schedule is a saved prompt plus a time. When it's due, Maxwell runs the prompt as a background job and posts the result where you made it, or in your DMs. Ask in plain words or set one up in the dashboard.</p>
+        <p>A schedule is a saved prompt plus a time. When it's due, Maxwell runs the prompt as a background job and posts the result where you made it, or in your DMs. On Premium, ask in plain words or set one up in the dashboard.</p>
       </details>
       <details>
         <summary>Can I use my own AI provider?</summary>
-        <p>Yes. In <code>/config</code> → My AI provider or the dashboard, pick a provider and model, save your key and test it. Keys are stored encrypted and you can delete them at any time.</p>
+        <p>Yes. In <code>/config</code> → My AI provider or the dashboard, pick a supported provider and model, save your key privately and test it. Maxwell stores keys encrypted; your chosen provider handles the requests and may charge you under its own terms.</p>
       </details>
       <details>
         <summary>Can I run my own Maxwell?</summary>

@@ -84,6 +84,7 @@ USER_INSTALL_NAMES = frozenset(
 USER_INSTALL_MESSAGE_CAP = 6
 USER_INSTALL_HISTORY_LIMIT = 50
 USER_INSTALL_HISTORY_TIMEOUT = 10.0
+USER_INSTALL_PREFLIGHT_SECONDS = 1.8
 USER_INSTALL_CONTEXT_COUNTS = (0, 10, 25, 50, 100, 250, 500, 1000)
 
 
@@ -112,12 +113,14 @@ _SEND_WRAPPERS: list[tuple[int, str, Any]] = []
 
 
 def register_command(command: dict[str, Any]) -> None:
-    """Add or replace a user-install application command by name."""
+    """Add or replace a command by name AND type (Discord command identity)."""
     name = str((command or {}).get("name") or "").strip()
     if not name:
         raise ValueError("command name is required")
+    command_type = command.get("type", 1)
     USER_INSTALL_COMMANDS[:] = [
-        cmd for cmd in USER_INSTALL_COMMANDS if cmd.get("name") != name
+        cmd for cmd in USER_INSTALL_COMMANDS
+        if (cmd.get("name"), cmd.get("type", 1)) != (name, command_type)
     ]
     USER_INSTALL_COMMANDS.append(dict(command))
     global USER_INSTALL_NAMES
@@ -267,6 +270,30 @@ def is_user_install_command(interaction: Any) -> bool:
     itype = getattr(interaction, "type", None)
     value = getattr(itype, "value", itype)
     return value in (None, 2)
+
+
+def is_ai_turn_command(interaction: Any) -> bool:
+    """Only known prompt/context actions may fall through to the AI handler.
+
+    Registered settings/plugin commands have their own handlers. A failed form
+    or settings command must not become an unintended public AI request.
+    """
+    if not is_user_install_command(interaction):
+        return False
+    data = _interaction_data(interaction)
+    raw_type = data.get("type", 1)
+    try:
+        kind = int(getattr(raw_type, "value", raw_type) or 1)
+    except (TypeError, ValueError):
+        return False
+    return (str(data.get("name") or ""), kind) in {
+        (USER_INSTALL_COMMAND_NAME, 1),
+        (USER_INSTALL_USER_ASK, 2),
+        (USER_INSTALL_MESSAGE_ASK, 3),
+        (USER_INSTALL_MESSAGE_SUMMARIZE, 3),
+        ("Explain", 3),
+        ("Fact-check", 3),
+    }
 
 
 def _option_pairs(options: Any) -> list[tuple[str, Any]]:
@@ -1251,25 +1278,41 @@ async def handle_user_install_interaction(bot: Any, interaction: Any) -> bool:
             return True
     if not is_user_install_command(interaction):
         return False
-    turn = await asyncio.to_thread(build_user_install_turn, interaction)
+    if not is_ai_turn_command(interaction):
+        await _ephemeral(interaction, "That Maxwell command is unavailable right now. Please try again.")
+        return True
+    # Preferences determine response visibility; never acknowledge publicly
+    # until we know the user's choice. A stalled local store should return a
+    # private, actionable error within Discord's initial-response deadline.
+    try:
+        async with asyncio.timeout(USER_INSTALL_PREFLIGHT_SECONDS):
+            turn = await asyncio.to_thread(build_user_install_turn, interaction)
+            if turn is not None and str(turn.get("prompt") or "").strip():
+                store = getattr(bot, "_user_preferences", None)
+                defaults = None
+                if store is not None:
+                    try:
+                        personal = await asyncio.to_thread(store.get, getattr(getattr(interaction, "user", None), "id", ""))
+                        defaults = personal.get("defaults") or {}
+                    except Exception:
+                        defaults = {"visibility": "private", "context": 0}
+                visibility = resolve_response_visibility(
+                    interaction, defaults=defaults, fallback=turn.get("visibility") or "public"
+                )
+                history_limit = resolve_context_limit(interaction, defaults=defaults)
+                if defaults is not None and defaults.get("tracking", "on") != "on":
+                    history_limit = 0
+    except TimeoutError:
+        await _ephemeral(interaction, "Your Maxwell settings are taking too long to load. Please try again.")
+        return True
+    except Exception as exc:
+        logger.warning("Could not prepare Maxwell command (%s)", type(exc).__name__)
+        await _ephemeral(interaction, "Maxwell could not prepare that request. Please try again.")
+        return True
     if turn is None or not str(turn.get("prompt") or "").strip():
         await _ephemeral(interaction, "Maxwell could not read that command.")
         return True
     try:
-        store = getattr(bot, "_user_preferences", None)
-        defaults = None
-        if store is not None:
-            try:
-                personal = await asyncio.to_thread(store.get, getattr(getattr(interaction, "user", None), "id", ""))
-                defaults = personal.get("defaults") or {}
-            except Exception:
-                defaults = {"visibility": "private", "context": 0}
-        visibility = resolve_response_visibility(
-            interaction, defaults=defaults, fallback=turn.get("visibility") or "public"
-        )
-        history_limit = resolve_context_limit(interaction, defaults=defaults)
-        if defaults is not None and defaults.get("tracking", "on") != "on":
-            history_limit = 0
         response = getattr(interaction, "response", None)
         is_done = getattr(response, "is_done", None)
         if not (callable(is_done) and is_done()):
