@@ -1316,7 +1316,6 @@ class OpenAICompatibleProvider(ChatProvider):
             })
 
         session = await self._get_session()
-        last_error = None
         last_usage_error = None
         has_media = any(
             isinstance(part, dict)
@@ -1339,17 +1338,8 @@ class OpenAICompatibleProvider(ChatProvider):
             if fast_fallback and len(self._endpoints) > 1
             else retry_budget
         )
-        # NOT a `for attempt in range(1, max_attempts + 1)`: several branches
-        # below extend `max_attempts` mid-flight so a deterministic 4xx can be
-        # handed to another endpoint (media-unsupported re-route, text-only
-        # retry after stripping attachments,
-        # generic non-2xx failover). range() snapshots its bounds at loop
-        # entry, so every one of those extensions was a no-op: if the failure
-        # landed on the final attempt the loop just fell out and the turn died
-        # with "Provider call failed after retries" — exactly the failover the
-        # extension was written to perform. A while loop re-reads the bound.
-        # `attempt_ceiling` keeps a pathological provider (one that answers
-        # every payload with a fresh deterministic 400) from looping forever.
+        # Failover can extend max_attempts mid-request. Recheck the current
+        # budget each iteration, with a fixed ceiling for persistent errors.
         attempt = 0
         empty_response_recoveries = 0
         # Leave room for the explicitly configured empty-response recoveries in
@@ -1357,6 +1347,17 @@ class OpenAICompatibleProvider(ChatProvider):
         attempt_ceiling = max_attempts + 2 * len(self._endpoints) + 2 + empty_budget
         recovery_endpoint: ProviderEndpoint | None = None
         context_output_limits: dict[tuple[str, str], int] = {}
+
+        async def retry(reason: str, *, immediate: bool = False) -> bool:
+            # Read the current endpoint and budget after any media rerouting.
+            return await self._retry_after_attempt(
+                attempt, endpoint, f"Provider {endpoint.name} {reason}",
+                max_attempts=max_attempts,
+                fast_fallback=immediate or fast_fallback,
+                has_media=has_media,
+                prefer_fallback=prefer_fallback,
+            )
+
         while attempt < min(max_attempts, attempt_ceiling):
             attempt += 1
             if recovery_endpoint is not None:
@@ -1479,7 +1480,8 @@ class OpenAICompatibleProvider(ChatProvider):
                         ) from None
                 async with request as resp:
                     headers_ms = (time.perf_counter() - request_start) * 1000
-                    if resp.status == 503 or resp.status in self.extra_retryable_statuses:
+                    retryable = resp.status == 503 or resp.status in self.extra_retryable_statuses
+                    if retryable or resp.status == 429:
                         raw_error_text = await _read_response_text_limited(resp)
                         error_text = self._display_error(
                             raw_error_text, credential_secrets
@@ -1491,31 +1493,12 @@ class OpenAICompatibleProvider(ChatProvider):
                             headers_ms,
                             len(error_text),
                         )
-                        if await self._retry_after_attempt(
-                            attempt,
-                            endpoint,
-                            f"Provider {endpoint.name} {resp.status}",
-                            max_attempts=max_attempts,
-                            fast_fallback=fast_fallback,
-                            has_media=has_media,
-                            prefer_fallback=prefer_fallback,
-                        ):
-                            continue
-                        raise ProviderUnavailableError(
-                            f"Provider overloaded after retries: {error_text[:200]}"
-                        )
-                    if resp.status == 429:
-                        raw_error_text = await _read_response_text_limited(resp)
-                        error_text = self._display_error(
-                            raw_error_text, credential_secrets
-                        )
-                        logger.warning(
-                            "Provider timing status endpoint=%s status=%s headers_ms=%.1f body_chars=%s",
-                            self._timing_endpoint_label(endpoint),
-                            resp.status,
-                            headers_ms,
-                            len(error_text),
-                        )
+                        if retryable:
+                            if await retry(str(resp.status)):
+                                continue
+                            raise ProviderUnavailableError(
+                                f"Provider overloaded after retries: {error_text[:200]}"
+                            )
                         self._cool_endpoint(endpoint.name)
                         if _is_usage_exhausted_error(resp.status, raw_error_text):
                             last_usage_error = ProviderUsageExhaustedError(
@@ -1523,26 +1506,10 @@ class OpenAICompatibleProvider(ChatProvider):
                             )
                             if len(self._endpoints) == 1:
                                 raise last_usage_error
-                            if await self._retry_after_attempt(
-                                attempt,
-                                endpoint,
-                                f"Provider {endpoint.name} usage exhausted",
-                                max_attempts=max_attempts,
-                                fast_fallback=fast_fallback,
-                                has_media=has_media,
-                                prefer_fallback=prefer_fallback,
-                            ):
+                            if await retry("usage exhausted"):
                                 continue
                             raise last_usage_error
-                        if await self._retry_after_attempt(
-                            attempt,
-                            endpoint,
-                            f"Provider {endpoint.name} 429 rate limited",
-                            max_attempts=max_attempts,
-                            fast_fallback=fast_fallback,
-                            has_media=has_media,
-                            prefer_fallback=prefer_fallback,
-                        ):
+                        if await retry("429 rate limited"):
                             continue
                         raise ProviderRateLimitError(
                             f"Provider rate limited after retries: {error_text[:200]}"
@@ -1624,15 +1591,7 @@ class OpenAICompatibleProvider(ChatProvider):
                                 "Provider endpoint %s marked degraded; skipping to fallback",
                                 endpoint.name,
                             )
-                            if await self._retry_after_attempt(
-                                attempt,
-                                endpoint,
-                                f"Provider {endpoint.name} degraded",
-                                max_attempts=max_attempts,
-                                fast_fallback=fast_fallback,
-                                has_media=has_media,
-                                prefer_fallback=prefer_fallback,
-                            ):
+                            if await retry("degraded"):
                                 continue
                             raise ProviderUnavailableError(
                                 f"Provider {endpoint.name} degraded and no fallback available: {error_text[:200]}",
@@ -1647,15 +1606,7 @@ class OpenAICompatibleProvider(ChatProvider):
                                 "Provider endpoint %s returned 403/region block; skipping to fallback",
                                 endpoint.name,
                             )
-                            if await self._retry_after_attempt(
-                                attempt,
-                                endpoint,
-                                f"Provider {endpoint.name} 403",
-                                max_attempts=max_attempts,
-                                fast_fallback=True,
-                                has_media=has_media,
-                                prefer_fallback=prefer_fallback,
-                            ):
+                            if await retry("403", immediate=True):
                                 continue
                             raise ProviderAuthenticationError(
                                 f"Provider {endpoint.name} 403 and no fallback available: {error_text[:200]}"
@@ -1676,15 +1627,7 @@ class OpenAICompatibleProvider(ChatProvider):
                                 endpoint.name,
                                 "[provider body omitted]",
                             )
-                            if await self._retry_after_attempt(
-                                attempt,
-                                endpoint,
-                                f"Provider {endpoint.name} content-policy block",
-                                max_attempts=max_attempts,
-                                fast_fallback=True,
-                                has_media=has_media,
-                                prefer_fallback=prefer_fallback,
-                            ):
+                            if await retry("content-policy block", immediate=True):
                                 continue
                             raise ProviderUnavailableError(
                                 f"Provider {endpoint.name} blocked this prompt on content "
@@ -1843,15 +1786,7 @@ class OpenAICompatibleProvider(ChatProvider):
                             type(result).__name__,
                             result_preview,
                         )
-                        if await self._retry_after_attempt(
-                            attempt,
-                            endpoint,
-                            f"Provider {endpoint.name} returned non-dict JSON body",
-                            max_attempts=max_attempts,
-                            fast_fallback=fast_fallback,
-                            has_media=has_media,
-                            prefer_fallback=prefer_fallback,
-                        ):
+                        if await retry("returned non-dict JSON body"):
                             continue
                         raise RuntimeError(
                             "No response from provider (non-dict JSON body)"
@@ -1946,15 +1881,7 @@ class OpenAICompatibleProvider(ChatProvider):
                         )
                         content = ""
                         message["content"] = ""
-                        if await self._retry_after_attempt(
-                            attempt,
-                            endpoint,
-                            f"Provider {endpoint.name} content-policy block",
-                            max_attempts=max_attempts,
-                            fast_fallback=True,
-                            has_media=has_media,
-                            prefer_fallback=prefer_fallback,
-                        ):
+                        if await retry("content-policy block", immediate=True):
                             continue
                         raise ProviderUnavailableError(
                             "Prompt was blocked by the provider's content policy and "
@@ -1971,15 +1898,7 @@ class OpenAICompatibleProvider(ChatProvider):
                             if isinstance(message, dict)
                             else type(message).__name__,
                         )
-                        if await self._retry_after_attempt(
-                            attempt,
-                            endpoint,
-                            f"Provider {endpoint.name} returned empty response",
-                            max_attempts=max_attempts,
-                            fast_fallback=fast_fallback,
-                            has_media=has_media,
-                            prefer_fallback=prefer_fallback,
-                        ):
+                        if await retry("returned empty response"):
                             continue
                         if empty_response_recoveries < empty_budget:
                             empty_response_recoveries += 1
@@ -2043,56 +1962,23 @@ class OpenAICompatibleProvider(ChatProvider):
                     (time.perf_counter() - request_start) * 1000,
                     timeout,
                 )
-                if await self._retry_after_attempt(
-                    attempt,
-                    endpoint,
-                    f"Provider {endpoint.name} timeout",
-                    max_attempts=max_attempts,
-                    fast_fallback=fast_fallback,
-                    has_media=has_media,
-                    prefer_fallback=prefer_fallback,
-                ):
+                if await retry("timeout"):
                     continue
                 raise ProviderUnavailableError(
                     f"Provider request timed out after {timeout}s"
                 ) from asyncio.TimeoutError
-            except ProviderUsageExhaustedError:
-                raise
-            except ProviderRequestError:
+            except (ProviderUsageExhaustedError, ProviderRequestError):
                 # Deterministic and already failed over everywhere it could.
                 raise
-            except RuntimeError as e:
-                last_error = e
-                if await self._retry_after_attempt(
-                    attempt,
-                    endpoint,
-                    f"Provider {endpoint.name} error: {self._display_error(e, credential_secrets)}",
-                    max_attempts=max_attempts,
-                    fast_fallback=fast_fallback,
-                    has_media=has_media,
-                    prefer_fallback=prefer_fallback,
-                ):
+            except Exception as exc:
+                detail = self._display_error(exc, credential_secrets)
+                if await retry(f"error: {detail}"):
                     continue
-                if isinstance(e, ProviderError):
+                if isinstance(exc, ProviderError):
                     raise
-                raise ProviderUnavailableError(
-                    self._display_error(e, credential_secrets)
-                ) from None
-            except Exception as e:
-                last_error = e
-                if await self._retry_after_attempt(
-                    attempt,
-                    endpoint,
-                    f"Provider {endpoint.name} error: {self._display_error(e, credential_secrets)}",
-                    max_attempts=max_attempts,
-                    fast_fallback=fast_fallback,
-                    has_media=has_media,
-                    prefer_fallback=prefer_fallback,
-                ):
-                    continue
-                raise ProviderUnavailableError(
-                    f"Provider call failed: {self._display_error(last_error, credential_secrets)}"
-                ) from None
+                if not isinstance(exc, RuntimeError):
+                    detail = f"Provider call failed: {detail}"
+                raise ProviderUnavailableError(detail) from None
         if last_usage_error:
             raise last_usage_error
         raise ProviderUnavailableError("Provider call failed after retries")

@@ -1347,53 +1347,7 @@ class PluginManager:
         user_id: Optional[str | int] = None,
         is_global: bool = False,
     ) -> str:
-        is_global = self._as_bool(is_global, False)
-        if plugin_name not in self.loaded_plugins:
-            return f"Plugin '{plugin_name}' is not installed."
-
-        cfg = self.state["plugins"].setdefault(
-            plugin_name,
-            {
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-                "config": {},
-            },
-        )
-        if not isinstance(cfg, dict):
-            cfg = {
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-                "config": {},
-            }
-            self.state["plugins"][plugin_name] = cfg
-        cfg["allowed_users"] = self._user_ids(cfg.get("allowed_users", []))
-        cfg["denied_users"] = self._user_ids(cfg.get("denied_users", []))
-
-        if is_global:
-            cfg["enabled_globally"] = True
-            self._save_state()
-            self.sync_bot_tools()
-            return f"Plugin '{plugin_name}' is now enabled GLOBALLY."
-
-        if user_id is None:
-            return "user_id is required when not enabling globally."
-
-        uid = str(user_id)
-        if (
-            uid not in cfg.get("allowed_users", [])
-            and len(cfg.get("allowed_users", [])) >= 500
-        ):
-            return "Error: plugin has reached its per-user enablement limit."
-        if uid in cfg.get("denied_users", []):
-            cfg["denied_users"].remove(uid)
-        if uid not in cfg.setdefault("allowed_users", []):
-            cfg["allowed_users"].append(uid)
-
-        self._save_state()
-        self.sync_bot_tools()
-        return f"Plugin '{plugin_name}' is now enabled for user <@{uid}>."
+        return self._set_enabled(plugin_name, user_id, is_global, enabled=True)
 
     def disable_plugin(
         self,
@@ -1401,56 +1355,49 @@ class PluginManager:
         user_id: Optional[str | int] = None,
         is_global: bool = False,
     ) -> str:
+        return self._set_enabled(plugin_name, user_id, is_global, enabled=False)
+
+    def _set_enabled(
+        self, plugin_name: str, user_id: str | int | None, is_global: bool, *, enabled: bool
+    ) -> str:
         is_global = self._as_bool(is_global, False)
         if plugin_name not in self.loaded_plugins:
             return f"Plugin '{plugin_name}' is not installed."
-        if is_global and self.is_protected(plugin_name):
-            return (
-                f"Plugin '{plugin_name}' is protected and cannot be disabled globally."
-            )
+        if is_global and not enabled and self.is_protected(plugin_name):
+            return f"Plugin '{plugin_name}' is protected and cannot be disabled globally."
 
-        cfg = self.state["plugins"].setdefault(
-            plugin_name,
-            {
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-                "config": {},
-            },
-        )
+        plugins = self.state["plugins"]
+        cfg = plugins.get(plugin_name)
         if not isinstance(cfg, dict):
-            cfg = {
-                "enabled_globally": False,
-                "allowed_users": [],
-                "denied_users": [],
-                "config": {},
-            }
-            self.state["plugins"][plugin_name] = cfg
-        cfg["allowed_users"] = self._user_ids(cfg.get("allowed_users", []))
-        cfg["denied_users"] = self._user_ids(cfg.get("denied_users", []))
+            cfg = {"enabled_globally": False, "config": {}}
+            plugins[plugin_name] = cfg
+        allowed = cfg["allowed_users"] = self._user_ids(cfg.get("allowed_users", []))
+        denied = cfg["denied_users"] = self._user_ids(cfg.get("denied_users", []))
 
         if is_global:
-            cfg["enabled_globally"] = False
-            self._save_state()
-            self.sync_bot_tools()
-            return f"Plugin '{plugin_name}' is now disabled GLOBALLY."
+            cfg["enabled_globally"] = enabled
+            scope = "GLOBALLY"
+        else:
+            if user_id is None:
+                action = "enabling" if enabled else "disabling"
+                return f"user_id is required when not {action} globally."
 
-        if user_id is None:
-            return "user_id is required when not disabling globally."
-
-        uid = str(user_id)
-        if uid not in cfg["denied_users"] and len(cfg["denied_users"]) >= 500:
-            return "Error: plugin has reached its per-user denial limit."
-        if uid in cfg["allowed_users"]:
-            cfg["allowed_users"].remove(uid)
-        # User opt-outs also override server-level enablement, even when the
-        # plugin is not globally enabled.
-        if uid not in cfg["denied_users"]:
-            cfg["denied_users"].append(uid)
+            # An opt-out must override server-level enablement too.
+            uid = str(user_id)
+            target, opposite = (allowed, denied) if enabled else (denied, allowed)
+            if uid not in target and len(target) >= 500:
+                limit = "enablement" if enabled else "denial"
+                return f"Error: plugin has reached its per-user {limit} limit."
+            if uid in opposite:
+                opposite.remove(uid)
+            if uid not in target:
+                target.append(uid)
+            scope = f"for user <@{uid}>"
 
         self._save_state()
         self.sync_bot_tools()
-        return f"Plugin '{plugin_name}' is now disabled for user <@{uid}>."
+        status = "enabled" if enabled else "disabled"
+        return f"Plugin '{plugin_name}' is now {status} {scope}."
 
     def list_plugins(self, user_id: Optional[str | int] = None) -> List[Dict[str, Any]]:
         result = []

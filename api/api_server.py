@@ -15,6 +15,7 @@ import sqlite3
 import hashlib
 import time
 import uuid as _uuid
+from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -413,13 +414,23 @@ async def context_get(request):
     return _json_response(entries)
 
 
-async def context_post(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+def _json_object(handler):
+    """Check the common JSON request format before calling an operator handler."""
+    @wraps(handler)
+    async def checked(request):
+        try:
+            body = await request.json()
+        except Exception:
+            return _json_response({"error": "invalid json"}, 400)
+        if not isinstance(body, dict):
+            return _json_response({"error": "body must be an object"}, 400)
+        return await handler(request, body)
+
+    return checked
+
+
+@_json_object
+async def context_post(request, body):
     content = _normalize_context_content(body.get("content", ""))
     if not content:
         return _json_response({"error": "empty"}, 400)
@@ -479,13 +490,8 @@ async def context_post(request):
     return _json_response({"ok": True, "id": cid, "entry": entry})
 
 
-async def context_put(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def context_put(request, body):
     context_id = str(body.get("id") or "").strip()
     if not context_id:
         return _json_response({"error": "id required"}, 400)
@@ -606,13 +612,8 @@ async def _id_list_response(path, item, *, remove=False, stringify=False):
     return _json_response({"ok": True})
 
 
-async def blacklist_post(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def blacklist_post(request, body):
     uid = _clean_id(body.get("id", ""))
     if not uid:
         return _json_response({"error": "empty"}, 400)
@@ -625,13 +626,8 @@ async def blacklist_del(request):
 
 
 # ---------- Auto channels ----------
-async def auto_channel_post(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def auto_channel_post(request, body):
     # Accept both `id` and `channel_id` from operator API clients.
     cid = _clean_id(body.get("id") or body.get("channel_id") or "")
     if not cid:
@@ -656,13 +652,8 @@ def _safe_site_slug(value: str) -> str:
     return slug
 
 
-async def site_update(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def site_update(request, body):
     slug = _safe_site_slug(body.get("slug", ""))
     if not slug:
         return _json_response({"error": "bad slug"}, 400)
@@ -788,39 +779,22 @@ def _site_json(data, status=200):
     )
 
 
-def _site_backend_enabled(slug: str) -> bool:
-    """A store exists only for a site whose metadata opted into one."""
+def _site_metadata(slug: str) -> dict:
     try:
         sites = json.loads((DATA_DIR / "sites.json").read_text(encoding="utf-8"))
-    except (
-        FileNotFoundError,
-        json.JSONDecodeError,
-        OSError,
-        UnicodeError,
-        ValueError,
-    ):
-        return False
+    except (OSError, ValueError):
+        return {}
     entry = sites.get(slug) if isinstance(sites, dict) else None
-    return bool(isinstance(entry, dict) and entry.get("backend"))
+    return entry if isinstance(entry, dict) else {}
+
+
+def _site_backend_enabled(slug: str) -> bool:
+    return bool(_site_metadata(slug).get("backend"))
 
 
 def _site_server_enabled(slug: str) -> bool:
-    """A proxy target is valid only while its site still exists and owns it."""
-    try:
-        sites = json.loads((DATA_DIR / "sites.json").read_text(encoding="utf-8"))
-    except (
-        FileNotFoundError,
-        json.JSONDecodeError,
-        OSError,
-        UnicodeError,
-        ValueError,
-    ):
-        return False
-    entry = sites.get(slug) if isinstance(sites, dict) else None
-    # ``server`` is set only after site_server.start() succeeds. Requiring the
-    # metadata flag prevents an orphaned registry row from keeping a deleted
-    # or never-published backend reachable.
-    return bool(isinstance(entry, dict) and entry.get("server") is True)
+    # A stale registry entry must never expose an unpublished server.
+    return _site_metadata(slug).get("server") is True
 
 
 async def _site_guard(request, write: bool):
@@ -838,134 +812,89 @@ async def _site_guard(request, write: bool):
     return slug, None
 
 
-async def _site_body(request):
-    try:
-        return await request.json(), None
-    except Exception:
-        return None, _site_json({"error": "invalid json"}, 400)
+def _site_route(*, write, read_body=False):
+    """Check access and rate limits before reading input or touching the store."""
+    def decorate(handler):
+        @wraps(handler)
+        async def serve(request):
+            slug, error = await _site_guard(request, write)
+            if error is not None:
+                return error
+            args = ()
+            if read_body:
+                try:
+                    args = (await request.json(),)
+                except Exception:
+                    return _site_json({"error": "invalid json"}, 400)
+            try:
+                return await handler(request, slug, *args)
+            except site_backend.SiteBackendError as exc:
+                return _site_json({"error": exc.message}, exc.status)
+
+        return serve
+    return decorate
 
 
-def _site_error(exc: site_backend.SiteBackendError):
-    return _site_json({"error": exc.message}, exc.status)
-
-
-async def site_kv_get(request):
-    slug, err = await _site_guard(request, write=False)
-    if err:
-        return err
+@_site_route(write=False)
+async def site_kv_get(request, slug):
     key = request.query.get("key")
-    try:
-        if key is None:
-            return _site_json(
-                await asyncio.to_thread(site_backend.kv_get, DATA_DIR, slug)
-            )
-        value = await asyncio.to_thread(site_backend.kv_get, DATA_DIR, slug, key)
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+    if key is None:
+        return _site_json(await asyncio.to_thread(site_backend.kv_get, DATA_DIR, slug))
+    value = await asyncio.to_thread(site_backend.kv_get, DATA_DIR, slug, key)
     return _site_json({"key": key, "value": value})
 
 
-async def site_kv_put(request):
-    slug, err = await _site_guard(request, write=True)
-    if err:
-        return err
-    body, err = await _site_body(request)
-    if err:
-        return err
+@_site_route(write=True, read_body=True)
+async def site_kv_put(request, slug, body):
     if not isinstance(body, dict) or "key" not in body:
         return _site_json({"error": 'body must be {"key": ..., "value": ...}'}, 400)
-    try:
-        out = await asyncio.to_thread(
-            site_backend.kv_set, DATA_DIR, slug, body.get("key"), body.get("value")
-        )
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+    out = await asyncio.to_thread(
+        site_backend.kv_set, DATA_DIR, slug, body["key"], body.get("value")
+    )
     return _site_json({"ok": True, **out})
 
 
-async def site_kv_bump(request):
-    slug, err = await _site_guard(request, write=True)
-    if err:
-        return err
-    body, err = await _site_body(request)
-    if err:
-        return err
+@_site_route(write=True, read_body=True)
+async def site_kv_bump(request, slug, body):
     if not isinstance(body, dict) or "key" not in body:
         return _site_json({"error": 'body must be {"key": ..., "by": 1}'}, 400)
-    try:
-        value = await asyncio.to_thread(
-            site_backend.kv_bump, DATA_DIR, slug, body.get("key"), body.get("by", 1)
-        )
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
-    return _site_json({"ok": True, "key": body.get("key"), "value": value})
+    value = await asyncio.to_thread(
+        site_backend.kv_bump, DATA_DIR, slug, body["key"], body.get("by", 1)
+    )
+    return _site_json({"ok": True, "key": body["key"], "value": value})
 
 
-async def site_kv_delete(request):
-    slug, err = await _site_guard(request, write=True)
-    if err:
-        return err
+@_site_route(write=True)
+async def site_kv_delete(request, slug):
     key = request.query.get("key", "")
-    try:
-        existed = await asyncio.to_thread(site_backend.kv_delete, DATA_DIR, slug, key)
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+    existed = await asyncio.to_thread(site_backend.kv_delete, DATA_DIR, slug, key)
     return _site_json({"ok": True, "deleted": existed})
 
 
-async def site_items_get(request):
-    slug, err = await _site_guard(request, write=False)
-    if err:
-        return err
-    try:
-        items = await asyncio.to_thread(
-            site_backend.items_list,
-            DATA_DIR,
-            slug,
-            request.match_info.get("name", ""),
-            request.query.get("limit", 100),
-            request.query.get("after"),
-        )
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+@_site_route(write=False)
+async def site_items_get(request, slug):
+    items = await asyncio.to_thread(
+        site_backend.items_list, DATA_DIR, slug, request.match_info.get("name", ""),
+        request.query.get("limit", 100), request.query.get("after"),
+    )
     return _site_json({"items": items})
 
 
-async def site_items_post(request):
-    slug, err = await _site_guard(request, write=True)
-    if err:
-        return err
-    body, err = await _site_body(request)
-    if err:
-        return err
-    try:
-        item = await asyncio.to_thread(
-            site_backend.items_add,
-            DATA_DIR,
-            slug,
-            request.match_info.get("name", ""),
-            body,
-        )
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+@_site_route(write=True, read_body=True)
+async def site_items_post(request, slug, body):
+    item = await asyncio.to_thread(
+        site_backend.items_add, DATA_DIR, slug, request.match_info.get("name", ""), body
+    )
     return _site_json({"ok": True, "item": item})
 
 
-async def site_items_delete(request):
-    slug, err = await _site_guard(request, write=True)
-    if err:
-        return err
-    try:
-        removed = await asyncio.to_thread(
-            site_backend.items_delete,
-            DATA_DIR,
-            slug,
-            request.match_info.get("name", ""),
-            request.query.get("id"),
-            str(request.query.get("all", "")).lower() in {"1", "true", "yes"},
-        )
-    except site_backend.SiteBackendError as exc:
-        return _site_error(exc)
+@_site_route(write=True)
+async def site_items_delete(request, slug):
+    removed = await asyncio.to_thread(
+        site_backend.items_delete, DATA_DIR, slug, request.match_info.get("name", ""),
+        request.query.get("id"),
+        str(request.query.get("all", "")).lower() in {"1", "true", "yes"},
+    )
     return _site_json({"ok": True, "removed": removed})
 
 
@@ -1418,90 +1347,39 @@ async def llm_traces(request):
     return _json_response(traces[-limit:])
 
 
-async def _queue_command(cmd_type: str, extra: dict | None = None):
-    """Append an operator command with cross-process locking."""
-
-    # Use cross-process FileLock in addition to in-process _file_lock for
-    # better protection against bot reader/writer races on bot_commands.json.
-    def _do_append():
-        # _load_commands_for_write raises ValueError on a corrupt file and the
-        # caller turns that into a 500; no local handling needed.
-        cmds = _load_commands_for_write()
-        cmd_id = str(_uuid.uuid4())[:8]
-        entry = {
-            "id": cmd_id,
-            "type": cmd_type,
-            "status": "pending",
-            "result": "",
-            "created_at": time.time(),
-        }
-        if extra:
-            entry.update(extra)
-        cmds.append(entry)
-        if len(cmds) > MAX_COMMANDS:
-            cmds = cmds[-MAX_COMMANDS:]
-        # Note: atomic_json_write inside lock; keep the write short.
-        # The outer async with _file_lock is kept for API-internal serialization.
-        _atomic_json_write_sync(_commands_path(), cmds)
-        return cmd_id
-
-    async with _file_lock:
-        try:
-            with FileLock(_commands_path(), timeout=5.0):
-                cmd_id = await asyncio.to_thread(_do_append)
-            return cmd_id, ""
-        except ValueError as exc:
-            return "", str(exc)
-        except FileLockTimeout as exc:
-            return "", str(exc)
-        except Exception as e:
-            return "", str(e)
-
-
-# ---------- Autonomy ----------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # ---------- Command queue ----------
-async def commands_post(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
-    cmd_type = str(body.get("type", "")).strip()
-    if not cmd_type:
-        return _json_response({"error": "type is required"}, 400)
-    cmd_id = str(_uuid.uuid4())[:8]
-    command = {
-        "id": cmd_id,
+def _new_command(cmd_type):
+    return {
+        "id": str(_uuid.uuid4())[:8],
         "type": cmd_type,
         "status": "pending",
         "result": "",
         "created_at": time.time(),
     }
+
+
+async def _append_command(command):
+    """Serialize API writers and hold the cross-process lock for the entire update."""
+    def append():
+        with FileLock(_commands_path(), timeout=5.0):
+            commands = _load_commands_for_write()
+            commands.append(command)
+            _atomic_json_write_sync(_commands_path(), commands[-MAX_COMMANDS:])
+
+    async with _file_lock:
+        await asyncio.to_thread(append)
+
+
+@_json_object
+async def commands_post(request, body):
+    return await _submit_command(body)
+
+
+async def _submit_command(body):
+    cmd_type = str(body.get("type", "")).strip()
+    if not cmd_type:
+        return _json_response({"error": "type is required"}, 400)
+    command = _new_command(cmd_type)
     if cmd_type == "send_message":
         command["channel_id"] = str(body.get("channel_id", "")).strip()
         command["content"] = str(body.get("content", ""))[:2000]
@@ -1552,22 +1430,11 @@ async def commands_post(request):
     else:
         return _json_response({"error": f"unknown command type: {cmd_type}"}, 400)
 
-    def _do_append():
-        with FileLock(_commands_path(), timeout=5.0):
-            cmds = _load_commands_for_write()
-            cmds.append(command)
-            if len(cmds) > MAX_COMMANDS:
-                cmds = cmds[-MAX_COMMANDS:]
-            _atomic_json_write_sync(_commands_path(), cmds)
-
-    async with _file_lock:
-        try:
-            await asyncio.to_thread(_do_append)
-        except ValueError as exc:
-            return _json_response({"error": str(exc)}, 409)
-        except FileLockTimeout as exc:
-            return _json_response({"error": str(exc)}, 409)
-    return _json_response({"ok": True, "id": cmd_id})
+    try:
+        await _append_command(command)
+    except (ValueError, FileLockTimeout) as exc:
+        return _json_response({"error": str(exc)}, 409)
+    return _json_response({"ok": True, "id": command["id"]})
 
 
 async def commands_get(request):
@@ -1622,17 +1489,12 @@ async def inbox_act(request):
     if not isinstance(body, dict):
         body = {}
 
-    class _Queued:
-        async def json(self):
-            return {
-                "type": "inbox_act",
-                "action": body.get("action", ""),
-                "item_id": item_id,
-                "user_id": body.get("user_id", ""),
-            }
-
-    # Command queue only — this process never calls Discord HTTP.
-    return await commands_post(_Queued())
+    return await _submit_command({
+        "type": "inbox_act",
+        "action": body.get("action", ""),
+        "item_id": item_id,
+        "user_id": body.get("user_id", ""),
+    })
 
 
 # ---------- PM2 / System ----------
@@ -1989,14 +1851,9 @@ async def bot_status(request):
 
 
 # ---------- Login ----------
-async def login_post(request):
+@_json_object
+async def login_post(request, body):
     """Validate operator credentials without persisting them."""
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
     user = str(body.get("user", "")).strip()
     pwd = str(body.get("pass", "")).strip()
     if not user or not pwd:
@@ -2076,13 +1933,8 @@ async def _options_handler(request):
 _LTM_REMOVED_MSG = "context cleanup engine removed (conversation history only)"
 
 
-async def memory_add(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def memory_add(request, body):
     content = _normalize_memory_line(body.get("content", ""))
     if not content:
         return _json_response({"error": "empty"}, 400)
@@ -2116,13 +1968,8 @@ async def memory_add(request):
     )
 
 
-async def memory_update(request):
-    try:
-        body = await request.json()
-    except Exception:
-        return _json_response({"error": "invalid json"}, 400)
-    if not isinstance(body, dict):
-        return _json_response({"error": "body must be an object"}, 400)
+@_json_object
+async def memory_update(request, body):
     target_id = str(body.get("id") or "").strip()
     if not target_id:
         return _json_response({"error": "id required"}, 400)
@@ -2434,7 +2281,17 @@ async def plugins_get(request):
     return _json_response({"ok": True, "plugins": stored, "catalog": catalog})
 
 
-async def plugins_enable(request):
+async def _queue_plugin_command(cmd_type, **extra):
+    command = _new_command(cmd_type)
+    command.update(extra)
+    try:
+        await _append_command(command)
+    except Exception as exc:
+        return _json_response({"error": str(exc)}, 409)
+    return _json_response({"ok": True, "id": command["id"], "queued": cmd_type})
+
+
+async def _toggle_plugin(request, cmd_type):
     name = str(request.match_info.get("name") or "").strip()
     if not name:
         return _json_response({"error": "plugin name required"}, 400)
@@ -2443,44 +2300,23 @@ async def plugins_enable(request):
         with contextlib.suppress(Exception):
             body = await request.json()
     if not isinstance(body, dict):
-        # A JSON array/string is syntactically valid but has no keys; treat it
-        # as an empty body instead of raising AttributeError into a 500.
         body = {}
-    is_global = parse_bool(body.get("is_global"), True)
-    cmd_id, err = await _queue_command(
-        "plugin_enable",
-        extra={"plugin": name, "is_global": is_global, "user_id": body.get("user_id")},
+    return await _queue_plugin_command(
+        cmd_type, plugin=name, is_global=parse_bool(body.get("is_global"), True),
+        user_id=body.get("user_id"),
     )
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_enable"})
+
+
+async def plugins_enable(request):
+    return await _toggle_plugin(request, "plugin_enable")
 
 
 async def plugins_disable(request):
-    name = str(request.match_info.get("name") or "").strip()
-    if not name:
-        return _json_response({"error": "plugin name required"}, 400)
-    body = {}
-    if request.can_read_body:
-        with contextlib.suppress(Exception):
-            body = await request.json()
-    if not isinstance(body, dict):
-        body = {}
-    is_global = parse_bool(body.get("is_global"), True)
-    cmd_id, err = await _queue_command(
-        "plugin_disable",
-        extra={"plugin": name, "is_global": is_global, "user_id": body.get("user_id")},
-    )
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_disable"})
+    return await _toggle_plugin(request, "plugin_disable")
 
 
 async def plugins_reload(request):
-    cmd_id, err = await _queue_command("plugin_reload")
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_reload"})
+    return await _queue_plugin_command("plugin_reload")
 
 
 async def plugins_config(request):
@@ -2494,12 +2330,7 @@ async def plugins_config(request):
     config = body.get("config") if isinstance(body, dict) else None
     if not isinstance(config, dict):
         return _json_response({"error": "config must be a JSON object"}, 400)
-    cmd_id, err = await _queue_command(
-        "plugin_config", extra={"plugin": name, "config": config}
-    )
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_config"})
+    return await _queue_plugin_command("plugin_config", plugin=name, config=config)
 
 
 async def plugins_install(request):
@@ -2512,23 +2343,16 @@ async def plugins_install(request):
     path = str(body.get("path") or "").strip()
     if not path:
         return _json_response({"error": "path is required"}, 400)
-    cmd_id, err = await _queue_command(
-        "plugin_install",
-        extra={"path": path, "replace": parse_bool(body.get("replace"))},
+    return await _queue_plugin_command(
+        "plugin_install", path=path, replace=parse_bool(body.get("replace"))
     )
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_install"})
 
 
 async def plugins_uninstall(request):
     name = str(request.match_info.get("name") or "").strip()
     if not name:
         return _json_response({"error": "plugin name required"}, 400)
-    cmd_id, err = await _queue_command("plugin_uninstall", extra={"plugin": name})
-    if err:
-        return _json_response({"error": err}, 409)
-    return _json_response({"ok": True, "id": cmd_id, "queued": "plugin_uninstall"})
+    return await _queue_plugin_command("plugin_uninstall", plugin=name)
 
 
 app.router.add_get("/api/plugins", plugins_get)
