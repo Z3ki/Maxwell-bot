@@ -23,7 +23,7 @@ from tooling.files import deliver_attachment, media_attachment_filename
 from tooling.network import (
     _get_shared_session, _is_safe_url, _is_youtube_url, _read_response_limited,
 )
-from tools import Tool
+from tools import ResultTool
 from utils import is_direct_image_url, is_gif_page_url
 
 
@@ -44,20 +44,16 @@ def _authorize_nested_media(bot: Any, message: Any, tool_name: str, url: str):
     return tool, None
 
 
-class SeeImageTool(Tool):
+class SeeImageTool(ResultTool):
     """Download an image/GIF URL and attach it as vision on the next turn."""
     tool_name = 'see_image'
-    returns_result = True
     side_effects = False
-
-    def get_description(self):
-        return (
-            "Look at an image or GIF by URL and attach it to your next turn so "
-            "you can actually see it. Use for Tenor/Giphy/imgur GIF pages, "
-            "Discord CDN links, or any direct jpg/png/gif/webp that was not "
-            "already attached to the message. Prefer this over fetch_url for "
-            "pictures. Params: url (required)."
-        )
+    description = (
+        "Look at an image or GIF by URL and attach it to your next turn so you can "
+        "actually see it. Use for Tenor/Giphy/imgur GIF pages, Discord CDN links, or "
+        "any direct jpg/png/gif/webp that was not already attached to the message. "
+        "Prefer this over fetch_url for pictures. Params: url (required)."
+    )
 
     @classmethod
     def looks_visual(cls, url: str) -> bool:
@@ -200,23 +196,19 @@ class SeeImageTool(Tool):
             f"__IMAGE_B64__data:{mime};base64,{item['b64']}__END_IMAGE_B64__"
         )
 
-class SeeVideoTool(Tool):
+class SeeVideoTool(ResultTool):
     """Download a video URL and attach ffmpeg-derived frames for vision."""
     tool_name = 'see_video'
-    returns_result = True
     side_effects = False
 
 
     VIDEO_EXTS = frozenset({".mp4", ".webm", ".mov", ".mkv", ".avi"})
     AUDIO_EXTS = frozenset({".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac"})
-
-    def get_description(self):
-        return (
-            "Look at a direct video URL by extracting representative frames "
-            "with ffmpeg, and include its audio when audio input is enabled. "
-            "Use for mp4/webm/mov links or video embeds. YouTube links are not "
-            "downloaded. Params: url (required)."
-        )
+    description = (
+        "Look at a direct video URL by extracting representative frames with ffmpeg, "
+        "and include its audio when audio input is enabled. Use for mp4/webm/mov links "
+        "or video embeds. YouTube links are not downloaded. Params: url (required)."
+    )
 
     @classmethod
     def looks_video(cls, url: str) -> bool:
@@ -351,21 +343,18 @@ class SeeVideoTool(Tool):
             filename=str(item.get("filename") or ""),
         )
 
-class SendMemeTool(Tool):
+class SendMemeTool(ResultTool):
     """Send a random meme from Reddit"""
     tool_name = 'send_meme'
-    returns_result = True
     produces_visible_output = True
 
 
     MEME_API = "https://meme-api.com/gimme"
     MAX_SIZE = 25 * 1024 * 1024
-
-    def get_description(self):
-        return (
-            "Send a random meme from Reddit. Params: subreddit (optional, e.g. 'me_irl', 'dankmemes'). "
-            "No params = random from r/memes."
-        )
+    description = (
+        "Send a random meme from Reddit. Params: subreddit (optional, e.g. 'me_irl', "
+        "'dankmemes'). No params = random from r/memes."
+    )
 
     async def execute(
         self, message: Message, subreddit: str | None = None, **kwargs
@@ -428,20 +417,17 @@ class SendMemeTool(Tool):
 
         return f'__MEME_SENT__ Sent meme: "{title}" from r/{sub} ({ups} upvotes)'
 
-class SendMediaTool(Tool):
+class SendMediaTool(ResultTool):
     """Send an image/video from a URL as a Discord attachment"""
     tool_name = 'send_media'
-    returns_result = True
     produces_visible_output = True
 
 
     MAX_SIZE = 25 * 1024 * 1024
-
-    def get_description(self):
-        return (
-            "Send an image/video URL as a Discord attachment. "
-            "Params: url (required, direct link to media file)."
-        )
+    description = (
+        "Send an image/video URL as a Discord attachment. Params: url (required, "
+        "direct link to media file)."
+    )
 
     async def execute(self, message: Message, url: str | None = None, **kwargs) -> str:
         if not url:

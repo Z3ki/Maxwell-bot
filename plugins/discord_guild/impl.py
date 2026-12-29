@@ -19,25 +19,21 @@ from tooling.network import _get_shared_session, _is_safe_url, _read_response_li
 from tooling.permissions import (
     _caller_is_admin, _channel_label, _clean_channel_name, _clean_discord_name,
     _find_category, _find_guild, _get_guild_channel, _guild_access_detail,
-    _missing_cap, _mod_reason, _parse_snowflake, _resolve_guild,
+    _missing_cap, _mod_reason, _parse_snowflake, _permitted_guild, _resolve_guild,
     _resolve_listing_guild, _visible_to,
 )
-from tools import Tool
+from tools import ResultTool
 
 
-class LeaveServerTool(Tool):
+class LeaveServerTool(ResultTool):
     """Leave a Discord server by name or ID."""
     tool_name = 'leave_server'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return (
-            "Leave a Discord server. Pass the server name or numeric ID "
-            "(use list_servers to find them). Matches by ID first, then "
-            "exact name, then partial/unique name. Reports errors clearly. "
-            "Params: server (required)."
-        )
+    description = (
+        "Leave a Discord server. Pass the server name or numeric ID (use list_servers "
+        "to find them). Matches by ID first, then exact name, then partial/unique "
+        "name. Reports errors clearly. Params: server (required)."
+    )
 
     async def execute(
         self, message: Message, server: str | None = None, **kwargs
@@ -69,17 +65,14 @@ class LeaveServerTool(Tool):
         except Exception as e:
             return f"Error leaving {guild.name}: {type(e).__name__}: {e}"
 
-class LookupUserTool(Tool):
+class LookupUserTool(ResultTool):
     """Look up information about a Discord user including bio, roles, and banner"""
     tool_name = 'lookup_user'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Look up a Discord user by ID or mention. Params: user_id "
-            "(required, numeric ID or @mention). Returns name, account creation date, "
-            "banner, accent color, guild roles and permissions, avatar, and voice state."
-        )
+    description = (
+        "Look up a Discord user by ID or mention. Params: user_id (required, numeric "
+        "ID or @mention). Returns name, account creation date, banner, accent color, "
+        "guild roles and permissions, avatar, and voice state."
+    )
 
     async def execute(
         self, message: Message, user_id: str | None = None, **kwargs
@@ -160,16 +153,13 @@ class LookupUserTool(Tool):
         except Exception as e:
             return f"Error looking up user: {e}"
 
-class ListServersTool(Tool):
+class ListServersTool(ResultTool):
     """List all servers and group chats the bot is in"""
     tool_name = 'list_servers'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List your servers and group chats with ids, member counts, owner, "
-            "your nick, and channel counts. No params."
-        )
+    description = (
+        "List your servers and group chats with ids, member counts, owner, your nick, "
+        "and channel counts. No params."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         if not _caller_is_admin(self.bot, message):
@@ -177,17 +167,14 @@ class ListServersTool(Tool):
         guilds = list(getattr(self.bot, "guilds", None) or [])
         return "\n".join(_guild_server_line(guild) for guild in guilds[:20]) or "No servers."
 
-class ListAdminServersTool(Tool):
+class ListAdminServersTool(ResultTool):
     """List servers where Maxwell has useful admin permissions."""
     tool_name = 'list_admin_servers'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Inspect this server's Discord roles and the bot's permissions. "
-            "Shows which permissions unlock which mod/admin tools. "
-            "Params: guild_id (optional; must be the current server)."
-        )
+    description = (
+        "Inspect this server's Discord roles and the bot's permissions. Shows which "
+        "permissions unlock which mod/admin tools. Params: guild_id (optional; must be "
+        "the current server)."
+    )
 
     async def execute(
         self, message: Message, guild_id: str | None = None, **kwargs
@@ -200,18 +187,15 @@ class ListAdminServersTool(Tool):
             return error
         return "This server:\n" + _guild_access_detail(guild)
 
-class ListChannelsTool(Tool):
+class ListChannelsTool(ResultTool):
     """List a guild's channels with ids and settings."""
     tool_name = 'list_channels'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List this server's channels with ids, type, category, topic, nsfw, "
-            "slowmode, and who is in voice. Params: guild_id (optional), "
-            "kind (text|voice|category|forum|stage|all), query (optional name "
-            "filter), category_id (optional)."
-        )
+    description = (
+        "List this server's channels with ids, type, category, topic, nsfw, slowmode, "
+        "and who is in voice. Params: guild_id (optional), kind "
+        "(text|voice|category|forum|stage|all), query (optional name filter), "
+        "category_id (optional)."
+    )
 
     async def execute(
         self,
@@ -237,17 +221,14 @@ class ListChannelsTool(Tool):
             requester=message.author,
         )
 
-class ListRolesTool(Tool):
+class ListRolesTool(ResultTool):
     """Read-only role listing with ids, counts, and elevated perms."""
     tool_name = 'list_roles'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List this server's roles with ids, position, color, member count, "
-            "hoist/mentionable, and elevated perms. Read-only — does not need "
-            "manage_roles. Params: guild_id (optional), query (optional name filter)."
-        )
+    description = (
+        "List this server's roles with ids, position, color, member count, "
+        "hoist/mentionable, and elevated perms. Read-only — does not need "
+        "manage_roles. Params: guild_id (optional), query (optional name filter)."
+    )
 
     async def execute(
         self,
@@ -263,18 +244,15 @@ class ListRolesTool(Tool):
             return "Error: guild is unavailable"
         return _render_role_list(guild, query=query, limit=50)
 
-class ListMembersTool(Tool):
+class ListMembersTool(ResultTool):
     """List guild members with nicks, roles, status, and voice."""
     tool_name = 'list_members'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List members in this server: id, nick, username, roles, status, "
-            "joined date, timeout, voice. Params: guild_id (optional), "
-            "query (name/nick/id), role or role_id (optional), "
-            "status (online|idle|dnd|offline|all), limit (default 40, max 80)."
-        )
+    description = (
+        "List members in this server: id, nick, username, roles, status, joined date, "
+        "timeout, voice. Params: guild_id (optional), query (name/nick/id), role or "
+        "role_id (optional), status (online|idle|dnd|offline|all), limit (default 40, "
+        "max 80)."
+    )
 
     async def execute(
         self,
@@ -305,17 +283,15 @@ class ListMembersTool(Tool):
             requester=message.author,
         )
 
-class CreateCategoryTool(Tool):
+class CreateCategoryTool(ResultTool):
     """Create a Discord category channel."""
     tool_name = 'create_category'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Create a Discord category (the separator/group that channels sit under). Requires manage_channels. "
-            "Params: name (required), guild_id (optional unless not in that server), position (optional), nsfw (optional). "
-            "Use list_admin_servers first to pick a server where manage_channels is available."
-        )
+    description = (
+        "Create a Discord category (the separator/group that channels sit under). "
+        "Requires manage_channels. Params: name (required), guild_id (optional unless "
+        "not in that server), position (optional), nsfw (optional). Use "
+        "list_admin_servers first to pick a server where manage_channels is available."
+    )
 
     async def execute(
         self,
@@ -329,15 +305,9 @@ class CreateCategoryTool(Tool):
         clean = _clean_discord_name(name)
         if not clean:
             return "Error: name is required"
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "manage_channels")
         if error:
             return error
-        if guild is None:
-            return "Error: guild is unavailable"
-        guild = cast(Any, guild)
-        missing = _missing_cap(guild, "manage_channels", message)
-        if missing:
-            return missing
         try:
             create_kwargs = {
                 "name": clean,
@@ -360,19 +330,17 @@ class CreateCategoryTool(Tool):
         except Exception as e:
             return f"Error creating category: {e}"
 
-class CreateChannelTool(Tool):
+class CreateChannelTool(ResultTool):
     """Create text, voice, announcement, forum, or stage channels."""
     tool_name = 'create_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Create a Discord channel. Requires manage_channels. "
-            "Params: name (required), kind/type (text, voice, announcement, forum, or stage; default text), "
-            "guild_id (optional), category_id or category_name (optional), topic (optional), "
-            "nsfw (optional), slowmode_seconds (optional), bitrate and user_limit (voice/stage). "
-            "Use create_category first when the user wants a new channel group/section."
-        )
+    description = (
+        "Create a Discord channel. Requires manage_channels. Params: name (required), "
+        "kind/type (text, voice, announcement, forum, or stage; default text), "
+        "guild_id (optional), category_id or category_name (optional), topic "
+        "(optional), nsfw (optional), slowmode_seconds (optional), bitrate and "
+        "user_limit (voice/stage). Use create_category first when the user wants a new "
+        "channel group/section."
+    )
 
     async def execute(
         self,
@@ -393,15 +361,9 @@ class CreateChannelTool(Tool):
         clean = _clean_channel_name(name)
         if not clean:
             return "Error: name is required"
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "manage_channels")
         if error:
             return error
-        if guild is None:
-            return "Error: guild is unavailable"
-        guild = cast(Any, guild)
-        missing = _missing_cap(guild, "manage_channels", message)
-        if missing:
-            return missing
         category, error = _find_category(guild, category_id, category_name)
         category = cast(Any, category)
         if error:
@@ -469,16 +431,15 @@ class CreateChannelTool(Tool):
         except Exception as e:
             return f"Error creating channel: {e}"
 
-class EditChannelTool(Tool):
+class EditChannelTool(ResultTool):
     """Rename/move/update basic channel settings."""
     tool_name = 'edit_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Edit a Discord channel. Requires manage_channels. Params: channel_id (required), "
-            "name (optional), category_id or category_name (optional), topic (text only, optional), slowmode_seconds (text only, optional), nsfw (text only, optional)."
-        )
+    description = (
+        "Edit a Discord channel. Requires manage_channels. Params: channel_id "
+        "(required), name (optional), category_id or category_name (optional), topic "
+        "(text only, optional), slowmode_seconds (text only, optional), nsfw (text "
+        "only, optional)."
+    )
 
     async def execute(
         self,
@@ -584,16 +545,14 @@ class EditChannelTool(Tool):
         except Exception as e:
             return f"Error editing channel: {e}"
 
-class DeleteChannelTool(Tool):
+class DeleteChannelTool(ResultTool):
     """Delete a Discord channel with name confirmation."""
     tool_name = 'delete_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Delete a Discord channel or category. Dangerous. Requires manage_channels. "
-            "Params: channel_id (required), confirm_name (required and must exactly match the channel/category name)."
-        )
+    description = (
+        "Delete a Discord channel or category. Dangerous. Requires manage_channels. "
+        "Params: channel_id (required), confirm_name (required and must exactly match "
+        "the channel/category name)."
+    )
 
     async def execute(
         self,
@@ -632,16 +591,13 @@ class DeleteChannelTool(Tool):
         except Exception as e:
             return f"Error deleting channel: {e}"
 
-class EditCategoryTool(Tool):
+class EditCategoryTool(ResultTool):
     """Rename/reorder a Discord category."""
     tool_name = 'edit_category'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Edit a Discord category (name, position, nsfw). Requires manage_channels. "
-            "Params: category_id or category_name, name, position, nsfw, guild_id."
-        )
+    description = (
+        "Edit a Discord category (name, position, nsfw). Requires manage_channels. "
+        "Params: category_id or category_name, name, position, nsfw, guild_id."
+    )
 
     async def execute(
         self,
@@ -654,14 +610,9 @@ class EditCategoryTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "manage_channels")
         if error:
             return error
-        if guild is None:
-            return "Error: guild is unavailable"
-        missing = _missing_cap(guild, "manage_channels", message)
-        if missing:
-            return missing
         category, error = _find_category(guild, category_id, category_name)
         if error:
             return error
@@ -695,17 +646,14 @@ class EditCategoryTool(Tool):
         except Exception as e:
             return f"Error editing category: {e}"
 
-class MoveChannelTool(Tool):
+class MoveChannelTool(ResultTool):
     """Move a channel into or out of a category."""
     tool_name = 'move_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Move a Discord channel into a category, or out of one. Requires manage_channels. "
-            "Params: channel_id (required), category_id or category_name "
-            "(use 'none' to uncategorize), position (optional)."
-        )
+    description = (
+        "Move a Discord channel into a category, or out of one. Requires "
+        "manage_channels. Params: channel_id (required), category_id or category_name "
+        "(use 'none' to uncategorize), position (optional)."
+    )
 
     async def execute(
         self,
@@ -721,9 +669,7 @@ class MoveChannelTool(Tool):
         channel, error = await _get_guild_channel(self.bot, channel_id)
         if error:
             return error
-        guild = getattr(channel, "guild", None)
-        if guild is None:
-            return "Error: channel is not in a server"
+        guild = channel.guild
         if isinstance(channel, discord.CategoryChannel):
             return "Error: cannot move a category into a category; use edit_category position"
         missing = _missing_cap(guild, "manage_channels", message, channel=channel)
@@ -753,17 +699,14 @@ class MoveChannelTool(Tool):
         except Exception as e:
             return f"Error moving channel: {e}"
 
-class CloneChannelTool(Tool):
+class CloneChannelTool(ResultTool):
     """Clone a channel, including permission overwrites."""
     tool_name = 'clone_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Clone a Discord channel or category, copying permission overwrites. "
-            "Requires manage_channels. Params: channel_id (required), name (optional), "
-            "category_id or category_name (optional destination)."
-        )
+    description = (
+        "Clone a Discord channel or category, copying permission overwrites. Requires "
+        "manage_channels. Params: channel_id (required), name (optional), category_id "
+        "or category_name (optional destination)."
+    )
 
     async def execute(
         self,
@@ -779,9 +722,7 @@ class CloneChannelTool(Tool):
         channel, error = await _get_guild_channel(self.bot, channel_id)
         if error:
             return error
-        guild = getattr(channel, "guild", None)
-        if guild is None:
-            return "Error: channel is not in a server"
+        guild = channel.guild
         missing = _missing_cap(guild, "manage_channels", message, channel=channel)
         if missing:
             return missing
@@ -813,17 +754,14 @@ class CloneChannelTool(Tool):
         except Exception as e:
             return f"Error cloning channel: {e}"
 
-class SyncChannelTool(Tool):
+class SyncChannelTool(ResultTool):
     """Sync channel permission overwrites with the parent category."""
     tool_name = 'sync_channel'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Sync a channel's permission overwrites with its parent category, "
-            "or sync every child of a category. Requires manage_channels. "
-            "Params: channel_id (channel or category)."
-        )
+    description = (
+        "Sync a channel's permission overwrites with its parent category, or sync "
+        "every child of a category. Requires manage_channels. Params: channel_id "
+        "(channel or category)."
+    )
 
     async def execute(
         self,
@@ -836,9 +774,7 @@ class SyncChannelTool(Tool):
         channel, error = await _get_guild_channel(self.bot, channel_id)
         if error:
             return error
-        guild = getattr(channel, "guild", None)
-        if guild is None:
-            return "Error: channel is not in a server"
+        guild = channel.guild
         missing = _missing_cap(guild, "manage_channels", message, channel=channel)
         if missing:
             return missing
@@ -871,16 +807,13 @@ class SyncChannelTool(Tool):
             out += " | failed: " + "; ".join(errors)
         return out
 
-class ListPermissionsTool(Tool):
+class ListPermissionsTool(ResultTool):
     """Show permission overwrites on a channel or category."""
     tool_name = 'list_permissions'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List permission overwrites on a channel or category. "
-            "Needs manage_roles or manage_channels. Params: channel_id (required)."
-        )
+    description = (
+        "List permission overwrites on a channel or category. Needs manage_roles or "
+        "manage_channels. Params: channel_id (required)."
+    )
 
     async def execute(
         self,
@@ -893,9 +826,7 @@ class ListPermissionsTool(Tool):
         channel, error = await _get_guild_channel(self.bot, channel_id)
         if error:
             return error
-        guild = getattr(channel, "guild", None)
-        if guild is None:
-            return "Error: channel is not in a server"
+        guild = channel.guild
         missing = _missing_cap(
             guild, "manage_roles", message, alt_caps=("manage_channels",), channel=channel
         )
@@ -933,16 +864,13 @@ class ListPermissionsTool(Tool):
             lines.append("synced with parent category: no")
         return "\n".join(lines)
 
-class ManageInvitesTool(Tool):
+class ManageInvitesTool(ResultTool):
     """List or revoke server invites."""
     tool_name = 'manage_invites'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List or revoke Discord invites. Requires Manage Server. "
-            "Params: action (list|revoke), code (for revoke), guild_id, channel_id (list filter)."
-        )
+    description = (
+        "List or revoke Discord invites. Requires Manage Server. Params: action "
+        "(list|revoke), code (for revoke), guild_id, channel_id (list filter)."
+    )
 
     async def execute(
         self,
@@ -1013,18 +941,14 @@ class ManageInvitesTool(Tool):
                 return f"Error revoking invite: {e}"
         return "Error: action must be list or revoke"
 
-class EditServerTool(Tool):
+class EditServerTool(ResultTool):
     tool_name = 'edit_server'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Edit server settings. Requires manage_guild. Params: name, description, "
-            "verification_level (none|low|medium|high|highest), "
-            "explicit_content_filter (disabled|no_role|all_members), "
-            "afk_channel_id (or none), afk_timeout, system_channel_id (or none), "
-            "icon_url, guild_id."
-        )
+    description = (
+        "Edit server settings. Requires manage_guild. Params: name, description, "
+        "verification_level (none|low|medium|high|highest), explicit_content_filter "
+        "(disabled|no_role|all_members), afk_channel_id (or none), afk_timeout, "
+        "system_channel_id (or none), icon_url, guild_id."
+    )
 
     async def execute(
         self,
@@ -1040,12 +964,9 @@ class EditServerTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "manage_guild")
         if error:
             return error
-        missing = _missing_cap(guild, "manage_guild", message)
-        if missing:
-            return missing
         updates = {}
         if name:
             clean = _clean_discord_name(name)
@@ -1155,15 +1076,12 @@ class EditServerTool(Tool):
         except Exception as e:
             return f"Error editing server: {e}"
 
-class AuditLogTool(Tool):
+class AuditLogTool(ResultTool):
     tool_name = 'audit_log'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Read recent audit-log entries. Requires view_audit_log. "
-            "Params: guild_id (optional), limit (optional, default 10)."
-        )
+    description = (
+        "Read recent audit-log entries. Requires view_audit_log. Params: guild_id "
+        "(optional), limit (optional, default 10)."
+    )
 
     async def execute(
         self,
@@ -1172,12 +1090,9 @@ class AuditLogTool(Tool):
         limit: str = "10",
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "view_audit_log")
         if error:
             return error
-        missing = _missing_cap(guild, "view_audit_log", message)
-        if missing:
-            return missing
         try:
             cap = max(1, min(int(limit or 10), 25))
         except (TypeError, ValueError):
@@ -1197,16 +1112,13 @@ class AuditLogTool(Tool):
             return f"No audit-log entries in {guild.name}"
         return f"Audit log for {guild.name}:\n" + "\n".join(rows)
 
-class ManageEmojiTool(Tool):
+class ManageEmojiTool(ResultTool):
     tool_name = 'manage_emoji'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List, create, or delete custom emojis. Requires manage_expressions. "
-            "Params: action (list|create|delete), name, url (image for create), "
-            "emoji_id or name (for delete), guild_id (optional)."
-        )
+    description = (
+        "List, create, or delete custom emojis. Requires manage_expressions. Params: "
+        "action (list|create|delete), name, url (image for create), emoji_id or name "
+        "(for delete), guild_id (optional)."
+    )
 
     async def execute(
         self,
@@ -1218,12 +1130,9 @@ class ManageEmojiTool(Tool):
         guild_id: str | None = None,
         **kwargs,
     ) -> str:
-        guild, error = await _resolve_guild(self.bot, message, guild_id)
+        guild, error = await _permitted_guild(self.bot, message, guild_id, "manage_expressions")
         if error:
             return error
-        missing = _missing_cap(guild, "manage_expressions", message)
-        if missing:
-            return missing
         act = str(action or "list").strip().lower()
         emojis = list(getattr(guild, "emojis", []) or [])
         if act == "list":

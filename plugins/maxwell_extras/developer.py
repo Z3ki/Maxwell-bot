@@ -22,7 +22,7 @@ from typing import Any
 
 import discord
 
-from tools import Tool
+from tools import ResultTool
 from utils import actor_is_admin
 
 _PLUGINS_ROOT = Path(__file__).resolve().parents[1]
@@ -259,8 +259,7 @@ class _ProposalView(discord.ui.View):
         )
 
 
-class PluginWorkbenchTool(Tool):
-    returns_result = True
+class PluginWorkbenchTool(ResultTool):
 
     def __init__(self, bot: Any, ctx: Any):
         self.bot = bot
@@ -269,15 +268,15 @@ class PluginWorkbenchTool(Tool):
     def get_name(self) -> str:
         return "plugin_workbench"
 
-    def get_description(self) -> str:
-        return (
-            "Admin-only live plugin development. Inspect actual plugin files with list/read, "
-            "then propose edits/new files/deletions. A proposal only writes after an admin "
-            "clicks Apply or explicitly approves it in a later user turn. Apply edits the real "
-            "plugins/ tree, validates it, and hot-reloads the registry; no shell sandbox or "
-            "coding sub-agent. Use this when an admin gives Maxwell a plugin idea or asks him "
-            "to fix a plugin. Never call apply in the same turn as propose."
-        )
+    description = (
+        "Admin-only live plugin development. Inspect actual plugin files with "
+        "list/read, then propose edits/new files/deletions. A proposal only writes "
+        "after an admin clicks Apply or explicitly approves it in a later user turn. "
+        "Apply edits the real plugins/ tree, validates it, and hot-reloads the "
+        "registry; no shell sandbox or coding sub-agent. Use this when an admin gives "
+        "Maxwell a plugin idea or asks him to fix a plugin. Never call apply in the "
+        "same turn as propose."
+    )
 
     def get_parameters(self) -> dict:
         obj = {"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}, "required": ["path", "old", "new"]}

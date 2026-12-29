@@ -3,7 +3,7 @@ import json
 
 import discord
 
-from tools import Tool
+from tools import ResultTool
 from .client import LastFmError
 
 ACTIONS = ('connect', 'finish', 'status', 'disconnect')
@@ -42,9 +42,8 @@ async def account_status(service, owner):
             'pending_scrobbles': await service.scrobbler.pending_count(owner) if service.scrobbler is not None else 0}
 
 
-class LastFmAccountTool(Tool):
+class LastFmAccountTool(ResultTool):
     tool_name = 'lastfm_account'
-    returns_result = True
     is_destructive = False
     side_effects = True
     transports = ('discord', 'user_install')
@@ -58,14 +57,16 @@ class LastFmAccountTool(Tool):
         return {'type': 'object', 'additionalProperties': False, 'properties': {
             'action': {'type': 'string', 'enum': list(ACTIONS)}}, 'required': ['action']}
 
-    def get_description(self):
-        return ('Manage only the current requester\'s opt-in Last.fm connection. connect sends a private DM '
-                'with browser approval and a Finish linking button; never asks for a password. '
-                'After browser approval use finish; status reads connection and pending upload count; '
-                'disconnect removes consent and queued listening. No user/account overrides. '
-                'Approval links and credentials are never returned to chat or model context. '
-                'If DMs are unavailable, direct the user to /lastfm connect. '
-                'Link only when asked; no polling or claiming successful linking before finish confirms it.')
+    description = (
+        "Manage only the current requester's opt-in Last.fm connection. connect sends "
+        "a private DM with browser approval and a Finish linking button; never asks "
+        "for a password. After browser approval use finish; status reads connection "
+        "and pending upload count; disconnect removes consent and queued listening. No "
+        "user/account overrides. Approval links and credentials are never returned to "
+        "chat or model context. If DMs are unavailable, direct the user to /lastfm "
+        "connect. Link only when asked; no polling or claiming successful linking "
+        "before finish confirms it."
+    )
 
     async def execute(self, message, action, **kwargs):
         try:

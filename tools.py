@@ -79,3 +79,18 @@ class Tool(ABC):
         progress = self._get_channel_progress(message)
         if progress is not None:
             progress.notify_streaming()
+
+
+class DescribedTool(Tool):
+    """A tool with a fixed description, declared alongside its other metadata."""
+
+    description: ClassVar[str]
+
+    def get_description(self) -> str:
+        return self.description
+
+
+class ResultTool(DescribedTool):
+    """A statically described tool that returns output for the model."""
+
+    returns_result = True

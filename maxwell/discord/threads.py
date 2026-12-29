@@ -24,7 +24,7 @@ import discord
 from discord import Message
 
 from maxwell.discord.context_hydration import requester_can_read_history
-from tools import Tool
+from tools import DescribedTool
 from maxwell_core.memory.scope import MemoryRequester
 from utils import FileLock, _atomic_json_write_sync, _load_json_safe, _safe_int, actor_is_admin
 
@@ -591,17 +591,14 @@ def _thread_brief_in_response_scope(message: Any, channel: Any) -> bool:
     )
 
 
-class CreateThreadTool(Tool):
+class CreateThreadTool(DescribedTool):
     """Open a Discord thread and hand thread-Maxwell a brief."""
-
-    def get_description(self):
-        return (
-            "Open a Discord thread and brief the Maxwell that will talk there. "
-            "context= is required: goal, decisions so far, constraints, what to do "
-            "next — without it thread-you starts cold. Optional: name, message "
-            "(opening post), auto_archive (60/1440/4320/10080 minutes). "
-            "Cannot run inside an existing thread or in DMs."
-        )
+    description = (
+        "Open a Discord thread and brief the Maxwell that will talk there. context= is "
+        "required: goal, decisions so far, constraints, what to do next — without it "
+        "thread-you starts cold. Optional: name, message (opening post), auto_archive "
+        "(60/1440/4320/10080 minutes). Cannot run inside an existing thread or in DMs."
+    )
 
     async def execute(
         self,
@@ -687,17 +684,14 @@ class CreateThreadTool(Tool):
         )
 
 
-class ThreadControlTool(Tool):
+class ThreadControlTool(DescribedTool):
     """Rename / archive / brief / list Discord threads this bot knows about."""
-
-    def get_description(self):
-        return (
-            "Control a Discord thread. action: status (default in a thread), "
-            "list (default in a channel), context (add/replace the brief), "
-            "rename, archive, unarchive. Params: action, thread_id (optional; "
-            "defaults to the current thread), context, mode=append|replace "
-            "(for context), name (for rename)."
-        )
+    description = (
+        "Control a Discord thread. action: status (default in a thread), list (default "
+        "in a channel), context (add/replace the brief), rename, archive, unarchive. "
+        "Params: action, thread_id (optional; defaults to the current thread), "
+        "context, mode=append|replace (for context), name (for rename)."
+    )
 
     async def execute(
         self,

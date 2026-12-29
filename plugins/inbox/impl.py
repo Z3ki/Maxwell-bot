@@ -5,23 +5,19 @@ import re
 
 from discord import Message
 
-from tools import Tool
+from tools import ResultTool
 
 
-class InboxListTool(Tool):
+class InboxListTool(ResultTool):
     """List unread inbox items (friend requests, notices)."""
     tool_name = 'inbox_list'
-    returns_result = True
     requires_admin = True
     side_effects = False
-
-    def get_description(self):
-        return (
-            "List unread inbox items: friend requests, new email, and other "
-            "notices. No params. Use inbox_act to accept, decline, dismiss, or "
-            "mark read. For an email item, email_get_message with the item's "
-            "uid gives you the full body."
-        )
+    description = (
+        "List unread inbox items: friend requests, new email, and other notices. No "
+        "params. Use inbox_act to accept, decline, dismiss, or mark read. For an email "
+        "item, email_get_message with the item's uid gives you the full body."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         store = getattr(self.bot, "inbox", None)
@@ -51,21 +47,17 @@ class InboxListTool(Tool):
                 marker(message)
         return "\n".join(lines)
 
-class InboxActTool(Tool):
+class InboxActTool(ResultTool):
     """Accept, decline, or dismiss an inbox item."""
     tool_name = 'inbox_act'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return (
-            "Act on an inbox item. Params: action (required: accept, decline, "
-            "dismiss, or read), item_id (inbox id like friend_123 or "
-            "email_412) or user_id (the requester's Discord id). accept and "
-            "decline are friend requests only; read keeps a notice in the "
-            "inbox but stops it being brought to your attention again, "
-            "dismiss clears it for good."
-        )
+    description = (
+        "Act on an inbox item. Params: action (required: accept, decline, dismiss, or "
+        "read), item_id (inbox id like friend_123 or email_412) or user_id (the "
+        "requester's Discord id). accept and decline are friend requests only; read "
+        "keeps a notice in the inbox but stops it being brought to your attention "
+        "again, dismiss clears it for good."
+    )
 
     async def execute(
         self,

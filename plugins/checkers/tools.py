@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 import discord
 
-from tools import Tool
+from tools import ResultTool
 from .checkers_game import CheckersGame
 
 logger = logging.getLogger(__name__)
@@ -47,8 +47,7 @@ def _run_maxwell_turn(game: CheckersGame) -> list[str]:
     return moves
 
 
-class CheckersStartTool(Tool):
-    returns_result = True
+class CheckersStartTool(ResultTool):
 
     def __init__(self, bot=None):
         self.bot = bot
@@ -56,11 +55,10 @@ class CheckersStartTool(Tool):
     def get_name(self) -> str:
         return "checkers_start"
 
-    def get_description(self) -> str:
-        return (
-            "Start a new Checkers (draughts) match in this channel against Maxwell. "
-            "Red moves first; choose user_color red or black."
-        )
+    description = (
+        "Start a new Checkers (draughts) match in this channel against Maxwell. Red "
+        "moves first; choose user_color red or black."
+    )
 
     def get_parameters(self) -> dict:
         return {
@@ -116,8 +114,7 @@ class CheckersStartTool(Tool):
         return f"Checkers game started. Legal moves for {game.turn.capitalize()}: {len(legal_moves)} options available."
 
 
-class CheckersMoveTool(Tool):
-    returns_result = True
+class CheckersMoveTool(ResultTool):
 
     def __init__(self, bot=None):
         self.bot = bot
@@ -125,11 +122,10 @@ class CheckersMoveTool(Tool):
     def get_name(self) -> str:
         return "checkers_move"
 
-    def get_description(self) -> str:
-        return (
-            "Play a move in the active Checkers match in this channel. "
-            "Notation: 'c3-d4' for simple move, 'c3-e5' for jump."
-        )
+    description = (
+        "Play a move in the active Checkers match in this channel. Notation: 'c3-d4' "
+        "for simple move, 'c3-e5' for jump."
+    )
 
     def get_parameters(self) -> dict:
         return {
@@ -182,8 +178,7 @@ class CheckersMoveTool(Tool):
         return f"Move executed. {msg}{ai_msg}"
 
 
-class CheckersStateTool(Tool):
-    returns_result = True
+class CheckersStateTool(ResultTool):
 
     def __init__(self, bot=None):
         self.bot = bot
@@ -191,8 +186,9 @@ class CheckersStateTool(Tool):
     def get_name(self) -> str:
         return "checkers_state"
 
-    def get_description(self) -> str:
-        return "Inspect the board state and whose turn it is in the active Checkers match."
+    description = (
+        "Inspect the board state and whose turn it is in the active Checkers match."
+    )
 
     def get_parameters(self) -> dict:
         return {"type": "object", "properties": {}}
@@ -216,8 +212,7 @@ class CheckersStateTool(Tool):
         return f"Checkers active: {game.turn.capitalize()}'s turn."
 
 
-class CheckersResignTool(Tool):
-    returns_result = True
+class CheckersResignTool(ResultTool):
 
     def __init__(self, bot=None):
         self.bot = bot
@@ -225,8 +220,7 @@ class CheckersResignTool(Tool):
     def get_name(self) -> str:
         return "checkers_resign"
 
-    def get_description(self) -> str:
-        return "Forfeit/resign the active Checkers game in this channel."
+    description = "Forfeit/resign the active Checkers game in this channel."
 
     def get_parameters(self) -> dict:
         return {"type": "object", "properties": {}}

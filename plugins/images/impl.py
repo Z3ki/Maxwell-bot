@@ -22,7 +22,7 @@ from tooling.files import (
 )
 from tooling.generated_artifacts import generated_file, register_generated_file
 from tooling.network import _get_shared_session, _is_safe_url, _read_response_limited
-from tools import Tool
+from tools import ResultTool
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +134,7 @@ def _generated_image_result(
     return result + f"\n__IMAGE_B64__data:{mime};base64,{payload}__END_IMAGE_B64__"
 
 
-class HDImageGeneratorTool(Tool):
+class HDImageGeneratorTool(ResultTool):
     """HD image generation and editing via the Gemini image model.
 
     Talks to the OpenAI-compatible chat endpoint rather than
@@ -142,7 +142,6 @@ class HDImageGeneratorTool(Tool):
     generate and edit are the same call with or without an `image` part.
     """
     tool_name = 'hd_image'
-    returns_result = True
     accepts_input_images = True
     file_prefix = "hd"
     file_label = "HD image"
@@ -158,20 +157,19 @@ class HDImageGeneratorTool(Tool):
         r"data:image/(?P<ext>[A-Za-z0-9.+-]+);base64,(?P<b64>[A-Za-z0-9+/=]+)"
     )
     _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
-
-    def get_description(self):
-        return (
-            "Generate OR edit an HD AI image with Gemini (~10-30s). Use for high quality/HD/HQ "
-            "requests, and for ANY edit of an existing image ('make the car red', 'add a hat', "
-            "'remove the background', 'combine these'). "
-            "Params: prompt (required — for an edit, describe the change, not the whole scene); "
-            "image (optional — an http(s) URL, a request-local generated attachment path, "
-            "a local path of an image this requester generated, or a list of up to 4 of them, "
-            "to edit or use as reference). "
-            "If image is omitted and the user attached images to the message, "
-            "those are used automatically. Returns the image for inspection and a request-local attachment path. "
-            "Does not send it to chat. Use send_file with that path to deliver it, or send_media with its URL when hosting is configured."
-        )
+    description = (
+        "Generate OR edit an HD AI image with Gemini (~10-30s). Use for high "
+        "quality/HD/HQ requests, and for ANY edit of an existing image ('make the car "
+        "red', 'add a hat', 'remove the background', 'combine these'). Params: prompt "
+        "(required — for an edit, describe the change, not the whole scene); image "
+        "(optional — an http(s) URL, a request-local generated attachment path, a "
+        "local path of an image this requester generated, or a list of up to 4 of "
+        "them, to edit or use as reference). If image is omitted and the user attached "
+        "images to the message, those are used automatically. Returns the image for "
+        "inspection and a request-local attachment path. Does not send it to chat. Use "
+        "send_file with that path to deliver it, or send_media with its URL when "
+        "hosting is configured."
+    )
 
     def _endpoint(self) -> tuple[str, str, str]:
         """(chat_completions_url, api_key, model), inheriting the primary endpoint."""

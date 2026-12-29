@@ -21,7 +21,7 @@ from typing import Any, ClassVar
 from urllib.parse import urljoin, urlsplit
 
 from maxwell.process_utils import communicate_process
-from tools import Tool
+from tools import DescribedTool
 
 from .clones import _mp3_bytes, download_cdn_audio, prepare_sample, select_audio
 from .voices import prepare_line, resolve_voice
@@ -568,13 +568,12 @@ async def _record(bot: Any, message: Any, sent: Any) -> None:
     await record(message, sent)
 
 
-class TtsTool(Tool):
+class TtsTool(DescribedTool):
     """Speak a line in this channel."""
 
     tool_name = "tts"
     # The voice message is the reply. Sending this result back makes the
     # model call tts again on the next round.
-    returns_result = False
     ends_turn = False
     produces_visible_output = True
     timeout_seconds = 60
@@ -622,19 +621,19 @@ class TtsTool(Tool):
     }
     _last_tts: ClassVar[dict[str, float]] = {}
     _inflight_tts: ClassVar[set[str]] = set()
-
-    def get_description(self) -> str:
-        return (
-            "Speak in this channel as a Discord voice message; text length is unlimited. "
-            "voice=paul/oliver/jane/marie; emotion applies only to those presets. reference=attachment "
-            "filename, attachment or public direct HTTP(S) audio/video URL; reference_audio_url is a URL "
-            "alias. Links need no attachment; web search may find a permitted reference, but ordinary "
-            "webpages/YouTube watch links are not direct media. The full clip is prepared without a local "
-            "size/duration cap, validated by the API, and never saved. Clone only voices the requester "
-            "owns or has permission to use; never impersonate deceptively. Success returns nothing: do "
-            "not call again this turn. On error fix voice/emotion and retry once; on cooldown wait and "
-            "do not retry this turn."
-        )
+    description = (
+        "Speak in this channel as a Discord voice message; text length is unlimited. "
+        "voice=paul/oliver/jane/marie; emotion applies only to those presets. "
+        "reference=attachment filename, attachment or public direct HTTP(S) "
+        "audio/video URL; reference_audio_url is a URL alias. Links need no "
+        "attachment; web search may find a permitted reference, but ordinary "
+        "webpages/YouTube watch links are not direct media. The full clip is prepared "
+        "without a local size/duration cap, validated by the API, and never saved. "
+        "Clone only voices the requester owns or has permission to use; never "
+        "impersonate deceptively. Success returns nothing: do not call again this "
+        "turn. On error fix voice/emotion and retry once; on cooldown wait and do not "
+        "retry this turn."
+    )
 
     async def execute(
         self,

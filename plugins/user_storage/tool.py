@@ -8,7 +8,7 @@ import binascii
 import json
 from typing import ClassVar
 
-from tools import Tool
+from tools import ResultTool
 
 from .store import MB, PUBLIC_DIR, StorageError, clean_path
 from .urls import public_root, public_url, signed_url
@@ -33,9 +33,8 @@ def _size(value: int) -> str:
     return f"{value} B"
 
 
-class StorageTool(Tool):
+class StorageTool(ResultTool):
     tool_name = "storage"
-    returns_result = True
     ends_turn = False
     is_destructive = False
     parameters: ClassVar[dict] = {
@@ -55,19 +54,18 @@ class StorageTool(Tool):
         "required": ["action"],
         "additionalProperties": False,
     }
-
-    def get_description(self) -> str:
-        return (
-            "The requester's persistent /storage: the same files the shell sees at /storage, kept after "
-            "every sandbox wipe, restart and timeout. Only the requester's own storage is reachable. "
-            "status: plan, space used, public address. list/read/write/mkdir/delete/move take paths "
-            "inside /storage. Files under public/ are a website at the requester's public address "
-            "(public/index.html is the front page, public/cat-3d/index.html is /cat-3d/). "
-            "link: the public URL for a file in public/, or an expiring private download link for any "
-            "other file; anyone holding a private link can download until it expires, so post it only "
-            "where the requester wants it. set_handle: rename the public address. To attach a stored "
-            "file use send_file path=/storage/<path>."
-        )
+    description = (
+        "The requester's persistent /storage: the same files the shell sees at "
+        "/storage, kept after every sandbox wipe, restart and timeout. Only the "
+        "requester's own storage is reachable. status: plan, space used, public "
+        "address. list/read/write/mkdir/delete/move take paths inside /storage. Files "
+        "under public/ are a website at the requester's public address "
+        "(public/index.html is the front page, public/cat-3d/index.html is /cat-3d/). "
+        "link: the public URL for a file in public/, or an expiring private download "
+        "link for any other file; anyone holding a private link can download until it "
+        "expires, so post it only where the requester wants it. set_handle: rename the "
+        "public address. To attach a stored file use send_file path=/storage/<path>."
+    )
 
     def _storage(self):
         return getattr(self.bot, "_user_storage", None)

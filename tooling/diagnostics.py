@@ -11,7 +11,7 @@ import discord
 from discord import Message
 
 from maxwell.identity import identity_values
-from tools import Tool
+from tools import DescribedTool
 
 
 # Owner IDs come from env var only — no hardcoded defaults to leak in open-source.
@@ -58,17 +58,14 @@ def refresh_owner_ids() -> set[str]:
     return OWNER_IDS
 
 
-class ReasoningLogTool(Tool):
+class ReasoningLogTool(DescribedTool):
     """Capture inspectable reasoning/decision metadata for dashboards."""
-
-    def get_description(self):
-        return (
-            "Record a short reasoning trace before send_message/no_response. "
-            "thoughts: one plain-English sentence only, no XML or JSON. "
-            "intent: short label. decision: short label. "
-            "confidence: optional low/medium/high. "
-            "All values must be plain text. This does not reply to users."
-        )
+    description = (
+        "Record a short reasoning trace before send_message/no_response. thoughts: one "
+        "plain-English sentence only, no XML or JSON. intent: short label. decision: "
+        "short label. confidence: optional low/medium/high. All values must be plain "
+        "text. This does not reply to users."
+    )
 
     _NESTED_TAG_RE = re.compile(
         r"</?(?:thoughts|intent|decision|confidence|assumptions|evidence|alternatives|risks|tool_plan|response_plan|data)\b[^>]*>",

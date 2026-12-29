@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from maxwell.privacy import owned_write_allowed, request_started_at, retention_days
-from tools import Tool
+from tools import ResultTool
 from .task_workers import has_premium, WORKER_TOOLS, _FAMILIES
 
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -135,9 +135,8 @@ class TaskAgentStore:
             ).rowcount
 
 
-class ManageTaskAgentTool(Tool):
+class ManageTaskAgentTool(ResultTool):
     tool_name = "manage_task_agent"
-    returns_result = True
     parameters: ClassVar[dict] = {
         "type": "object",
         "properties": {
@@ -156,17 +155,17 @@ class ManageTaskAgentTool(Tool):
         "required": ["action"],
         "additionalProperties": False,
     }
-
-    def get_description(self):
-        return (
-            "Manage only the requester's custom task agents. list reviews their profiles; "
-            "save (Premium) stores name, shell/website/research/custom scope, instructions and optional tool permissions only "
-            "when asked to save/edit an agent; Maxwell can choose and update tool permissions within the caller’s available tools. delete removes a named profile. "
-            "Profiles are optional saved settings, expire 90 days after editing by default, "
-            "and are included in Delete my data. Never store credentials. delegate_task "
-            "accepts concrete task text only; include any saved instructions explicitly. Profiles "
-            "cannot grant extra tools, permissions, background jobs or separate credentials."
-        )
+    description = (
+        "Manage only the requester's custom task agents. list reviews their profiles; "
+        "save (Premium) stores name, shell/website/research/custom scope, instructions "
+        "and optional tool permissions only when asked to save/edit an agent; Maxwell "
+        "can choose and update tool permissions within the caller’s available tools. "
+        "delete removes a named profile. Profiles are optional saved settings, expire "
+        "90 days after editing by default, and are included in Delete my data. Never "
+        "store credentials. delegate_task accepts concrete task text only; include any "
+        "saved instructions explicitly. Profiles cannot grant extra tools, "
+        "permissions, background jobs or separate credentials."
+    )
 
     async def execute(
         self,

@@ -12,7 +12,7 @@ from tooling.chess import (
     _chess_post_board, _chess_record, _chess_render_safe as _chess_render_safe,
     _chess_resolve_player, _chess_state_text,
 )
-from tools import Tool
+from tools import ResultTool, Tool
 
 logger = logging.getLogger(__name__)
 
@@ -288,18 +288,15 @@ class ChessMoveTool(Tool):
             )
         return result + tail
 
-class ChessStateTool(Tool):
+class ChessStateTool(ResultTool):
     """Show the current chess board, FEN, and legal moves (no board change)."""
     tool_name = 'chess_state'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Get the current chess position (FEN, legal moves, last move, "
-            "whose move it is) for the active game in this channel. Does NOT "
-            "change the board or post an image; use it to re-sync when you lose "
-            "track of the position. Only the chosen opponent may call it."
-        )
+    description = (
+        "Get the current chess position (FEN, legal moves, last move, whose move it "
+        "is) for the active game in this channel. Does NOT change the board or post an "
+        "image; use it to re-sync when you lose track of the position. Only the chosen "
+        "opponent may call it."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         if not __CHESS_IMPORTED__:

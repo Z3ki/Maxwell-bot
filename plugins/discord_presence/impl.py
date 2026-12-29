@@ -10,17 +10,18 @@ from discord import Activity, Message, Status
 
 from tooling.network import _get_shared_session, _is_safe_url, _read_response_limited
 from tooling.permissions import _caller_is_admin
-from tools import Tool
+from tools import ResultTool
 
 
-class ChangePresenceTool(Tool):
+class ChangePresenceTool(ResultTool):
     """Change bot online status"""
     tool_name = 'change_presence'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return "Set your online availability/status dot. Params: status (online/idle/dnd/invisible). Use set_activity for the visible custom status text."
+    description = (
+        "Set your online availability/status dot. Params: status "
+        "(online/idle/dnd/invisible). Use set_activity for the visible custom status "
+        "text."
+    )
 
     async def execute(self, message: Message, status: str = "online", **kwargs) -> str:
         valid = ["online", "idle", "dnd", "invisible"]
@@ -37,19 +38,16 @@ class ChangePresenceTool(Tool):
         # the LLM not to send_message about it either.
         return ""
 
-class SetActivityTool(Tool):
+class SetActivityTool(ResultTool):
     """Set bot activity/custom status"""
     tool_name = 'set_activity'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return (
-            "Set visible activity or custom status. Call only when asked or "
-            "after a real state change — not every turn. "
-            "Params: type (playing/watching/listening/competing/custom), text, "
-            "elapsed (optional). type='custom' for a plain status. text='' clears."
-        )
+    description = (
+        "Set visible activity or custom status. Call only when asked or after a real "
+        "state change — not every turn. Params: type "
+        "(playing/watching/listening/competing/custom), text, elapsed (optional). "
+        "type='custom' for a plain status. text='' clears."
+    )
 
     def _parse_elapsed(self, elapsed: str) -> int:
         total_ms = 0
@@ -119,17 +117,14 @@ class SetActivityTool(Tool):
         # themselves without the bot narrating the change.
         return ""
 
-class SetNicknameTool(Tool):
+class SetNicknameTool(ResultTool):
     """Change the bot's own nickname in the server"""
     tool_name = 'set_nickname'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return (
-            "Change your nickname in this server (that becomes your name here). "
-            "Params: nickname (required, 'reset' to remove)."
-        )
+    description = (
+        "Change your nickname in this server (that becomes your name here). Params: "
+        "nickname (required, 'reset' to remove)."
+    )
 
     async def execute(
         self, message: Message, nickname: str | None = None, **kwargs
@@ -157,17 +152,14 @@ class SetNicknameTool(Tool):
         except Exception as e:
             return f"Error setting nickname: {e}"
 
-class ChangeAvatarTool(Tool):
+class ChangeAvatarTool(ResultTool):
     """Change the bot's own profile picture"""
     tool_name = 'change_avatar'
-    returns_result = True
     requires_admin = True
-
-    def get_description(self):
-        return (
-            "Change your profile picture (admin only). Params: url (direct jpg/png/gif/webp). "
-            "Discord rate-limits spam."
-        )
+    description = (
+        "Change your profile picture (admin only). Params: url (direct "
+        "jpg/png/gif/webp). Discord rate-limits spam."
+    )
 
     async def execute(self, message: Message, url: str | None = None, **kwargs) -> str:
         if not self.bot or not _caller_is_admin(self.bot, message):

@@ -6,24 +6,21 @@ import asyncio
 from discord import Message
 
 from tooling.diagnostics import collect_debug_stats, notify_owner
-from tools import Tool
+from tools import ResultTool
 
 
-class UsageTool(Tool):
+class UsageTool(ResultTool):
     """Read the requesting user's current Maxwell message allowance."""
 
     tool_name = 'usage'
-    returns_result = True
     side_effects = False
-
-    def get_description(self):
-        return (
-            "Check the requesting user's current Maxwell message usage. No params. "
-            "Use when they ask about their usage, remaining allowance, or reset time. "
-            "Returns percentages used and remaining in the rolling window, or "
-            "whether messages are unlimited. Only checks the user who sent the "
-            "request; cannot look up other users or provider accounts."
-        )
+    description = (
+        "Check the requesting user's current Maxwell message usage. No params. Use "
+        "when they ask about their usage, remaining allowance, or reset time. Returns "
+        "percentages used and remaining in the rolling window, or whether messages are "
+        "unlimited. Only checks the user who sent the request; cannot look up other "
+        "users or provider accounts."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         from maxwell.usage.commands import usage_text_for
@@ -35,18 +32,15 @@ class UsageTool(Tool):
         return await asyncio.to_thread(usage_text_for, self.bot, user_id)
 
 
-class ReportTool(Tool):
+class ReportTool(ResultTool):
     """DM the configured owner with a report or error."""
     tool_name = 'report'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "DM the owner with a report. Use when something is actually broken, "
-            "a user asks you to escalate, or the owner needs to know. Do not spam "
-            "it for banter. Params: what (required, short summary), details "
-            "(optional: who/where/what happened), kind (report|error|info, default report)."
-        )
+    description = (
+        "DM the owner with a report. Use when something is actually broken, a user "
+        "asks you to escalate, or the owner needs to know. Do not spam it for banter. "
+        "Params: what (required, short summary), details (optional: who/where/what "
+        "happened), kind (report|error|info, default report)."
+    )
 
     async def execute(
         self,
@@ -64,17 +58,14 @@ class ReportTool(Tool):
             message=message,
         )
 
-class DebugTool(Tool):
+class DebugTool(ResultTool):
     """Report last-call TTFT, TPS, and token counts."""
     tool_name = 'debug'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Latency debug: last LLM call TTFT (time to first token), TPS "
-            "(tokens/sec), tokens in/out, endpoint, and recent averages. "
-            "No params. Use when asked how fast/slow generation is."
-        )
+    description = (
+        "Latency debug: last LLM call TTFT (time to first token), TPS (tokens/sec), "
+        "tokens in/out, endpoint, and recent averages. No params. Use when asked how "
+        "fast/slow generation is."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         channel_id = str(getattr(getattr(message, "channel", None), "id", "") or "")

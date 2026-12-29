@@ -2,7 +2,7 @@
 import json
 import logging
 
-from tools import Tool
+from tools import ResultTool
 from .service import ACTIONS, MusicError, READ_ACTIONS
 
 log = logging.getLogger(__name__)
@@ -37,9 +37,8 @@ async def perform(service, message, action, **kwargs):
         return {'error': 'The music operation could not be confirmed. Check music status and try again.', 'succeeded': False}
 
 
-class MusicControlTool(Tool):
+class MusicControlTool(ResultTool):
     tool_name = 'music_control'
-    returns_result = True
     # Guild-scoped controls validate permissions and sources in MusicService.
     # Web research must not prevent playing the track it helped identify.
     is_destructive = False
@@ -55,19 +54,22 @@ class MusicControlTool(Tool):
         return {**PARAMETERS, 'properties': {**PARAMETERS['properties'],
                 'action': {'type': 'string', 'enum': [a for a in ACTIONS if a not in READ_ACTIONS]}}}
 
-    def get_description(self):
-        return ('Control music in the requesting server. play(query OR queries) joins their voice channel; '
-                'queries=[title or YouTube URL, ...] takes 1-10 songs atomically in order. '
-                'mode=queue adds without interrupting, next inserts the batch before upcoming songs, '
-                'now replaces the current song only when asked. join/move accept channel name/ID; '
-                'pause/resume/skip/shuffle; stop clears queue and autoplay; leave disconnects. '
-                'volume=0..100, seek=seconds, repeat=off/track/queue, remove track_id from music_info '
-                'queue, clear queue. autoplay=true/false opts this session into related YouTube songs '
-                'after the queue; default off, requested songs/repeat take priority, and it never runs '
-                'in empty voice channels. configure reads/updates settings for server managers only. '
-                'Claim success only if the result confirms it; started requires actual TrackStart. '
-                'If voice channel is unknown, ask; never hijack another session. Controls work after '
-                'web research. Use music_info for state/channels; no guild/user overrides or arbitrary audio URLs.')
+    description = (
+        "Control music in the requesting server. play(query OR queries) joins their "
+        "voice channel; queries=[title or YouTube URL, ...] takes 1-10 songs "
+        "atomically in order. mode=queue adds without interrupting, next inserts the "
+        "batch before upcoming songs, now replaces the current song only when asked. "
+        "join/move accept channel name/ID; pause/resume/skip/shuffle; stop clears "
+        "queue and autoplay; leave disconnects. volume=0..100, seek=seconds, "
+        "repeat=off/track/queue, remove track_id from music_info queue, clear queue. "
+        "autoplay=true/false opts this session into related YouTube songs after the "
+        "queue; default off, requested songs/repeat take priority, and it never runs "
+        "in empty voice channels. configure reads/updates settings for server managers "
+        "only. Claim success only if the result confirms it; started requires actual "
+        "TrackStart. If voice channel is unknown, ask; never hijack another session. "
+        "Controls work after web research. Use music_info for state/channels; no "
+        "guild/user overrides or arbitrary audio URLs."
+    )
 
     async def execute(self, message, action, **kwargs):
         if action in READ_ACTIONS:

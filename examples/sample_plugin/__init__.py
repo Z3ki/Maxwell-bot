@@ -4,16 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from tools import Tool
+from tools import ResultTool
 
 
-class SampleEchoTool(Tool):
+class SampleEchoTool(ResultTool):
     tool_name = "sample_echo"
-    returns_result = True
     side_effects = False
-
-    def get_description(self) -> str:
-        return "Echo text back to the model. Params: text (required)."
+    description = "Echo text back to the model. Params: text (required)."
 
     def get_parameters(self) -> dict:
         return {

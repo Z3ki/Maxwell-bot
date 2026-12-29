@@ -6,12 +6,12 @@ import logging
 
 from discord import Message
 
-from tools import Tool
+from tools import DescribedTool, ResultTool
 
 logger = logging.getLogger(__name__)
 
 
-class SleepTool(Tool):
+class SleepTool(DescribedTool):
     """Take a sleep window. While sleeping the bot won't dispatch
     LLM turns — the triggering channel gets a 'max is sleeping,
     back in Xm' notice (deduped per user, never a DM). The 2026-07-19
@@ -27,14 +27,12 @@ class SleepTool(Tool):
     requires_admin = True
     is_destructive: bool = True
     streams_output: bool = False
-
-    def get_description(self):
-        return (
-            "Sleep 1-60 minutes (default 30). While asleep, LLM turns are skipped "
-            "and the triggering channel gets one sleeping notice. Use only "
-            "at a real end-of-conversation, not as a goodbye. Calling again resets "
-            "the window. Params: duration_minutes."
-        )
+    description = (
+        "Sleep 1-60 minutes (default 30). While asleep, LLM turns are skipped and the "
+        "triggering channel gets one sleeping notice. Use only at a real "
+        "end-of-conversation, not as a goodbye. Calling again resets the window. "
+        "Params: duration_minutes."
+    )
 
     async def execute(
         self,
@@ -58,22 +56,19 @@ class SleepTool(Tool):
             return await result
         return result
 
-class ClearSleepTool(Tool):
+class ClearSleepTool(ResultTool):
     """Cancel an active sleep window. Idempotent — safe to call when
     not sleeping. Use when the bot decided to sleep but the user
     immediately needs a reply."""
     tool_name = 'clear_sleep'
-    returns_result = True
 
 
     is_destructive: bool = False
     streams_output: bool = False
-
-    def get_description(self):
-        return (
-            "Cancel the active sleep window and wake immediately. "
-            "Use only if you just slept and the user still needs you."
-        )
+    description = (
+        "Cancel the active sleep window and wake immediately. Use only if you just "
+        "slept and the user still needs you."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         if self.bot is None:
@@ -83,7 +78,7 @@ class ClearSleepTool(Tool):
             return await result
         return result
 
-class WaitTool(Tool):
+class WaitTool(DescribedTool):
     """Pause before later actions in this batch, for at most 10 seconds.
 
     This does not schedule a model follow-up or reopen an ended turn.
@@ -96,16 +91,13 @@ class WaitTool(Tool):
 
     is_destructive: bool = False
     streams_output: bool = False
-
-    def get_description(self):
-        return (
-            "Pause this tool batch (`wait`) for `seconds` (float, default 2, max 10). "
-            "For directed requests, never wait before the first visible reply; "
-            "use it only for pacing after a reply, when the batch permits. "
-            "Ambient waits are available. A send ends the batch, and wait cannot "
-            "reopen an ended turn or schedule another model turn. "
-            "Distinct from sleep (minutes, ends dispatch)."
-        )
+    description = (
+        "Pause this tool batch (`wait`) for `seconds` (float, default 2, max 10). For "
+        "directed requests, never wait before the first visible reply; use it only for "
+        "pacing after a reply, when the batch permits. Ambient waits are available. A "
+        "send ends the batch, and wait cannot reopen an ended turn or schedule another "
+        "model turn. Distinct from sleep (minutes, ends dispatch)."
+    )
 
     async def execute(
         self,
@@ -127,7 +119,7 @@ class WaitTool(Tool):
         await asyncio.sleep(n)
         return f"Waited {n:.1f}s"
 
-class MoreToolsTool(Tool):
+class MoreToolsTool(ResultTool):
     """No-op leftover. The full catalog is attached on every turn.
 
     Older prompts told the model to call this to unlock tools mid-turn.
@@ -136,13 +128,10 @@ class MoreToolsTool(Tool):
     instead. Kept registered so a stale call does not error.
     """
     tool_name = 'more_tools'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "No-op. You already have every tool this turn. Call the one you "
-            "need directly — this does not unlock anything."
-        )
+    description = (
+        "No-op. You already have every tool this turn. Call the one you need directly "
+        "— this does not unlock anything."
+    )
 
     async def execute(self, message: Message, need: str | None = None, **kwargs) -> str:
         logger.info("more_tools: no-op (catalog is already full, need_chars=%s)", len(str(need or "")))

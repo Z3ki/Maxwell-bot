@@ -40,7 +40,7 @@ from tooling.sites import (
     _site_graph_note, _site_placeholder_warnings, _site_start_line, _site_tree,
     _write_site_file, format_site_file_read, site_expiry_label, site_read_loop_guard,
 )
-from tools import Tool
+from tools import ResultTool, Tool
 from utils import FileLock, _atomic_json_write_sync
 
 logger = logging.getLogger(__name__)
@@ -1402,17 +1402,14 @@ class SiteServerTool(_SiteOwnedTool):
         updated["server"] = on
         await asyncio.to_thread(self._save_entry, slug, updated)
 
-class ListSitesTool(Tool):
+class ListSitesTool(ResultTool):
     """List your published sites, with slug, lifetime, and backend state."""
     tool_name = 'list_sites'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "List the sites you published: slug, URL, title, time left, "
-            "whether each has a KV store or a Python server. The slug is what "
-            "edit_site, site_server, and delete_site take. No params."
-        )
+    description = (
+        "List the sites you published: slug, URL, title, time left, whether each has a "
+        "KV store or a Python server. The slug is what edit_site, site_server, and "
+        "delete_site take. No params."
+    )
 
     async def execute(self, message: Message, all_users: bool = False, **kwargs) -> str:
         all_users = parse_bool(all_users, False)
@@ -1618,20 +1615,17 @@ class HostFileTool(Tool):
         )
 
 
-class SiteGuideTool(Tool):
+class SiteGuideTool(ResultTool):
     """On-demand playbook for a page or mini-app. Not part of the standing prompt."""
 
     tool_name = "site_guide"
-    returns_result = True
     side_effects = False
-
-    def get_description(self):
-        return (
-            "On-demand playbook for a polished, responsive, interactive website or mini-app "
-            "(game, tool, dashboard, calculator, landing page). "
-            "Call once before create_site or a redesign. No parameters. "
-            "Returns layout, interaction, file, and API rules that are not in the normal chat prompt."
-        )
+    description = (
+        "On-demand playbook for a polished, responsive, interactive website or "
+        "mini-app (game, tool, dashboard, calculator, landing page). Call once before "
+        "create_site or a redesign. No parameters. Returns layout, interaction, file, "
+        "and API rules that are not in the normal chat prompt."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         return site_validate.SITE_GUIDE

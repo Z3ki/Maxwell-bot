@@ -7,20 +7,18 @@ from discord import Message
 
 from maxwell.control_defaults import parse_bool
 from tooling.permissions import _caller_is_admin
-from tools import Tool
+from tools import ResultTool
 
 
-class ManagePluginTool(Tool):
+class ManagePluginTool(ResultTool):
     """Manage Maxwell modular plugins (enable, disable, list, status)."""
     tool_name = 'manage_plugin'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Manage modular plugins. Params: action (required: 'list', 'enable', 'disable', 'status'), "
-            "plugin (optional, plugin name), user_id (optional, user ID or @mention), "
-            "is_global (optional boolean, enable/disable plugin globally - requires admin)."
-        )
+    description = (
+        "Manage modular plugins. Params: action (required: 'list', 'enable', "
+        "'disable', 'status'), plugin (optional, plugin name), user_id (optional, user "
+        "ID or @mention), is_global (optional boolean, enable/disable plugin globally "
+        "- requires admin)."
+    )
 
     async def execute(
         self,

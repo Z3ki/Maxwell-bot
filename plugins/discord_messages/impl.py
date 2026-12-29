@@ -28,26 +28,23 @@ from tooling.permissions import (
     _parse_snowflake, _resolve_requester_member,
 )
 from tooling.replies import _tool_reply_typing, resolve_send_reply_target
-from tools import Tool
+from tools import DescribedTool, ResultTool
 
 logger = logging.getLogger(__name__)
 
 
-class ReactTool(Tool):
+class ReactTool(ResultTool):
     """A reaction can be the complete response, without a forced text reply."""
 
     tool_name = "react"
-    returns_result = True
     produces_visible_output = True
-
-    def get_description(self):
-        return (
-            "React naturally to the current message, or message_id in this channel. "
-            "Use Unicode, current-server/application emoji aliases, IDs, or custom markup. "
-            "Animated emojis are supported; no Nitro subscription is needed. "
-            "finish defaults true: the reaction is the entire response and ends the turn. "
-            "Set finish=false only when a written answer or further work is also needed."
-        )
+    description = (
+        "React naturally to the current message, or message_id in this channel. Use "
+        "Unicode, current-server/application emoji aliases, IDs, or custom markup. "
+        "Animated emojis are supported; no Nitro subscription is needed. finish "
+        "defaults true: the reaction is the entire response and ends the turn. Set "
+        "finish=false only when a written answer or further work is also needed."
+    )
 
     async def execute(
         self,
@@ -109,13 +106,14 @@ class ReactTool(Tool):
         return f"Reacted with {raw}"
 
 
-class ListExpressionsTool(Tool):
+class ListExpressionsTool(ResultTool):
     tool_name = "list_expressions"
-    returns_result = True
     side_effects = False
-
-    def get_description(self):
-        return "List current-server/application emojis and official Discord stickers, including animated formats. Optional query filters names. Other servers' assets are excluded."
+    description = (
+        "List current-server/application emojis and official Discord stickers, "
+        "including animated formats. Optional query filters names. Other servers' "
+        "assets are excluded."
+    )
 
     async def execute(self, message: Message, query: str = "", **kwargs) -> str:
         from maxwell.discord.expressions import available_emojis, available_emoji_codes, available_stickers
@@ -317,20 +315,18 @@ async def _download_gif(session, url: str) -> bytes:
     return data
 
 
-class SendGifTool(Tool):
+class SendGifTool(DescribedTool):
     tool_name = "send_gif"
     ends_turn = True
     produces_visible_output = True
-
-    def get_description(self):
-        return (
-            "Send one reaction or meme GIF in this chat, with no caption. "
-            "Use it when a reaction GIF fits the moment (banter, hype, a joke landing) or when asked. "
-            "query is a short search phrase. A reaction such as hug, laugh, or wave "
-            "uses the keyless catalog. Other phrases use Giphy when it is configured. "
-            "index optionally selects a different result (0-9). "
-            "Success ends the turn; no extra written reply is required."
-        )
+    description = (
+        "Send one reaction or meme GIF in this chat, with no caption. Use it when a "
+        "reaction GIF fits the moment (banter, hype, a joke landing) or when asked. "
+        "query is a short search phrase. A reaction such as hug, laugh, or wave uses "
+        "the keyless catalog. Other phrases use Giphy when it is configured. index "
+        "optionally selects a different result (0-9). Success ends the turn; no extra "
+        "written reply is required."
+    )
 
     async def execute(
         self, message: Message, query: str = "", index: int = 0, **kwargs
@@ -406,18 +402,15 @@ class SendGifTool(Tool):
                 )
         return "__GIF_SENT__"
 
-class EditMessageTool(Tool):
+class EditMessageTool(ResultTool):
     """Edit one of the bot's own messages"""
     tool_name = 'edit_message'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Edit a Maxwell response attributable to this request, or a Maxwell "
-            "response a server moderator is authorized to manage. Legacy messages "
-            "with unknown ownership require manage_messages. Only the current "
-            "channel is available. Params: message_id (required), content (required)."
-        )
+    description = (
+        "Edit a Maxwell response attributable to this request, or a Maxwell response a "
+        "server moderator is authorized to manage. Legacy messages with unknown "
+        "ownership require manage_messages. Only the current channel is available. "
+        "Params: message_id (required), content (required)."
+    )
 
     async def execute(
         self,
@@ -483,18 +476,14 @@ class EditMessageTool(Tool):
         except Exception as e:
             return f"Error editing message: {e}"
 
-class DeleteMessageTool(Tool):
+class DeleteMessageTool(ResultTool):
     """Delete a message. Own messages always; others need manage_messages."""
     tool_name = 'delete_message'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Delete one of Maxwell's own messages, or another user's message "
-            "if both you and Maxwell have manage_messages in the target channel. "
-            "Targets must be in "
-            "this server. Params: message_id (required), channel_id (optional)."
-        )
+    description = (
+        "Delete one of Maxwell's own messages, or another user's message if both you "
+        "and Maxwell have manage_messages in the target channel. Targets must be in "
+        "this server. Params: message_id (required), channel_id (optional)."
+    )
 
     async def execute(
         self,
@@ -552,19 +541,17 @@ class DeleteMessageTool(Tool):
         except Exception as e:
             return f"Error deleting message: {e}"
 
-class CreatePollTool(Tool):
+class CreatePollTool(ResultTool):
     """Create a poll in the channel"""
     tool_name = 'create_poll'
-    returns_result = True
     produces_visible_output = True
-
-    def get_description(self):
-        return (
-            "Post a native Discord poll in this channel. Use it when a group is choosing "
-            "or voting (where to play, which option, rate this), or when someone asks for one. "
-            "Params: question (required), options (required, 2-10 answers as a list), "
-            "duration_hours (optional, default 24), multiple (optional, allow several picks)."
-        )
+    description = (
+        "Post a native Discord poll in this channel. Use it when a group is choosing "
+        "or voting (where to play, which option, rate this), or when someone asks for "
+        "one. Params: question (required), options (required, 2-10 answers as a list), "
+        "duration_hours (optional, default 24), multiple (optional, allow several "
+        "picks)."
+    )
 
     async def execute(
         self,
@@ -631,13 +618,13 @@ class CreatePollTool(Tool):
                 logger.warning("Could not remember poll (%s)", type(exc).__name__)
         return f"Poll created: '{question}' with options: {', '.join(option_list)}"
 
-class ForwardMessageTool(Tool):
+class ForwardMessageTool(ResultTool):
     """Forward a message to another channel"""
     tool_name = 'forward_message'
-    returns_result = True
-
-    def get_description(self):
-        return "Forward a message to another channel. Params: message_id (required), channel_id (required)."
+    description = (
+        "Forward a message to another channel. Params: message_id (required), "
+        "channel_id (required)."
+    )
 
     async def execute(
         self,
@@ -706,12 +693,10 @@ class ForwardMessageTool(Tool):
         except Exception as e:
             return f"Error forwarding message: {e}"
 
-class TypingTool(Tool):
+class TypingTool(DescribedTool):
     """Trigger typing indicator in the channel"""
     tool_name = 'typing'
-
-    def get_description(self):
-        return "Trigger typing indicator. No params."
+    description = "Trigger typing indicator. No params."
 
     async def execute(self, message: Message, **kwargs) -> str:
         try:
@@ -721,24 +706,23 @@ class TypingTool(Tool):
         except Exception as e:
             return f"Error triggering typing: {e}"
 
-class SendMessageTool(Tool):
+class SendMessageTool(DescribedTool):
     """Send a reply to the current message with Discord markdown formatting."""
     tool_name = 'send_message'
     ends_turn = True
     produces_visible_output = True
-
-    def get_description(self):
-        return (
-            "Send to this chat. Usually send one complete message; 2-3 calls in one response "
-            "may form a natural short burst, but do not split normal informational answers. "
-            "Only the first delivered message in a turn may quote-reply, even across model rounds. "
-            "reply defaults true; set false for a standalone line. reply_to is a short quote or "
-            "speaker, not an ID. Content supports Discord markdown and animated current-server/"
-            "application emojis. Use [STICKER (name)] or [STICKER (id)] for listed current-server "
-            "or official PNG, APNG, GIF, or Lottie native stickers. "
-            "Sending to another channel or server via channel_id/user_id is not available from DMs "
-            "and admin-only from a server; everyone else must reply here."
-        )
+    description = (
+        "Send to this chat. Usually send one complete message; 2-3 calls in one "
+        "response may form a natural short burst, but do not split normal "
+        "informational answers. Only the first delivered message in a turn may "
+        "quote-reply, even across model rounds. reply defaults true; set false for a "
+        "standalone line. reply_to is a short quote or speaker, not an ID. Content "
+        "supports Discord markdown and animated current-server/application emojis. Use "
+        "[STICKER (name)] or [STICKER (id)] for listed current-server or official PNG, "
+        "APNG, GIF, or Lottie native stickers. Sending to another channel or server "
+        "via channel_id/user_id is not available from DMs and admin-only from a "
+        "server; everyone else must reply here."
+    )
 
     @staticmethod
     def _open_fence(text: str) -> str | None:
@@ -1033,23 +1017,20 @@ class SendMessageTool(Tool):
                 return "__MESSAGE_SENT__\n" + "\n".join(sent_chunks)
             return f"Error sending message: {e}"
 
-class SendFileTool(Tool):
+class SendFileTool(ResultTool):
     """Create and send an arbitrary file attachment, or send an existing file from disk."""
     tool_name = 'send_file'
-    returns_result = True
     produces_visible_output = True
 
 
     MAX_SIZE = 25 * 1024 * 1024
-
-    def get_description(self):
-        return (
-            "Create or send a file attachment. Params: filename + content "
-            "(inline), or path (a generated file, a /workspace file in the live sandbox, or a "
-            "/storage file, which works even after the sandbox was wiped). "
-            "encoding=text|base64 (prefer base64 for code/HTML). "
-            "A path is not delivery — this tool attaches the file."
-        )
+    description = (
+        "Create or send a file attachment. Params: filename + content (inline), or "
+        "path (a generated file, a /workspace file in the live sandbox, or a /storage "
+        "file, which works even after the sandbox was wiped). encoding=text|base64 "
+        "(prefer base64 for code/HTML). A path is not delivery — this tool attaches "
+        "the file."
+    )
 
     async def execute(
         self,
@@ -1134,15 +1115,12 @@ class SendFileTool(Tool):
             result += f"\nFile URL: {file_url}"
         return result
 
-class PinMessageTool(Tool):
+class PinMessageTool(ResultTool):
     tool_name = 'pin_message'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Pin or unpin a message. Needs pin_messages or manage_messages. "
-            "Params: message_id (required), channel_id (optional), unpin (optional bool)."
-        )
+    description = (
+        "Pin or unpin a message. Needs pin_messages or manage_messages. Params: "
+        "message_id (required), channel_id (optional), unpin (optional bool)."
+    )
 
     async def execute(
         self,
@@ -1394,17 +1372,14 @@ class _PurgeConfirmationView(discord.ui.View):
                 await self.preview_message.edit(view=None)
 
 
-class PurgeMessagesTool(Tool):
+class PurgeMessagesTool(ResultTool):
     tool_name = 'purge_messages'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Preview up to 20 recent messages in this channel for bulk deletion. "
-            "Requires manage_messages; the person who requested it must confirm "
-            "with the button. Params: limit (1-20, default 20), channel_id "
-            "(optional current-server channel), user_id (optional author filter)."
-        )
+    description = (
+        "Preview up to 20 recent messages in this channel for bulk deletion. Requires "
+        "manage_messages; the person who requested it must confirm with the button. "
+        "Params: limit (1-20, default 20), channel_id (optional current-server "
+        "channel), user_id (optional author filter)."
+    )
 
     async def execute(
         self,
@@ -1497,21 +1472,19 @@ class PurgeMessagesTool(Tool):
         except Exception as e:
             return f"Error creating purge preview: {e}"
 
-class SearchMessagesTool(Tool):
+class SearchMessagesTool(ResultTool):
     """Look up one message or search bounded history the requester can read."""
     tool_name = 'search_messages'
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Look up a message by ID in this channel, Discord link in this server, or the current "
-            "request's reply reference; otherwise search this channel's history, including older messages. "
-            "Filters: query substring, author display name/username/ID, before/after ISO-8601 or unix "
-            "seconds. A filtered search reads up to 400 messages in the window. Only channels both you "
-            "and Maxwell can view and read are available. Returns real ID, author, channel, timestamp "
-            "and short preview. Params: message_id, message_link, reply_reference, query, author, "
-            "before, after, limit (1-10)."
-        )
+    description = (
+        "Look up a message by ID in this channel, Discord link in this server, or the "
+        "current request's reply reference; otherwise search this channel's history, "
+        "including older messages. Filters: query substring, author display "
+        "name/username/ID, before/after ISO-8601 or unix seconds. A filtered search "
+        "reads up to 400 messages in the window. Only channels both you and Maxwell "
+        "can view and read are available. Returns real ID, author, channel, timestamp "
+        "and short preview. Params: message_id, message_link, reply_reference, query, "
+        "author, before, after, limit (1-10)."
+    )
 
     @staticmethod
     def _message_link(value: str) -> tuple[str, str, str] | None:
@@ -1776,20 +1749,16 @@ class SearchMessagesTool(Tool):
         except Exception as e:
             return f"Error searching messages: {e}"
 
-class CreateInviteTool(Tool):
+class CreateInviteTool(ResultTool):
     """Create an invite link for a server Maxwell is in."""
     tool_name = "create_invite"
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Create a discord.gg invite for a server this bot is in. "
-            "Pass server= name or ID when it is not the current room, "
-            "including from DMs. Optional channel_id to pick the channel. "
-            "The person asking still needs create_instant_invite there. "
-            "Params: server, channel_id, max_uses (default 1), "
-            "max_age (seconds, default 86400)."
-        )
+    description = (
+        "Create a discord.gg invite for a server this bot is in. Pass server= name or "
+        "ID when it is not the current room, including from DMs. Optional channel_id "
+        "to pick the channel. The person asking still needs create_instant_invite "
+        "there. Params: server, channel_id, max_uses (default 1), max_age (seconds, "
+        "default 86400)."
+    )
 
     async def execute(
         self,
@@ -1920,20 +1889,16 @@ def _pick_invite_channel(guild, message) -> tuple[Any, str]:
     return None, f"Error: no channel in {name} where we both have create_instant_invite"
 
 
-class BotInviteUrlTool(Tool):
+class BotInviteUrlTool(ResultTool):
     """Generate Discord OAuth links to add this bot as an app or server bot."""
     tool_name = "bot_invite_url"
-    returns_result = True
-
-    def get_description(self):
-        return (
-            "Generate Discord OAuth links so someone can add this bot. "
-            "Call this when they ask how to add Maxwell, add as app, "
-            "add to my apps, add to a server, or want an install/invite "
-            "link for THIS bot. kind=app (Add to my apps), kind=server "
-            "(Add to a server), or kind=both (default). "
-            "Not create_invite — that makes a discord.gg for a server I am in."
-        )
+    description = (
+        "Generate Discord OAuth links so someone can add this bot. Call this when they "
+        "ask how to add Maxwell, add as app, add to my apps, add to a server, or want "
+        "an install/invite link for THIS bot. kind=app (Add to my apps), kind=server "
+        "(Add to a server), or kind=both (default). Not create_invite — that makes a "
+        "discord.gg for a server I am in."
+    )
 
     async def execute(
         self,
@@ -1973,17 +1938,16 @@ class BotInviteUrlTool(Tool):
         )
         return "\n".join(lines)
 
-class NoResponseTool(Tool):
+class NoResponseTool(DescribedTool):
     """Silently skip sending any reply to the current message"""
     tool_name = 'no_response'
     ends_turn = True
-
-    def get_description(self):
-        return (
-            "Stay silent for unrelated chatter, spam, or an already answered message. "
-            "Give a reason: unrelated, spam, already_answered, user_requested_silence, or other. "
-            "A reaction/GIF can be a complete response to casual pings. Silence is allowed when requested or when you cannot send here."
-        )
+    description = (
+        "Stay silent for unrelated chatter, spam, or an already answered message. Give "
+        "a reason: unrelated, spam, already_answered, user_requested_silence, or "
+        "other. A reaction/GIF can be a complete response to casual pings. Silence is "
+        "allowed when requested or when you cannot send here."
+    )
 
     async def execute(self, message: Message, reason: str = "other", **kwargs) -> str:
         journal = getattr(self.bot, "_request_journal", None)

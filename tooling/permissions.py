@@ -76,6 +76,14 @@ async def _resolve_guild(bot, message: Message, guild_id: str | None = None):
     return None, "Error: guild_id is required when using this from DMs or group chats"
 
 
+async def _permitted_guild(bot, message, guild_id, capability):
+    """Resolve the server before checking the requested guild-wide capability."""
+    guild, error = await _resolve_guild(bot, message, guild_id)
+    if error:
+        return None, error
+    return guild, _missing_cap(guild, capability, message)
+
+
 def _visible_to(channel, requester):
     if requester is None:
         return False
