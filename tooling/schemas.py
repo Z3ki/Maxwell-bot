@@ -10,12 +10,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from maxwell_core.legacy_tools import RESULT_TOOL_NAMES as RESULT_TOOL_NAMES
+
 
 def _obj(
-    properties: dict[str, Any],
-    required: list[str] | None = None,
     *,
+    required: list[str] | None = None,
     additional: bool = True,
+    **properties: dict[str, Any],
 ) -> dict[str, Any]:
     schema: dict[str, Any] = {
         "type": "object",
@@ -31,6 +33,11 @@ def _str(desc: str = "", **extra: Any) -> dict[str, Any]:
     out: dict[str, Any] = {"type": "string", "description": desc}
     out.update(extra)
     return out
+
+
+def _guild_action(**fields: Any) -> dict[str, Any]:
+    """Guild actions default to the current server when no ID is supplied."""
+    return _obj(**fields, guild_id=_str("Optional server ID"))
 
 
 def _json_value(
@@ -65,841 +72,695 @@ def _num(desc: str = "") -> dict[str, Any]:
 # parameter schemas only — descriptions are attached from tool.get_description()
 TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
     "image_generator": _obj(
-        {"prompt": _str("Image generation prompt")},
-        ["prompt"],
+        required=["prompt"],
+        prompt=_str("Image generation prompt"),
     ),
     "hd_image": _obj(
-        {
-            "prompt": _str(
-                "What to generate, or — when an input image is supplied — the "
-                "change to make to it (e.g. 'make the jacket red')"
-            ),
-            "image": _str(
-                "Optional image to edit or use as reference: an http(s) URL "
-                "(Discord CDN, a permanent URL from a previous image, any public "
-                "link) or a local path this bot wrote. For several, pass a JSON "
-                "list or a comma-separated string (max 4). Omit to generate from "
-                "scratch; images attached to the user's message are used "
-                "automatically."
-            ),
-        },
-        ["prompt"],
+        required=["prompt"],
+        prompt=_str(
+            "What to generate, or — when an input image is supplied — the "
+            "change to make to it (e.g. 'make the jacket red')"
+        ),
+        image=_str(
+            "Optional image to edit or use as reference: an http(s) URL "
+            "(Discord CDN, a permanent URL from a previous image, any public "
+            "link) or a local path this bot wrote. For several, pass a JSON "
+            "list or a comma-separated string (max 4). Omit to generate from "
+            "scratch; images attached to the user's message are used "
+            "automatically."
+        ),
     ),
-    "react": _obj({
-        "emoji": _str("Unicode or current-server/application emoji alias, ID or markup; animated supported"),
-        "finish": {"type": "boolean", "default": True, "description": "End with just this reaction; false continues work/reply"},
-        "message_id": _str("Optional message ID in this channel"),
-    }, ["emoji"]),
-    "list_expressions": _obj({"query": _str("Optional emoji/sticker name filter")}),
-    "send_gif": _obj({"query": _str("Short GIF search phrase", minLength=1, maxLength=50), "index": {"type": "integer", "minimum": 0, "maximum": 9}}, ["query"]),
+    "react": _obj(
+        required=["emoji"],
+        emoji=_str("Unicode or current-server/application emoji alias, ID or markup; animated supported"),
+        finish={"type": "boolean", "default": True, "description": "End with just this reaction; false continues work/reply"},
+        message_id=_str("Optional message ID in this channel"),
+    ),
+    "list_expressions": _obj(query=_str("Optional emoji/sticker name filter")),
+    "send_gif": _obj(
+        required=["query"],
+        query=_str("Short GIF search phrase", minLength=1, maxLength=50),
+        index={"type": "integer", "minimum": 0, "maximum": 9},
+    ),
     "edit_message": _obj(
-        {
-            "message_id": _str("Message ID to edit"),
-            "content": _str("New message content"),
-        },
-        ["message_id", "content"],
+        required=["message_id", "content"],
+        message_id=_str("Message ID to edit"),
+        content=_str("New message content"),
     ),
     "delete_message": _obj(
-        {
-            "message_id": _str("Message ID to delete"),
-            "channel_id": _str("Optional channel ID if not the current channel"),
-        },
-        ["message_id"],
+        required=["message_id"],
+        message_id=_str("Message ID to delete"),
+        channel_id=_str("Optional channel ID if not the current channel"),
     ),
     "change_presence": _obj(
-        {"status": _str("online | idle | dnd | invisible")},
-        ["status"],
+        required=["status"],
+        status=_str("online | idle | dnd | invisible"),
     ),
     "set_activity": _obj(
-        {
-            "text": _str("Activity or custom status text"),
-            "type": _str("playing | watching | listening | competing | custom"),
-            "elapsed": _str("Optional elapsed time (for custom status)"),
-        },
-        ["text"],
+        required=["text"],
+        text=_str("Activity or custom status text"),
+        type=_str("playing | watching | listening | competing | custom"),
+        elapsed=_str("Optional elapsed time (for custom status)"),
     ),
     "create_poll": _obj(
-        {
-            "question": _str("Poll question, max 300 chars"),
-            "options": _json_value(
-                "2-10 answers, max 55 chars each: a list of strings, or one comma-separated string",
-                "array", "string",
-                items={"type": "string"},
-            ),
-            "duration_hours": _num("Optional, 1-168 hours, default 24"),
-            "multiple": _bool("Optional: let people pick more than one answer"),
-        },
-        ["question", "options"],
+        required=["question", "options"],
+        question=_str("Poll question, max 300 chars"),
+        options=_json_value(
+            "2-10 answers, max 55 chars each: a list of strings, or one comma-separated string",
+            "array", "string",
+            items={"type": "string"},
+        ),
+        duration_hours=_num("Optional, 1-168 hours, default 24"),
+        multiple=_bool("Optional: let people pick more than one answer"),
     ),
     "create_invite": _obj(
-        {
-            "server": _str(
-                "Server name or ID when not the current room (required from DMs)"
-            ),
-            "channel_id": _str("Optional channel to create the invite from"),
-            "max_uses": _int("Max uses (default 1)"),
-            "max_age": _int("Max age in seconds"),
-        }
+        server=_str(
+            "Server name or ID when not the current room (required from DMs)"
+        ),
+        channel_id=_str("Optional channel to create the invite from"),
+        max_uses=_int("Max uses (default 1)"),
+        max_age=_int("Max age in seconds"),
     ),
     "bot_invite_url": _obj(
-        {
-            "kind": _str(
-                "app (Add to my apps) | server (Add to a server) | both (default)"
-            ),
-            "permissions": _str(
-                "Optional Discord permission bitfield for the server install"
-            ),
-            "guild_id": _str(
-                "Optional server id to pre-select on the server install page"
-            ),
-        }
+        kind=_str(
+            "app (Add to my apps) | server (Add to a server) | both (default)"
+        ),
+        permissions=_str(
+            "Optional Discord permission bitfield for the server install"
+        ),
+        guild_id=_str(
+            "Optional server id to pre-select on the server install page"
+        ),
     ),
     "leave_server": _obj(
-        {"server": _str("Server name or numeric ID to leave")},
-        ["server"],
+        required=["server"],
+        server=_str("Server name or numeric ID to leave"),
     ),
     "lookup_user": _obj(
-        {
-            "user_id": _str(
-                "Numeric user ID or @mention. Returns bio/about me, banner, accent color, "
-                "guild roles/nickname, account creation date, avatar, and voice status."
-            )
-        },
-        ["user_id"],
+        required=["user_id"],
+        user_id=_str(
+            "Numeric user ID or @mention. Returns bio/about me, banner, accent color, "
+            "guild roles/nickname, account creation date, avatar, and voice status."
+        ),
     ),
     "manage_plugin": _obj(
-        {
-            "action": _str("Action to perform: 'list', 'enable', 'disable', 'status'"),
-            "plugin": _str("Plugin name (e.g. 'checkers')"),
-            "user_id": _str("Optional target user ID or @mention (defaults to caller)"),
-            "is_global": _bool(
-                "Whether to enable/disable plugin globally across all users (admin only)"
-            ),
-        },
-        ["action"],
+        required=["action"],
+        action=_str("Action to perform: 'list', 'enable', 'disable', 'status'"),
+        plugin=_str("Plugin name (e.g. 'checkers')"),
+        user_id=_str("Optional target user ID or @mention (defaults to caller)"),
+        is_global=_bool(
+            "Whether to enable/disable plugin globally across all users (admin only)"
+        ),
     ),
     "search_messages": _obj(
-        {
-            "query": _str("Optional substring to match in message text", maxLength=200),
-            "author": _str("Author display name, username, or user ID", maxLength=100),
-            "before": _str("Only messages before this ISO-8601 time or unix seconds", maxLength=40),
-            "after": _str("Only messages after this ISO-8601 time or unix seconds", maxLength=40),
-            "limit": _int("Max results, 1-10 (default 5)"),
-            "message_id": _str("Look up a numeric message ID in the current channel", maxLength=22),
-            "message_link": _str("Look up a Discord message link in this server", maxLength=300),
-            "reply_reference": _str("Look up a reply target by numeric message ID", maxLength=22),
-        },
+        query=_str("Optional substring to match in message text", maxLength=200),
+        author=_str("Author display name, username, or user ID", maxLength=100),
+        before=_str("Only messages before this ISO-8601 time or unix seconds", maxLength=40),
+        after=_str("Only messages after this ISO-8601 time or unix seconds", maxLength=40),
+        limit=_int("Max results, 1-10 (default 5)"),
+        message_id=_str("Look up a numeric message ID in the current channel", maxLength=22),
+        message_link=_str("Look up a Discord message link in this server", maxLength=300),
+        reply_reference=_str("Look up a reply target by numeric message ID", maxLength=22),
     ),
     "set_nickname": _obj(
-        {"nickname": _str("New nickname, or 'reset' to clear")},
-        ["nickname"],
+        required=["nickname"],
+        nickname=_str("New nickname, or 'reset' to clear"),
     ),
     "forward_message": _obj(
-        {
-            "message_id": _str("Message ID to forward"),
-            "channel_id": _str("Destination channel ID"),
-        },
-        ["message_id", "channel_id"],
+        required=["message_id", "channel_id"],
+        message_id=_str("Message ID to forward"),
+        channel_id=_str("Destination channel ID"),
     ),
-    "typing": _obj({}),
-    "list_servers": _obj({}),
+    "typing": _obj(),
+    "list_servers": _obj(),
     "list_admin_servers": _obj(
-        {
-            "guild_id": _str("Optional server ID for one-server detail"),
-        }
+        guild_id=_str("Optional server ID for one-server detail"),
     ),
     "list_channels": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "kind": _str("text | voice | category | forum | stage | all"),
-            "query": _str("Optional name/topic filter"),
-            "category_id": _str("Optional parent category ID"),
-        }
+        guild_id=_str("Optional server ID"),
+        kind=_str("text | voice | category | forum | stage | all"),
+        query=_str("Optional name/topic filter"),
+        category_id=_str("Optional parent category ID"),
     ),
     "list_roles": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "query": _str("Optional role name/id filter"),
-        }
+        guild_id=_str("Optional server ID"),
+        query=_str("Optional role name/id filter"),
     ),
     "list_members": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "query": _str("Name, nick, or user id filter"),
-            "role": _str("Optional role name or id"),
-            "role_id": _str("Optional role id"),
-            "status": _str("online | idle | dnd | offline | all"),
-            "limit": _int("Max members to show (default 40, max 80)"),
-        }
+        guild_id=_str("Optional server ID"),
+        query=_str("Name, nick, or user id filter"),
+        role=_str("Optional role name or id"),
+        role_id=_str("Optional role id"),
+        status=_str("online | idle | dnd | offline | all"),
+        limit=_int("Max members to show (default 40, max 80)"),
     ),
-    "create_category": _obj(
-        {
-            "name": _str("Category name"),
-            "position": _int("Optional position"),
-            "nsfw": _bool("Whether the category is marked NSFW"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["name"],
+    "create_category": _guild_action(
+        required=["name"],
+        name=_str("Category name"),
+        position=_int("Optional position"),
+        nsfw=_bool("Whether the category is marked NSFW"),
     ),
-    "create_channel": _obj(
-        {
-            "name": _str("Channel name"),
-            "type": _str("text | voice | announcement | forum | stage"),
-            "kind": _str("Alias for type"),
-            "category_id": _str("Optional parent category ID"),
-            "category_name": _str("Optional parent category name"),
-            "topic": _str("Optional channel topic"),
-            "nsfw": _bool("NSFW flag"),
-            "slowmode_seconds": _int("Slowmode delay in seconds"),
-            "bitrate": _int("Voice/stage bitrate"),
-            "user_limit": _int("Voice/stage user limit (0 = unlimited)"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["name"],
+    "create_channel": _guild_action(
+        required=["name"],
+        name=_str("Channel name"),
+        type=_str("text | voice | announcement | forum | stage"),
+        kind=_str("Alias for type"),
+        category_id=_str("Optional parent category ID"),
+        category_name=_str("Optional parent category name"),
+        topic=_str("Optional channel topic"),
+        nsfw=_bool("NSFW flag"),
+        slowmode_seconds=_int("Slowmode delay in seconds"),
+        bitrate=_int("Voice/stage bitrate"),
+        user_limit=_int("Voice/stage user limit (0 = unlimited)"),
     ),
-    "edit_category": _obj(
-        {
-            "category_id": _str("Category ID"),
-            "category_name": _str("Category name if id is omitted"),
-            "name": _str("New category name"),
-            "position": _int("New position"),
-            "nsfw": _bool("NSFW flag"),
-            "guild_id": _str("Optional server ID"),
-        }
+    "edit_category": _guild_action(
+        category_id=_str("Category ID"),
+        category_name=_str("Category name if id is omitted"),
+        name=_str("New category name"),
+        position=_int("New position"),
+        nsfw=_bool("NSFW flag"),
     ),
     "edit_channel": _obj(
-        {
-            "channel_id": _str("Channel ID"),
-            "name": _str("New name"),
-            "category_id": _str("New parent category ID"),
-            "category_name": _str("New parent category name"),
-            "topic": _str("New topic"),
-            "slowmode_seconds": _int("Slowmode delay in seconds (0 to disable)"),
-            "nsfw": _bool("Whether the channel is NSFW"),
-            "position": _int("New position"),
-            "bitrate": _int("Voice/stage bitrate"),
-            "user_limit": _int("Voice/stage user limit"),
-        },
-        ["channel_id"],
+        required=["channel_id"],
+        channel_id=_str("Channel ID"),
+        name=_str("New name"),
+        category_id=_str("New parent category ID"),
+        category_name=_str("New parent category name"),
+        topic=_str("New topic"),
+        slowmode_seconds=_int("Slowmode delay in seconds (0 to disable)"),
+        nsfw=_bool("Whether the channel is NSFW"),
+        position=_int("New position"),
+        bitrate=_int("Voice/stage bitrate"),
+        user_limit=_int("Voice/stage user limit"),
     ),
     "move_channel": _obj(
-        {
-            "channel_id": _str("Channel ID to move"),
-            "category_id": _str("Destination category ID, or 'none' to uncategorize"),
-            "category_name": _str("Destination category name"),
-            "position": _int("Optional position inside the category"),
-        },
-        ["channel_id"],
+        required=["channel_id"],
+        channel_id=_str("Channel ID to move"),
+        category_id=_str("Destination category ID, or 'none' to uncategorize"),
+        category_name=_str("Destination category name"),
+        position=_int("Optional position inside the category"),
     ),
     "clone_channel": _obj(
-        {
-            "channel_id": _str("Channel or category to clone"),
-            "name": _str("Optional name for the clone"),
-            "category_id": _str("Optional category to put the clone in"),
-            "category_name": _str("Optional category name"),
-        },
-        ["channel_id"],
+        required=["channel_id"],
+        channel_id=_str("Channel or category to clone"),
+        name=_str("Optional name for the clone"),
+        category_id=_str("Optional category to put the clone in"),
+        category_name=_str("Optional category name"),
     ),
     "sync_channel": _obj(
-        {
-            "channel_id": _str(
-                "Channel ID to sync with its parent category, or a category ID to sync every child"
-            )
-        },
-        ["channel_id"],
+        required=["channel_id"],
+        channel_id=_str(
+            "Channel ID to sync with its parent category, or a category ID to sync every child"
+        ),
     ),
     "delete_channel": _obj(
-        {
-            "channel_id": _str("Channel or category ID"),
-            "confirm_name": _str("Exact name confirmation"),
-        },
-        ["channel_id", "confirm_name"],
+        required=["channel_id", "confirm_name"],
+        channel_id=_str("Channel or category ID"),
+        confirm_name=_str("Exact name confirmation"),
     ),
-    "kick_member": _obj(
-        {
-            "user_id": _str("User ID or @mention to kick"),
-            "reason": _str("Optional audit-log reason"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id"],
+    "kick_member": _guild_action(
+        required=["user_id"],
+        user_id=_str("User ID or @mention to kick"),
+        reason=_str("Optional audit-log reason"),
     ),
-    "ban_member": _obj(
-        {
-            "user_id": _str("User ID or @mention to ban"),
-            "reason": _str("Optional audit-log reason"),
-            "delete_message_seconds": _str(
-                "Optional 0-604800 seconds of messages to delete"
-            ),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id"],
+    "ban_member": _guild_action(
+        required=["user_id"],
+        user_id=_str("User ID or @mention to ban"),
+        reason=_str("Optional audit-log reason"),
+        delete_message_seconds=_str(
+            "Optional 0-604800 seconds of messages to delete"
+        ),
     ),
-    "unban_member": _obj(
-        {
-            "user_id": _str("User ID to unban"),
-            "reason": _str("Optional audit-log reason"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id"],
+    "unban_member": _guild_action(
+        required=["user_id"],
+        user_id=_str("User ID to unban"),
+        reason=_str("Optional audit-log reason"),
     ),
-    "softban_member": _obj(
-        {
-            "user_id": _str("User ID or @mention to softban"),
-            "reason": _str("Optional audit-log reason"),
-            "delete_message_seconds": _str(
-                "Optional 0-604800 seconds of messages to delete"
-            ),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id"],
+    "softban_member": _guild_action(
+        required=["user_id"],
+        user_id=_str("User ID or @mention to softban"),
+        reason=_str("Optional audit-log reason"),
+        delete_message_seconds=_str(
+            "Optional 0-604800 seconds of messages to delete"
+        ),
     ),
     "list_bans": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "limit": _int("Max bans to list (default 20)"),
-        }
+        guild_id=_str("Optional server ID"),
+        limit=_int("Max bans to list (default 20)"),
     ),
-    "timeout_member": _obj(
-        {
-            "user_id": _str("User ID or @mention"),
-            "duration": _str("e.g. 10m, 1h, 1d; 0/clear to remove"),
-            "reason": _str("Optional audit-log reason"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id", "duration"],
+    "timeout_member": _guild_action(
+        required=["user_id", "duration"],
+        user_id=_str("User ID or @mention"),
+        duration=_str("e.g. 10m, 1h, 1d; 0/clear to remove"),
+        reason=_str("Optional audit-log reason"),
     ),
     "list_timeouts": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "limit": _int("Max members to list (default 25)"),
-        }
+        guild_id=_str("Optional server ID"),
+        limit=_int("Max members to list (default 25)"),
     ),
     "manage_role": _obj(
-        {
-            "action": _str("list | create | edit | delete | add | remove | move"),
-            "guild_id": _str("Optional server ID"),
-            "name": _str("Role name (create/edit/lookup)"),
-            "role_id": _str("Role ID"),
-            "user_id": _str("Member for add/remove"),
-            "color": _str("Optional hex color"),
-            "hoist": _bool("Display separately"),
-            "mentionable": _bool("Allow @role mentions"),
-            "permissions": _str("Comma-separated Discord permission names"),
-            "confirm_name": _str("Exact role name required to delete"),
-            "position": _int(
-                "Absolute hierarchy position for move/edit. Higher number is "
-                "higher in Server Settings > Roles. @everyone is always 0."
-            ),
-            "above": _str(
-                "Role name or id to place this role immediately above "
-                "(move/edit). Example: name=Early Supporter, above=Q-Members"
-            ),
-            "below": _str(
-                "Role name or id to place this role immediately below (move/edit)"
-            ),
-        },
-        ["action"],
+        required=["action"],
+        action=_str("list | create | edit | delete | add | remove | move"),
+        guild_id=_str("Optional server ID"),
+        name=_str("Role name (create/edit/lookup)"),
+        role_id=_str("Role ID"),
+        user_id=_str("Member for add/remove"),
+        color=_str("Optional hex color"),
+        hoist=_bool("Display separately"),
+        mentionable=_bool("Allow @role mentions"),
+        permissions=_str("Comma-separated Discord permission names"),
+        confirm_name=_str("Exact role name required to delete"),
+        position=_int(
+            "Absolute hierarchy position for move/edit. Higher number is "
+            "higher in Server Settings > Roles. @everyone is always 0."
+        ),
+        above=_str(
+            "Role name or id to place this role immediately above "
+            "(move/edit). Example: name=Early Supporter, above=Q-Members"
+        ),
+        below=_str(
+            "Role name or id to place this role immediately below (move/edit)"
+        ),
     ),
     "purge_messages": _obj(
-        {
-            "limit": _int("How many recent messages to delete (1-100, default 20)"),
-            "channel_id": _str("Optional channel ID"),
-            "user_id": _str("Optional author filter"),
-        }
+        limit=_int("How many recent messages to delete (1-100, default 20)"),
+        channel_id=_str("Optional channel ID"),
+        user_id=_str("Optional author filter"),
     ),
     "pin_message": _obj(
-        {
-            "message_id": _str("Message ID to pin or unpin"),
-            "channel_id": _str("Optional channel ID"),
-            "unpin": _bool("True to unpin instead of pin"),
-        },
-        ["message_id"],
+        required=["message_id"],
+        message_id=_str("Message ID to pin or unpin"),
+        channel_id=_str("Optional channel ID"),
+        unpin=_bool("True to unpin instead of pin"),
     ),
-    "set_member_nickname": _obj(
-        {
-            "user_id": _str("Member to nick"),
-            "nickname": _str("New nickname, or reset to clear"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["user_id", "nickname"],
+    "set_member_nickname": _guild_action(
+        required=["user_id", "nickname"],
+        user_id=_str("Member to nick"),
+        nickname=_str("New nickname, or reset to clear"),
     ),
-    "voice_mod": _obj(
-        {
-            "action": _str("mute | unmute | deafen | undeafen | move | disconnect"),
-            "user_id": _str("Member in voice"),
-            "channel_id": _str("Voice channel ID for move"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["action", "user_id"],
+    "voice_mod": _guild_action(
+        required=["action", "user_id"],
+        action=_str("mute | unmute | deafen | undeafen | move | disconnect"),
+        user_id=_str("Member in voice"),
+        channel_id=_str("Voice channel ID for move"),
     ),
     "lock_channel": _obj(
-        {
-            "channel_id": _str("Optional channel or category ID (defaults to current)"),
-            "unlock": _bool("True to unlock"),
-        }
+        channel_id=_str("Optional channel or category ID (defaults to current)"),
+        unlock=_bool("True to unlock"),
     ),
-    "lockdown": _obj(
-        {
-            "target": _str(
-                "category_id, category_name, or 'server' to lock every text/voice channel"
-            ),
-            "unlock": _bool("True to unlock"),
-            "guild_id": _str("Optional server ID"),
-        }
+    "lockdown": _guild_action(
+        target=_str(
+            "category_id, category_name, or 'server' to lock every text/voice channel"
+        ),
+        unlock=_bool("True to unlock"),
     ),
     "set_channel_permissions": _obj(
-        {
-            "channel_id": _str("Channel or category ID"),
-            "target": _str("Role ID, user ID, or everyone"),
-            "allow": _str("Comma pairs like send_messages=false,view_channel=true"),
-            "reset": _bool("True to clear that overwrite"),
-        },
-        ["channel_id", "target"],
+        required=["channel_id", "target"],
+        channel_id=_str("Channel or category ID"),
+        target=_str("Role ID, user ID, or everyone"),
+        allow=_str("Comma pairs like send_messages=false,view_channel=true"),
+        reset=_bool("True to clear that overwrite"),
     ),
     "list_permissions": _obj(
-        {
-            "channel_id": _str("Channel or category ID"),
-        },
-        ["channel_id"],
+        required=["channel_id"],
+        channel_id=_str("Channel or category ID"),
     ),
     "manage_invites": _obj(
-        {
-            "action": _str("list | revoke"),
-            "code": _str("Invite code to revoke"),
-            "guild_id": _str("Optional server ID"),
-            "channel_id": _str("Optional channel filter for list"),
-        },
-        ["action"],
+        required=["action"],
+        action=_str("list | revoke"),
+        code=_str("Invite code to revoke"),
+        guild_id=_str("Optional server ID"),
+        channel_id=_str("Optional channel filter for list"),
     ),
-    "edit_server": _obj(
-        {
-            "name": _str("New server name"),
-            "description": _str("New server description"),
-            "verification_level": _str("none | low | medium | high | highest"),
-            "explicit_content_filter": _str("disabled | no_role | all_members"),
-            "afk_channel_id": _str("AFK voice channel ID, or none"),
-            "afk_timeout": _int("AFK timeout in seconds"),
-            "system_channel_id": _str("System channel ID, or none"),
-            "icon_url": _str("Public image URL for the server icon"),
-            "guild_id": _str("Optional server ID"),
-        }
+    "edit_server": _guild_action(
+        name=_str("New server name"),
+        description=_str("New server description"),
+        verification_level=_str("none | low | medium | high | highest"),
+        explicit_content_filter=_str("disabled | no_role | all_members"),
+        afk_channel_id=_str("AFK voice channel ID, or none"),
+        afk_timeout=_int("AFK timeout in seconds"),
+        system_channel_id=_str("System channel ID, or none"),
+        icon_url=_str("Public image URL for the server icon"),
     ),
     "audit_log": _obj(
-        {
-            "guild_id": _str("Optional server ID"),
-            "limit": _int("Entries to read (default 10)"),
-        }
+        guild_id=_str("Optional server ID"),
+        limit=_int("Entries to read (default 10)"),
     ),
-    "manage_emoji": _obj(
-        {
-            "action": _str("list | create | delete"),
-            "name": _str("Emoji name"),
-            "url": _str("Public image URL for create"),
-            "emoji_id": _str("Emoji ID for delete"),
-            "guild_id": _str("Optional server ID"),
-        },
-        ["action"],
+    "manage_emoji": _guild_action(
+        required=["action"],
+        action=_str("list | create | delete"),
+        name=_str("Emoji name"),
+        url=_str("Public image URL for create"),
+        emoji_id=_str("Emoji ID for delete"),
     ),
     "change_avatar": _obj(
-        {"url": _str("Direct image URL (jpg/png/gif/webp)")},
-        ["url"],
+        required=["url"],
+        url=_str("Direct image URL (jpg/png/gif/webp)"),
     ),
     "create_site": _obj(
-        {
-            "name": _str("Short slug: lowercase, numbers, hyphens"),
-            "title": _str(
-                "Site title for listing/metadata — not a required on-page heading"
-            ),
-            "body": _str(
-                "FULL HTML document (DOCTYPE through closing tags) for index.html. "
-                "Served as-is: no restyle or layout template. Invent a new look each "
-                "time unless the user specified one. Prefer this over stuffing HTML "
-                "into chat. In visible HTML text use real line breaks or <br>, never "
-                "literal \\n; keep \\n only inside intentional JavaScript/CSS strings. "
-                "Ship the finished thing: every section written, every control wired "
-                "to code that runs, every list populated with real content. No "
-                "placeholders, no lorem ipsum, no TODO, no 'coming soon', no empty "
-                "href='#' navigation, no stub function returning a fake value. A page "
-                "whose body is just a 'Loading…' shell is a failure, not a start — if "
-                "it takes 900 lines to actually work, write 900 lines."
-            ),
-            "url": _str(
-                "Optional public http(s) URL of an existing HTML file to fetch "
-                "and publish as index.html (Discord attachment, raw GitHub, any "
-                "curlable page). Use instead of pasting body. body is not needed "
-                "when url is set."
-            ),
-            "files": _json_value(
-                'Optional extra files: {"style.css": "...", "app.js": "...", '
-                '"about/index.html": "..."} or [{"path": ..., "content": ...}] — '
-                "native JSON or a JSON string. Anything a static host serves — "
-                "split a big page up, add subpages, ship a data.json. Paths are "
-                "relative to the site root.",
-                "string", "object", "array",
-                items={"type": "object"},
-            ),
-            "backend": _bool(
-                "Optional, default false. Enables only the built-in simple KV API. "
-                "Use site_server for custom routes, auth, WebSockets, server-side "
-                "secrets, or a SQLite database. Static HTML/CSS/JS sites omit it."
-            ),
-            "permanent": _bool(
-                "Skip the auto-expiry clock so the site stays up until deleted"
-            ),
-            "encoding": _str("text (default) or base64 for exact bytes"),
-            "images": _json_value(
-                "Optional local image paths to include (a list, or a JSON list)",
-                "string", "array",
-                items={"type": "string"},
-            ),
-        },
-        ["name", "title"],
+        required=["name", "title"],
+        name=_str("Short slug: lowercase, numbers, hyphens"),
+        title=_str(
+            "Site title for listing/metadata — not a required on-page heading"
+        ),
+        body=_str(
+            "FULL HTML document (DOCTYPE through closing tags) for index.html. "
+            "Served as-is: no restyle or layout template. Invent a new look each "
+            "time unless the user specified one. Prefer this over stuffing HTML "
+            "into chat. In visible HTML text use real line breaks or <br>, never "
+            "literal \\n; keep \\n only inside intentional JavaScript/CSS strings. "
+            "Ship the finished thing: every section written, every control wired "
+            "to code that runs, every list populated with real content. No "
+            "placeholders, no lorem ipsum, no TODO, no 'coming soon', no empty "
+            "href='#' navigation, no stub function returning a fake value. A page "
+            "whose body is just a 'Loading…' shell is a failure, not a start — if "
+            "it takes 900 lines to actually work, write 900 lines."
+        ),
+        url=_str(
+            "Optional public http(s) URL of an existing HTML file to fetch "
+            "and publish as index.html (Discord attachment, raw GitHub, any "
+            "curlable page). Use instead of pasting body. body is not needed "
+            "when url is set."
+        ),
+        files=_json_value(
+            'Optional extra files: {"style.css": "...", "app.js": "...", '
+            '"about/index.html": "..."} or [{"path": ..., "content": ...}] — '
+            "native JSON or a JSON string. Anything a static host serves — "
+            "split a big page up, add subpages, ship a data.json. Paths are "
+            "relative to the site root.",
+            "string", "object", "array",
+            items={"type": "object"},
+        ),
+        backend=_bool(
+            "Optional, default false. Enables only the built-in simple KV API. "
+            "Use site_server for custom routes, auth, WebSockets, server-side "
+            "secrets, or a SQLite database. Static HTML/CSS/JS sites omit it."
+        ),
+        permanent=_bool(
+            "Skip the auto-expiry clock so the site stays up until deleted"
+        ),
+        encoding=_str("text (default) or base64 for exact bytes"),
+        images=_json_value(
+            "Optional local image paths to include (a list, or a JSON list)",
+            "string", "array",
+            items={"type": "string"},
+        ),
     ),
     "edit_site": _obj(
-        {
-            "name": _str("Slug of the site to edit (see list_sites)"),
-            "action": _str(
-                "list | read | write | replace | check | delete | rename | backend | extend. "
-                "check reports syntax, missing files, an empty page, and unwired controls. "
-                "replace accepts one find/replace or patches= for several files."
-            ),
-            "path": _str("File inside the site, default index.html"),
-            "content": _str("New file contents for write"),
-            "files": _json_value(
-                'Optional extra files to write at once: {"style.css": "...", '
-                '"app.js": "..."} or [{"path": ..., "content": ...}] — native JSON '
-                "or a JSON string.",
-                "string", "object", "array",
-                items={"type": "object"},
-            ),
-            "patches": _json_value(
-                "For replace: several exact edits at once, applied together or not at all. "
-                '[{"path":"app.js","find":"old","replace":"new","all":false}]. '
-                "Native JSON or a JSON string. find must match the file exactly.",
-                "string", "array",
-                items={"type": "object"},
-            ),
-            "find": _str("For replace: exact existing text to swap out"),
-            "replace": _str("For replace: what to put there (empty string deletes it)"),
-            "all": _bool(
-                "For replace: true = every occurrence, false = first only (default)"
-            ),
-            "title": _str("For rename: the new title"),
-            "encoding": _str("text (default) or base64 for write"),
-            "backend": _str("For backend: true | false | status | clear"),
-            "permanent": _bool("For extend: stop this site expiring"),
-            "start_line": _int(
-                "For read: optional 1-based starting line. "
-                "Omit to return the complete file."
-            ),
-        },
-        ["name", "action"],
+        required=["name", "action"],
+        name=_str("Slug of the site to edit (see list_sites)"),
+        action=_str(
+            "list | read | write | replace | check | delete | rename | backend | extend. "
+            "check reports syntax, missing files, an empty page, and unwired controls. "
+            "replace accepts one find/replace or patches= for several files."
+        ),
+        path=_str("File inside the site, default index.html"),
+        content=_str("New file contents for write"),
+        files=_json_value(
+            'Optional extra files to write at once: {"style.css": "...", '
+            '"app.js": "..."} or [{"path": ..., "content": ...}] — native JSON '
+            "or a JSON string.",
+            "string", "object", "array",
+            items={"type": "object"},
+        ),
+        patches=_json_value(
+            "For replace: several exact edits at once, applied together or not at all. "
+            '[{"path":"app.js","find":"old","replace":"new","all":false}]. '
+            "Native JSON or a JSON string. find must match the file exactly.",
+            "string", "array",
+            items={"type": "object"},
+        ),
+        find=_str("For replace: exact existing text to swap out"),
+        replace=_str("For replace: what to put there (empty string deletes it)"),
+        all=_bool(
+            "For replace: true = every occurrence, false = first only (default)"
+        ),
+        title=_str("For rename: the new title"),
+        encoding=_str("text (default) or base64 for write"),
+        backend=_str("For backend: true | false | status | clear"),
+        permanent=_bool("For extend: stop this site expiring"),
+        start_line=_int(
+            "For read: optional 1-based starting line. "
+            "Omit to return the complete file."
+        ),
     ),
     "site_server": _obj(
-        {
-            "name": _str("Slug of the site this backend belongs to"),
-            "action": _str(
-                "list | read | write | replace | deploy | start | stop | restart | "
-                "status | logs | env | request | rm | delete"
-            ),
-            "files": _json_value(
-                'Server source: {"app.py": "...", "helpers.py": "..."} or '
-                '[{"path": ..., "content": ...}] — native JSON or a JSON string. '
-                "write merges these into the existing source (other files stay). "
-                "deploy replaces the whole snapshot — missing files disappear. "
-                "New apps use Python 3.12 + FastAPI/Uvicorn, one worker, no reload. "
-                "app.py must listen on 0.0.0.0:$PORT. Python-chess is baked into "
-                "the shared runtime: import chess for legal moves and game rules "
-                "instead of implementing them yourself. SQLite is available in "
-                "the stdlib; put the database at /data/app.db. Only /data is writable "
-                "and survives a restart. Existing Flask applications are supported. "
-                "Define local Python routes without the public prefix. Frontend: "
-                "use the exact API mount in this tool's returned contract, including "
-                "any Dev prefix, as apiBase with new URL(mount, location.origin); "
-                "fetch(new URL('notes', apiBase)). Endpoint names have no leading "
-                "slash. This works from nested pages too.",
-                "string", "object", "array",
-                items={"type": "object"},
-            ),
-            "path": _str(
-                "For read/replace/rm/write-one-file: server file (default app.py). "
-                "For request: local endpoint inside this site's published API "
-                "mount (e.g. games or games/123/moves), optional query string. "
-                "Omit for API root; no URLs or traversal."
-            ),
-            "content": _str(
-                "For write of a single file: the new contents (or use files=)"
-            ),
-            "method": _str(
-                "For request: GET (default), POST, PUT, PATCH, DELETE, HEAD, or OPTIONS. "
-                "Owner/admin only; mutation methods require Public visibility. "
-                "Calls the deployed public API outside the shell sandbox, without "
-                "redirects; returns actual HTTP status and up to 12KB of response body."
-            ),
-            "body": _json_value(
-                "For request: optional JSON request body, native JSON or JSON text. "
-                "Use with POST/PUT/PATCH to verify API writes; do not use shell "
-                "to call the public host.",
-                "string", "object", "array", "number", "boolean", "null",
-            ),
-            "find": _str("For replace: exact existing text to swap out"),
-            "replace": _str("For replace: what to put there"),
-            "all": _bool(
-                "For replace: true = every occurrence, false = first only (default)"
-            ),
-            "env": _str(
-                'Secrets and config as JSON: {"API_KEY": "sk-..."}. Held outside '
-                "the site directory, never served and never echoed back; read "
-                "them with os.environ. Setting env restarts the server."
-            ),
-            "lines": _int("For logs: requested last lines; 0 or omitted returns all retained logs"),
-            "start_line": _int(
-                "For read: optional 1-based starting line. "
-                "Omit to return the complete file."
-            ),
-        },
-        ["name", "action"],
+        required=["name", "action"],
+        name=_str("Slug of the site this backend belongs to"),
+        action=_str(
+            "list | read | write | replace | deploy | start | stop | restart | "
+            "status | logs | env | request | rm | delete"
+        ),
+        files=_json_value(
+            'Server source: {"app.py": "...", "helpers.py": "..."} or '
+            '[{"path": ..., "content": ...}] — native JSON or a JSON string. '
+            "write merges these into the existing source (other files stay). "
+            "deploy replaces the whole snapshot — missing files disappear. "
+            "New apps use Python 3.12 + FastAPI/Uvicorn, one worker, no reload. "
+            "app.py must listen on 0.0.0.0:$PORT. Python-chess is baked into "
+            "the shared runtime: import chess for legal moves and game rules "
+            "instead of implementing them yourself. SQLite is available in "
+            "the stdlib; put the database at /data/app.db. Only /data is writable "
+            "and survives a restart. Existing Flask applications are supported. "
+            "Define local Python routes without the public prefix. Frontend: "
+            "use the exact API mount in this tool's returned contract, including "
+            "any Dev prefix, as apiBase with new URL(mount, location.origin); "
+            "fetch(new URL('notes', apiBase)). Endpoint names have no leading "
+            "slash. This works from nested pages too.",
+            "string", "object", "array",
+            items={"type": "object"},
+        ),
+        path=_str(
+            "For read/replace/rm/write-one-file: server file (default app.py). "
+            "For request: local endpoint inside this site's published API "
+            "mount (e.g. games or games/123/moves), optional query string. "
+            "Omit for API root; no URLs or traversal."
+        ),
+        content=_str(
+            "For write of a single file: the new contents (or use files=)"
+        ),
+        method=_str(
+            "For request: GET (default), POST, PUT, PATCH, DELETE, HEAD, or OPTIONS. "
+            "Owner/admin only; mutation methods require Public visibility. "
+            "Calls the deployed public API outside the shell sandbox, without "
+            "redirects; returns actual HTTP status and up to 12KB of response body."
+        ),
+        body=_json_value(
+            "For request: optional JSON request body, native JSON or JSON text. "
+            "Use with POST/PUT/PATCH to verify API writes; do not use shell "
+            "to call the public host.",
+            "string", "object", "array", "number", "boolean", "null",
+        ),
+        find=_str("For replace: exact existing text to swap out"),
+        replace=_str("For replace: what to put there"),
+        all=_bool(
+            "For replace: true = every occurrence, false = first only (default)"
+        ),
+        env=_str(
+            'Secrets and config as JSON: {"API_KEY": "sk-..."}. Held outside '
+            "the site directory, never served and never echoed back; read "
+            "them with os.environ. Setting env restarts the server."
+        ),
+        lines=_int("For logs: requested last lines; 0 or omitted returns all retained logs"),
+        start_line=_int(
+            "For read: optional 1-based starting line. "
+            "Omit to return the complete file."
+        ),
     ),
-    "delete_site": _obj(
-        {"name": _str("Slug of the site to delete")},
-        ["name"],
-    ),
+    "delete_site": _obj(required=["name"], name=_str("Slug of the site to delete")),
     "list_sites": _obj(
-        {
-            "all_users": _bool(
-                "Optional boolean. If true, list all published sites across all users."
-            ),
-        },
+        all_users=_bool(
+            "Optional boolean. If true, list all published sites across all users."
+        ),
     ),
-    "site_guide": _obj({}),
+    "site_guide": _obj(),
     "site_test": _obj(
-        {
-            "name": _str("Slug of the site to load"),
-            "path": _str("Optional subpage or this site's own URL. Omit for the home page."),
-            "url": _str("Alias of path, still limited to this site"),
-            "wait": {
-                "description": "Seconds to let JavaScript run (default 2, max 15)",
-                "anyOf": [{"type": "number"}, {"type": "string"}],
-            },
-            "screenshot": _bool("Capture a screenshot for vision (default true)"),
+        required=["name"],
+        name=_str("Slug of the site to load"),
+        path=_str("Optional subpage or this site's own URL. Omit for the home page."),
+        url=_str("Alias of path, still limited to this site"),
+        wait={
+            "description": "Seconds to let JavaScript run (default 2, max 15)",
+            "anyOf": [{"type": "number"}, {"type": "string"}],
         },
-        ["name"],
+        screenshot=_bool("Capture a screenshot for vision (default true)"),
     ),
     "host_file": _obj(
-        {
-            "url": _str(
-                "Public http(s) URL to fetch and host (Discord attachment, raw file, "
-                "any curlable link). Prefer this over pasting the file into chat."
-            ),
-            "path": _str("Local or shell path of a file already on disk"),
-            "filename": _str("Name to serve as (required with content=)"),
-            "content": _str("Inline file bytes as text or base64"),
-            "encoding": _str("text (default) or base64 when using content="),
-            "name": _str("Optional short slug for the public URL path"),
-        },
+        url=_str(
+            "Public http(s) URL to fetch and host (Discord attachment, raw file, "
+            "any curlable link). Prefer this over pasting the file into chat."
+        ),
+        path=_str("Local or shell path of a file already on disk"),
+        filename=_str("Name to serve as (required with content=)"),
+        content=_str("Inline file bytes as text or base64"),
+        encoding=_str("text (default) or base64 when using content="),
+        name=_str("Optional short slug for the public URL path"),
     ),
     "create_thread": _obj(
-        {
-            "name": _str("Discord thread title (max 100 chars)"),
-            "context": _str(
-                "Required brief for the Maxwell that will talk in this thread: "
-                "goal, decisions so far, constraints, what to do next. Injected "
-                "into every turn in the thread."
-            ),
-            "opening": _str("Optional first message posted in the new thread"),
-            "auto_archive": _int(
-                "Auto-archive minutes: 60, 1440, 4320, or 10080 (default 1440)"
-            ),
-        },
-        ["context"],
+        required=["context"],
+        name=_str("Discord thread title (max 100 chars)"),
+        context=_str(
+            "Required brief for the Maxwell that will talk in this thread: "
+            "goal, decisions so far, constraints, what to do next. Injected "
+            "into every turn in the thread."
+        ),
+        opening=_str("Optional first message posted in the new thread"),
+        auto_archive=_int(
+            "Auto-archive minutes: 60, 1440, 4320, or 10080 (default 1440)"
+        ),
     ),
     "thread_control": _obj(
-        {
-            "action": _str(
-                "status | list | context | rename | archive | unarchive"
-            ),
-            "thread_id": _str("Discord thread id; default is the current thread"),
-            "context": _str("Brief to add or replace (action=context)"),
-            "mode": _str("append (default) or replace, for action=context"),
-            "name": _str("New title, for action=rename"),
-        },
+        action=_str(
+            "status | list | context | rename | archive | unarchive"
+        ),
+        thread_id=_str("Discord thread id; default is the current thread"),
+        context=_str("Brief to add or replace (action=context)"),
+        mode=_str("append (default) or replace, for action=context"),
+        name=_str("New title, for action=rename"),
     ),
     "web_search": _obj(
-        {
-            "query": _str("Search query"),
-            "max_results": _int("Optional result limit"),
-            "engine": _str("Optional ddgs search engine hint; configured HTTP providers are tried first"),
-            "time_range": _str("Optional publication recency filter; omit for maintained official pages", enum=["day", "week", "month", "year"]),
-            "freshness": _str("Cache policy: live bypasses completed cache, recent allows 2 minutes (default), stable allows 30 minutes", enum=["live", "recent", "stable"]),
-        },
-        ["query"],
+        required=["query"],
+        query=_str("Search query"),
+        max_results=_int("Optional result limit"),
+        engine=_str("Optional ddgs search engine hint; configured HTTP providers are tried first"),
+        time_range=_str("Optional publication recency filter; omit for maintained official pages", enum=["day", "week", "month", "year"]),
+        freshness=_str("Cache policy: live bypasses completed cache, recent allows 2 minutes (default), stable allows 30 minutes", enum=["live", "recent", "stable"]),
     ),
     "send_message": _obj(
-        {
-            "channel_id": _str(
-                "Optional channel ID or DM recipient user ID. Other chats are "
-                "not available from DMs; from a server they are admin-only. "
-                "Omit to reply here."
-            ),
-            "content": _str("Message text (Discord markdown OK)"),
-            "reply": _bool(
-                "Discord quote-reply (the quoted-parent UI). Default true. "
-                "Pass false only when you explicitly want a standalone first line. "
-                "The first delivered message in a turn may quote-reply. Later "
-                "send_message calls in that turn, including a later model round, "
-                "are posted in the channel with no quote-reply. Keep reply on when the room has moved on, "
-                "several people are talking, or you are answering an older line."
-            ),
-            "reply_to": _str(
-                "Optional short quote or who said it, like nah or alice. Not an id."
-            ),
-        },
-        ["content"],
+        required=["content"],
+        channel_id=_str(
+            "Optional channel ID or DM recipient user ID. Other chats are "
+            "not available from DMs; from a server they are admin-only. "
+            "Omit to reply here."
+        ),
+        content=_str("Message text (Discord markdown OK)"),
+        reply=_bool(
+            "Discord quote-reply (the quoted-parent UI). Default true. "
+            "Pass false only when you explicitly want a standalone first line. "
+            "The first delivered message in a turn may quote-reply. Later "
+            "send_message calls in that turn, including a later model round, "
+            "are posted in the channel with no quote-reply. Keep reply on when the room has moved on, "
+            "several people are talking, or you are answering an older line."
+        ),
+        reply_to=_str(
+            "Optional short quote or who said it, like nah or alice. Not an id."
+        ),
     ),
     # NOTE: no more `reasoning_log` tool. Reasoning may ride inside a tool
     # call as an optional `reasoning` field (see tool_registry.extract_reasoning
     # / record_reasoning). It is not forced onto OpenAI schemas. Plain chat
     # goes through send_message.
     "no_response": _obj(
-        {
-            "reason": {
-                "type": "string",
-                "description": "Why this message does not need a reply.",
-                "enum": [
-                    "unrelated",
-                    "spam",
-                    "already_answered",
-                    "user_requested_silence",
-                    "other",
-                ],
-            }
-        }
+        reason={
+            "type": "string",
+            "description": "Why this message does not need a reply.",
+            "enum": [
+                "unrelated",
+                "spam",
+                "already_answered",
+                "user_requested_silence",
+                "other",
+            ],
+        },
     ),
     "more_tools": _obj(
-        {
-            "need": _str(
-                "What you are trying to do, in a few words — 'ban a raider', "
-                "'look at this chart', 'run a script'. Used to point you at the right tool."
-            )
-        }
+        need=_str(
+            "What you are trying to do, in a few words — 'ban a raider', "
+            "'look at this chart', 'run a script'. Used to point you at the right tool."
+        ),
     ),
     "load_tools": _obj(
-        {"names": {"type": "array", "items": _str("Tool name"), "description": "Exact tool names to load for this turn."}},
-        ["names"],
+        required=["names"],
         additional=False,
+        names={"type": "array", "items": _str("Tool name"), "description": "Exact tool names to load for this turn."},
     ),
     "send_file": _obj(
-        {
-            "filename": _str("File name with extension"),
-            "content": _str("File contents (text or base64)"),
-            "encoding": _str("text or base64"),
-            "path": _str("Optional existing on-disk path instead of content"),
-        }
+        filename=_str("File name with extension"),
+        content=_str("File contents (text or base64)"),
+        encoding=_str("text or base64"),
+        path=_str("Optional existing on-disk path instead of content"),
     ),
     "shell": _obj(
-        {
-            "command": _str(
-                "Bash command to run in the sandbox. Newlines are only allowed "
-                "inside a heredoc. To write a file: cat << 'EOF' > path/file.py "
-                "then the body then a line containing only EOF. Put `> file` on "
-                "the opener line, not after EOF."
-            ),
-            "files": _str("Optional comma-separated files to attach after the command"),
-        },
-        ["command"],
+        required=["command"],
+        command=_str(
+            "Bash command to run in the sandbox. Newlines are only allowed "
+            "inside a heredoc. To write a file: cat << 'EOF' > path/file.py "
+            "then the body then a line containing only EOF. Put `> file` on "
+            "the opener line, not after EOF."
+        ),
+        files=_str("Optional comma-separated files to attach after the command"),
     ),
     "fetch_url": _obj(
-        {
-            "url": _str("URL to fetch"),
-            "max_length": _int("Optional requested preview length; 0 or omitted returns full text"),
-        },
-        ["url"],
+        required=["url"],
+        url=_str("URL to fetch"),
+        max_length=_int("Optional requested preview length; 0 or omitted returns full text"),
     ),
     "see_image": _obj(
-        {
-            "url": _str(
-                "Image or GIF URL to look at: a direct jpg/png/gif/webp, "
-                "a Discord CDN link, or a Tenor/Giphy/imgur GIF page"
-            )
-        },
-        ["url"],
+        required=["url"],
+        url=_str(
+            "Image or GIF URL to look at: a direct jpg/png/gif/webp, "
+            "a Discord CDN link, or a Tenor/Giphy/imgur GIF page"
+        ),
     ),
     "see_video": _obj(
-        {
-            "url": _str(
-                "Direct mp4/webm/mov video URL to inspect with ffmpeg-derived "
-                "frames. YouTube links are not downloaded."
-            )
-        },
-        ["url"],
+        required=["url"],
+        url=_str(
+            "Direct mp4/webm/mov video URL to inspect with ffmpeg-derived "
+            "frames. YouTube links are not downloaded."
+        ),
     ),
-    "send_meme": _obj({"subreddit": _str("Optional subreddit name (e.g. me_irl)")}),
-    "send_media": _obj(
-        {"url": _str("Direct media URL to attach")},
-        ["url"],
-    ),
-    "inbox_list": _obj({}),
+    "send_meme": _obj(subreddit=_str("Optional subreddit name (e.g. me_irl)")),
+    "send_media": _obj(required=["url"], url=_str("Direct media URL to attach")),
+    "inbox_list": _obj(),
     "inbox_act": _obj(
-        {
-            "action": _str(
-                "accept, decline, dismiss, or read (read demotes a notice "
-                "without clearing it)"
-            ),
-            "item_id": _str("Inbox item id, e.g. inb_412"),
-            "user_id": _str("Requester Discord id if item_id is omitted"),
-        },
-        ["action"],
+        required=["action"],
+        action=_str(
+            "accept, decline, dismiss, or read (read demotes a notice "
+            "without clearing it)"
+        ),
+        item_id=_str("Inbox item id, e.g. inb_412"),
+        user_id=_str("Requester Discord id if item_id is omitted"),
     ),
     "wait": _obj(
-        {"seconds": _num("Pause this tool batch for pacing after a visible reply in a directed request; do not wait before replying (default 2, max 10). Ambient waits remain available.")},
+        seconds=_num("Pause this tool batch for pacing after a visible reply in a directed request; do not wait before replying (default 2, max 10). Ambient waits remain available."),
     ),
-    "sleep": _obj(
-        {"duration_minutes": _int("Sleep window in minutes (1-60, default 30)")},
-    ),
-    "clear_sleep": _obj({}),
+    "sleep": _obj(duration_minutes=_int("Sleep window in minutes (1-60, default 30)")),
+    "clear_sleep": _obj(),
     # ---- Chess (Maxwell plays real chess himself against a chosen opponent) --
     "chess_start": _obj(
-        {
-            "opponent": _str(
-                "Who plays against this bot: a mention, Discord user id, or "
-                "display name. Omit to play the person who asked, or the "
-                "single @mentioned human in the message."
-            ),
-            "bot_side": _str(
-                "white | black | auto (default white). The side this bot plays. "
-                "The opponent gets the other colour."
-            ),
-        }
+        opponent=_str(
+            "Who plays against this bot: a mention, Discord user id, or "
+            "display name. Omit to play the person who asked, or the "
+            "single @mentioned human in the message."
+        ),
+        bot_side=_str(
+            "white | black | auto (default white). The side this bot plays. "
+            "The opponent gets the other colour."
+        ),
     ),
     "chess_move": _obj(
-        {
-            "move": _str(
-                "The move to play, in SAN (e4, Nf3, O-O, exd5, Qh5) or UCI "
-                "(e2e4, e7e8q). On the player's turn this is THEIR move. On "
-                "this bot's turn this is the move YOU chose — pick it from the "
-                "annotated legal-move list in the previous result. There is no "
-                "engine playing for you; omitting move on your own turn just "
-                "returns the position again."
-            ),
-        }
+        move=_str(
+            "The move to play, in SAN (e4, Nf3, O-O, exd5, Qh5) or UCI "
+            "(e2e4, e7e8q). On the player's turn this is THEIR move. On "
+            "this bot's turn this is the move YOU chose — pick it from the "
+            "annotated legal-move list in the previous result. There is no "
+            "engine playing for you; omitting move on your own turn just "
+            "returns the position again."
+        ),
     ),
-    "chess_state": _obj({}),
+    "chess_state": _obj(),
     "chess_resign": _obj(
-        {
-            "side": _str(
-                "who resigns: this bot's name | player (optional; default player)"
-            ),
-        }
+        side=_str(
+            "who resigns: this bot's name | player (optional; default player)"
+        ),
     ),
-    "usage": _obj({}),
-    "debug": _obj({}),
+    "usage": _obj(),
+    "debug": _obj(),
     "report": _obj(
-        {
-            "what": _str("Short summary of the problem or report"),
-            "details": _str("Optional extra context: who, where, what happened"),
-            "kind": _str("report | error | info (default report)"),
-        },
-        ["what"],
+        required=["what"],
+        what=_str("Short summary of the problem or report"),
+        details=_str("Optional extra context: who, where, what happened"),
+        kind=_str("report | error | info (default report)"),
     ),
 }
 
@@ -919,128 +780,14 @@ TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
 # decide whether a batch loops back for another model turn. Add a new tool to
 # exactly one set — the prompt, the schema, and the dispatch loop all follow.
 
-# Tools whose output is fed back to the model in a fresh turn.
-RESULT_TOOL_NAMES: frozenset[str] = frozenset(
-    {
-        "react",
-        "list_expressions",
-        "delete_message",
-        "change_presence",
-        "set_nickname",
-        "clear_sleep",
-        "image_generator",
-        "hd_image",
-        "lookup_user",
-        "manage_plugin",
-        "search_messages",
-        "create_invite",
-        "bot_invite_url",
-        "leave_server",
-        "create_poll",
-        "forward_message",
-        "edit_message",
-        # change_avatar returns a bare success ack ("Avatar changed
-        # successfully"). Without a follow-up turn a model that calls only
-        # this leaves the turn silent — the user sees the new avatar and no
-        # text at all.
-        "change_avatar",
-        "list_servers",
-        "list_channels",
-        "list_roles",
-        "list_members",
-        "create_site",
-        "edit_site",
-        "delete_site",
-        "site_server",
-        "list_sites",
-        "host_file",
-        "site_guide",
-        "site_test",
-        "create_thread",
-        "thread_control",
-        "web_search",
-        "fetch_url",
-        "see_image",
-        "see_video",
-        "shell",
-        "list_admin_servers",
-        "create_category",
-        "create_channel",
-        "edit_category",
-        "edit_channel",
-        "move_channel",
-        "clone_channel",
-        "sync_channel",
-        "delete_channel",
-        "kick_member",
-        "ban_member",
-        "unban_member",
-        "softban_member",
-        "list_bans",
-        "timeout_member",
-        "list_timeouts",
-        "manage_role",
-        "purge_messages",
-        "pin_message",
-        "set_member_nickname",
-        "voice_mod",
-        "lock_channel",
-        "lockdown",
-        "set_channel_permissions",
-        "list_permissions",
-        "manage_invites",
-        "edit_server",
-        "audit_log",
-        "manage_emoji",
-        "send_file",
-        "send_meme",
-        "send_media",
-        "inbox_list",
-        "inbox_act",
-        # Status changes return confirmation so failures are visible to the
-        # model. A follow-up must preserve the user's requested status.
-        "set_activity",
-        # more_tools hands the full catalog back and must get a turn to use it.
-        "more_tools",
-        "load_tools",
-        # chess + usage return data the model needs a follow-up turn to react to.
-        "chess_start",
-        "chess_move",
-        "chess_state",
-        "chess_resign",
-        "usage",
-        "debug",
-        "report",
-    }
-)
-
-# ── unused leftover (full catalog ships every turn; do not gate on this) ──
-# Kept so older tests and comments that name this set still import cleanly.
-CHAT_CORE_TOOL_NAMES: frozenset[str] = frozenset(
-    {
-        "send_message",
-        "no_response",
-        "react",
-        "typing",
-        "wait",
-        "web_search",
-        "fetch_url",
-        "see_image",
-        "see_video",
-        "send_media",
-        "send_meme",
-        "image_generator",
-        "hd_image",
-        "more_tools",
-        "chess_start",
-        "chess_move",
-        "chess_state",
-        "chess_resign",
-        "usage",
-        "debug",
-        "report",
-    }
-)
+# Legacy import for clients that used the old reduced chat catalog.
+CHAT_CORE_TOOL_NAMES: frozenset[str] = frozenset({
+    "send_message", "no_response", "react", "typing", "wait",
+    "web_search", "fetch_url", "see_image", "see_video", "send_media", "send_meme",
+    "image_generator", "hd_image", "more_tools",
+    "chess_start", "chess_move", "chess_state", "chess_resign",
+    "usage", "debug", "report",
+})
 
 # Tools that end the turn outright. Nothing after them runs, and there is no
 # follow-up turn unless a RESULT tool shared the same batch.

@@ -74,7 +74,7 @@ def main() -> int:
     # The bot drains in-flight turns before it exits. Wait longer than that
     # drain so this supervisor does not SIGKILL a reply that is still sending.
     try:
-        from runtime_lifecycle import drain_timeout_seconds
+        from maxwell.runtime_lifecycle import drain_timeout_seconds
 
         stop_timeout = drain_timeout_seconds() + 15.0
     except Exception:

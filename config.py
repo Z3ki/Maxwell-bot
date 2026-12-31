@@ -102,26 +102,6 @@ def _bool_env(name: str, default: bool) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _json_env(name: str) -> dict:
-    """A JSON object out of an env var, or {} — a typo never stops startup.
-
-    Used for the small override maps (X path templates). A malformed value
-    is worth a log line at first use, not a crash on import, so it degrades
-    to "no overrides".
-    """
-    raw = os.getenv(name, "").strip()
-    if not raw:
-        return {}
-    try:
-        import json
-
-        value = json.loads(raw)
-    except (TypeError, ValueError):
-        print(f"warning: {name} is not valid JSON — ignoring it", file=sys.stderr)
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
 def _first_env(*names: str, default: str = "") -> str:
     """First non-empty value among ``names`` (aliases), else ``default``."""
     for name in names:
@@ -409,7 +389,7 @@ class Config:
 
     # Live tool progress messages are on by default. A per-server
     # `/progress arguments:off` silences a noisy server; MAXWELL_PROGRESS_MESSAGES=false
-    # disables the baseline globally. DMs never get them. See tool_progress.py.
+    # disables the baseline globally. DMs never get them. See tooling/progress.py.
     PROGRESS_MESSAGES = _bool_env("MAXWELL_PROGRESS_MESSAGES", True)
 
     # Custom streaming tool-call protocol. Native OpenAI-style tools= doesn't

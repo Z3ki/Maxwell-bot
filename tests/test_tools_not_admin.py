@@ -4,7 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from bot import TOOL_PROTOCOL, MAXWELL_BASE_KNOWLEDGE
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from bot_tools import (
     BanMemberTool,
     CreateInviteTool,

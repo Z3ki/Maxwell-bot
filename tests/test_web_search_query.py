@@ -11,7 +11,7 @@ from bot_tools import (
     _sanitize_web_query,
     _web_search_backends,
 )
-from web_references import (
+from maxwell.web.references import (
     begin_web_references,
     ensure_web_references,
     reset_web_references,

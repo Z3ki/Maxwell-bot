@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import site_server
+from maxwell.sites import server as site_server
 
 
 def _info(gid):

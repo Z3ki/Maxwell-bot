@@ -1,6 +1,5 @@
 """Prompt and dispatch regressions for action verification and retired agents."""
 
-import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +12,7 @@ from maxwell_core.prompts.protocols import TOOL_PROTOCOL, MAXWELL_BASE_KNOWLEDGE
 from plugins.discord_messages.impl import ReactTool, DeleteMessageTool
 from plugins.discord_presence.impl import ChangePresenceTool, SetNicknameTool
 from plugins.runtime_controls.impl import ClearSleepTool
-from tool_schemas import returns_result
+from tooling.schemas import returns_result
 from api.state import _sanitize_control
 
 
@@ -28,34 +27,31 @@ def _call(name, index, arguments=None):
 @pytest.mark.parametrize("action", ["shell", "delete_message", "react", "unknown_action"])
 @pytest.mark.parametrize("ending", ["send_message", "no_response", "sleep"])
 @pytest.mark.parametrize("ending_first", [False, True])
-def test_actions_are_observed_before_a_terminal_reply(
+async def test_actions_are_observed_before_a_terminal_reply(
     monkeypatch, action, ending, ending_first
 ):
-    async def run():
-        executed = []
-        owner = SimpleNamespace(_control={}, tools={})
-        message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
+    executed = []
+    owner = SimpleNamespace(_control={}, tools={})
+    message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
 
-        async def execute(self, message, name, *_args, **_kwargs):
-            executed.append(name)
-            return f"Tool {name}: Error - operation failed"
+    async def execute(self, message, name, *_args, **_kwargs):
+        executed.append(name)
+        return f"Tool {name}: Error - operation failed"
 
-        monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
-        monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
-        names = [ending, action] if ending_first else [action, ending]
-        _, results = await MaxwellBot._process_native_tool_calls(
-            owner, message, "", [_call(n, i, {"finish": False}) if n == "react" else _call(n, i) for i, n in enumerate(names)]
-        )
-        assert executed == [action]
-        assert any(f"Tool {ending}: Deferred" in r for r in results)
-        assert _tool_results_need_followup(results)
-        # Every emitted call, including a deferred one, retains a matching
-        # tool message for native providers' next generation.
-        history = owner._last_native_followup_messages
-        ids = {m["tool_call_id"] for m in history if m["role"] == "tool"}
-        assert ids == {"call_0", "call_1"}
-
-    asyncio.run(run())
+    monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
+    monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
+    names = [ending, action] if ending_first else [action, ending]
+    _, results = await MaxwellBot._process_native_tool_calls(
+        owner, message, "", [_call(n, i, {"finish": False}) if n == "react" else _call(n, i) for i, n in enumerate(names)]
+    )
+    assert executed == [action]
+    assert any(f"Tool {ending}: Deferred" in r for r in results)
+    assert _tool_results_need_followup(results)
+    # Every emitted call, including a deferred one, retains a matching
+    # tool message for native providers' next generation.
+    history = owner._last_native_followup_messages
+    ids = {m["tool_call_id"] for m in history if m["role"] == "tool"}
+    assert ids == {"call_0", "call_1"}
 
 
 @pytest.mark.parametrize("tool_cls", [
@@ -75,25 +71,22 @@ def test_state_changes_return_confirmation_in_live_and_fallback_catalogs(tool_cl
 
 
 @pytest.mark.parametrize("following", ["no_response", "wait", "typing", "send_message"])
-def test_successful_sleep_ends_the_entire_batch(monkeypatch, following):
-    async def run():
-        executed = []
-        owner = SimpleNamespace(_control={}, tools={})
-        message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
+async def test_successful_sleep_ends_the_entire_batch(monkeypatch, following):
+    executed = []
+    owner = SimpleNamespace(_control={}, tools={})
+    message = SimpleNamespace(id=7, channel=SimpleNamespace(id=99), guild=None)
 
-        async def execute(self, message, name, *_args, **_kwargs):
-            executed.append(name)
-            return "Tool sleep: Sleeping for 5 minutes"
+    async def execute(self, message, name, *_args, **_kwargs):
+        executed.append(name)
+        return "Tool sleep: Sleeping for 5 minutes"
 
-        monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
-        monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
-        _, results = await MaxwellBot._process_native_tool_calls(
-            owner, message, "", [_call("sleep", 0), _call(following, 1)]
-        )
-        assert executed == ["sleep"]
-        assert "turn already ended" in results[-1]
-
-    asyncio.run(run())
+    monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
+    monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
+    _, results = await MaxwellBot._process_native_tool_calls(
+        owner, message, "", [_call("sleep", 0), _call(following, 1)]
+    )
+    assert executed == ["sleep"]
+    assert "turn already ended" in results[-1]
 
 
 @pytest.mark.parametrize("result", [

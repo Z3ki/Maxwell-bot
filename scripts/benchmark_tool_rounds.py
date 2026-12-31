@@ -50,7 +50,7 @@ async def report(MaxwellBot, bot, discord):
     from bot_parts.tool_hints import PLAYBACK, candidate
     from bot_parts.luna import Luna, MODEL
     from providers import OpenAICompatibleProvider
-    from tool_schemas import set_plugin_result_tools
+    from tooling.schemas import set_plugin_result_tools
 
     encoding = None
     if CACHE:

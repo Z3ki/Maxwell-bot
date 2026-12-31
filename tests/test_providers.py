@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from media_payloads import merge_followup_media
+from maxwell.discord.media_payloads import merge_followup_media
 
 from maxwell_core.providers.models import ProviderPolicy
 
@@ -843,20 +843,17 @@ def test_read_sse_preserves_gemini_thought_signature():
     assert call["function"]["name"] == "send_message"
 
 
-def test_generate_response_returns_native_tool_calls():
+async def test_generate_response_returns_native_tool_calls():
     """generate_response now supports native tool_calls instead of rejecting them."""
     provider = OpenAICompatibleProvider("http://example.test", "base-model", 10, 0.5)
     provider.available = True
     provider._session = FakeSession(FakeToolCallResponse())
 
-    async def run():
-        content = await provider.generate_response([{"role": "user", "content": "hi"}])
-        # Content may be empty when the model only emits tool_calls
-        assert content == ""
-        assert len(provider._last_tool_calls) == 1
-        assert provider._last_tool_calls[0]["id"] == "1"
-
-    asyncio.run(run())
+    content = await provider.generate_response([{"role": "user", "content": "hi"}])
+    # Content may be empty when the model only emits tool_calls
+    assert content == ""
+    assert len(provider._last_tool_calls) == 1
+    assert provider._last_tool_calls[0]["id"] == "1"
 
 
 def test_context_overflow_clamp_survives_retry():
@@ -1514,7 +1511,7 @@ def test_stream_options_rejected_is_learned_and_resent():
 
 
 @pytest.mark.parametrize("stream", [False, True])
-def test_provider_retains_request_local_cache_metrics_from_json_and_sse(stream):
+async def test_provider_retains_request_local_cache_metrics_from_json_and_sse(stream):
     class CacheResponse(FakeResponse):
         def __init__(self, cached):
             self.cached = cached
@@ -1537,18 +1534,15 @@ def test_provider_retains_request_local_cache_metrics_from_json_and_sse(stream):
     provider.available = True
     provider._session = FakeSequenceSession([CacheResponse(80), CacheResponse(0), CacheResponse(None)])
 
-    async def run():
-        results = [await provider.generate_response([{"role": "user", "content": "hi"}], stream=stream)
-                   for _ in range(3)]
-        assert [r.usage.get("cached_tokens") for r in results] == [80, 0, None]
-        assert [r.timing.get("cached_tokens") for r in results] == [80, 0, None]
-        assert all(r.usage["total_tokens"] == 105 for r in results)
-        assert results[0].usage["cache_write_tokens"] == 10
-        assert results[0].timing["cache_write_tokens"] == 10
-        assert "cached_tokens" not in provider._last_usage
-        assert "cached_tokens" not in provider._last_timing
-
-    asyncio.run(run())
+    results = [await provider.generate_response([{"role": "user", "content": "hi"}], stream=stream)
+               for _ in range(3)]
+    assert [r.usage.get("cached_tokens") for r in results] == [80, 0, None]
+    assert [r.timing.get("cached_tokens") for r in results] == [80, 0, None]
+    assert all(r.usage["total_tokens"] == 105 for r in results)
+    assert results[0].usage["cache_write_tokens"] == 10
+    assert results[0].timing["cache_write_tokens"] == 10
+    assert "cached_tokens" not in provider._last_usage
+    assert "cached_tokens" not in provider._last_timing
 
 
 def test_chat_payload_omits_temperature():
@@ -1884,76 +1878,70 @@ def test_audio_is_not_attached_when_disabled():
     assert content == "listen to this"
 
 
-def test_fragmented_byok_json_preserves_usage_and_cost():
+async def test_fragmented_byok_json_preserves_usage_and_cost():
     """HTTP chunks are not complete JSON documents."""
     from aiohttp import web
 
-    async def run():
-        async def handler(request):
-            response = web.StreamResponse(
-                headers={"Content-Type": "application/json"}
-            )
-            await response.prepare(request)
-            await response.write(b'{"choices":')
-            await asyncio.sleep(0.01)
-            await response.write(
-                b'[{"message":{"content":"complete reply"}}],'
-                b'"usage":{"prompt_tokens":3,"completion_tokens":2,'
-                b'"total_tokens":5,"cost":0.002}}'
-            )
-            await response.write_eof()
-            return response
-
-        app = web.Application()
-        app.router.add_post("/v1/chat/completions", handler)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, "127.0.0.1", 0)
-        await site.start()
-        port = site._server.sockets[0].getsockname()[1]
-        provider = OpenAICompatibleProvider(
-            f"http://127.0.0.1:{port}/v1", "model", 10, 0.5,
-            retry_attempts=1, empty_response_retries=0,
-            policy=ProviderPolicy(sensitive_credentials=True),
+    async def handler(request):
+        response = web.StreamResponse(
+            headers={"Content-Type": "application/json"}
         )
-        provider.available = True
-        try:
-            result = await provider.generate_response(
-                [{"role": "user", "content": "hello"}]
-            )
-            assert result == "complete reply"
-            assert result.usage == {
-                "prompt_tokens": 3, "completion_tokens": 2,
-                "total_tokens": 5, "cost_usd": 0.002,
-            }
-        finally:
-            await provider.close()
-            await runner.cleanup()
+        await response.prepare(request)
+        await response.write(b'{"choices":')
+        await asyncio.sleep(0.01)
+        await response.write(
+            b'[{"message":{"content":"complete reply"}}],'
+            b'"usage":{"prompt_tokens":3,"completion_tokens":2,'
+            b'"total_tokens":5,"cost":0.002}}'
+        )
+        await response.write_eof()
+        return response
 
-    asyncio.run(run())
+    app = web.Application()
+    app.router.add_post("/v1/chat/completions", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    provider = OpenAICompatibleProvider(
+        f"http://127.0.0.1:{port}/v1", "model", 10, 0.5,
+        retry_attempts=1, empty_response_retries=0,
+        policy=ProviderPolicy(sensitive_credentials=True),
+    )
+    provider.available = True
+    try:
+        result = await provider.generate_response(
+            [{"role": "user", "content": "hello"}]
+        )
+        assert result == "complete reply"
+        assert result.usage == {
+            "prompt_tokens": 3, "completion_tokens": 2,
+            "total_tokens": 5, "cost_usd": 0.002,
+        }
+    finally:
+        await provider.close()
+        await runner.cleanup()
 
 
 @pytest.mark.parametrize("extra_bytes", [0, 1])
-def test_bounded_json_response_enforces_exact_byte_boundary(extra_bytes):
+async def test_bounded_json_response_enforces_exact_byte_boundary(extra_bytes):
     from types import SimpleNamespace
     from providers import _read_json_response_limited
 
     body = b'{"content":"complete"}'
 
-    async def run():
-        content = asyncio.StreamReader()
-        content.feed_data(body + b" " * extra_bytes)
-        content.feed_eof()
-        response = SimpleNamespace(content=content, charset="utf-8")
-        if extra_bytes:
-            with pytest.raises(RuntimeError, match="size limit"):
-                await _read_json_response_limited(response, len(body))
-        else:
-            assert await _read_json_response_limited(response, len(body)) == {
-                "content": "complete"
-            }
-
-    asyncio.run(run())
+    content = asyncio.StreamReader()
+    content.feed_data(body + b" " * extra_bytes)
+    content.feed_eof()
+    response = SimpleNamespace(content=content, charset="utf-8")
+    if extra_bytes:
+        with pytest.raises(RuntimeError, match="size limit"):
+            await _read_json_response_limited(response, len(body))
+    else:
+        assert await _read_json_response_limited(response, len(body)) == {
+            "content": "complete"
+        }
 
 
 @pytest.mark.parametrize(
@@ -1966,7 +1954,7 @@ def test_bounded_json_response_enforces_exact_byte_boundary(extra_bytes):
         'data: {"choices":[null]}\n\ndata: [DONE]\n\n',
     ],
 )
-def test_sse_failed_stream_never_returns_partial_tool_calls(tail):
+async def test_sse_failed_stream_never_returns_partial_tool_calls(tail):
     from types import SimpleNamespace
     from providers import _read_sse_response
 
@@ -1985,11 +1973,8 @@ def test_sse_failed_stream_never_returns_partial_tool_calls(tail):
     blob = f"data: {json.dumps(frame)}\n\n{tail}".encode()
     response = SimpleNamespace(content=_FakeAsyncStream([blob]))
 
-    async def run():
-        with pytest.raises((RuntimeError, TypeError)):
-            await _read_sse_response(response)
-
-    asyncio.run(run())
+    with pytest.raises((RuntimeError, TypeError)):
+        await _read_sse_response(response)
 
 
 def test_sse_finished_response_can_end_without_done_sentinel():

@@ -329,7 +329,7 @@ installing it in a shell sandbox does not change the bot's Python environment.
 
 ## Runtime controls
 
-Defaults live in `control_defaults.py`. `bot_control.json` overrides them at runtime.
+Defaults live in `maxwell/control_defaults.py`. `bot_control.json` overrides them at runtime.
 
 Live replies have no bot-wide request, inference, or provider connection cap,
 including primary and fallback models. Independent channels and servers start
@@ -382,7 +382,7 @@ Task workers are enabled by default and `subagents_require_premium` defaults to
 false. Schedules and storage remain plan-gated. Worker selection and timeout
 settings are described in [PROVIDERS.md](PROVIDERS.md#independent-subagent-provider).
 
-The authoritative set and valid ranges are in `control_defaults.py` and `api.state._sanitize_control`. Prefer the authenticated operator API or `/maintenance` to editing `bot_control.json` while Maxwell is running. The optional user dashboard uses Discord OAuth; see [DASHBOARD.md](DASHBOARD.md).
+The authoritative set and valid ranges are in `maxwell/control_defaults.py` and `api.state._sanitize_control`. Prefer the authenticated operator API or `/maintenance` to editing `bot_control.json` while Maxwell is running. The optional user dashboard uses Discord OAuth; see [DASHBOARD.md](DASHBOARD.md).
 
 ## Prompt size and provider caching
 
@@ -429,7 +429,7 @@ the turn budget does not make blocked sandbox destinations reachable.
 
 ## Conversation history
 
-`conversation_memory.py` stores scoped recent messages in SQLite without an embedding endpoint, vector search, graph retrieval, local model, or recovery worker. The existing `maxwell_rag.db` filename and schema are retained so upgrades preserve conversation history and archived facts. Archived vectors remain on disk for export and are never loaded into live prompts.
+`maxwell/conversation_memory.py` stores scoped recent messages in SQLite without an embedding endpoint, vector search, graph retrieval, local model, or recovery worker. The existing `maxwell_rag.db` filename and schema are retained so upgrades preserve conversation history and archived facts. Archived vectors remain on disk for export and are never loaded into live prompts.
 
 `ENABLE_RAG` and legacy retrieval controls cannot enable RAG. NumPy is no longer a runtime dependency. The old vector modules and their fixtures were deleted; nothing reads embedding settings anymore. `doctor.py --probe` checks chat endpoints.
 

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import control_defaults as cd
-from control_defaults import (
+from maxwell import control_defaults as cd
+from maxwell.control_defaults import (
     DEAD_CONTROL_KEYS,
     DEFAULT_CONTROL,
     GUILD_CAPABILITIES,

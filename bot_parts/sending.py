@@ -1,23 +1,18 @@
-"""Outgoing message splitting, slowmode handling and send bookkeeping.
+"""Outgoing message splitting, slowmode handling and send bookkeeping."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import re
+import time
 
-from bot_common import (
-    MaxwellBot,
-    _current_inbound,
-    _current_inbound_effects,
-    _is_unknown_reference_error,
-    asyncio,
-    discord,
-    logger,
-    re,
-    time,
-    typing_suspend,
+import discord
+
+from bot_parts.common import (
+    MaxwellBot, _current_inbound, _current_inbound_effects, _is_unknown_reference_error,
+    logger, typing_suspend,
 )
 
 
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 
 
 class SendingMixin:
@@ -169,12 +164,9 @@ class SendingMixin:
             state = _current_inbound_effects.get()
             if state is not None:
                 state["send_attempted"] = True
-        # Never forward a second `content`/`file` into discord.py — send()
-        # takes those as keywords, and a leaked kwarg becomes
-        # "got multiple values for keyword argument 'content'".
-        kwargs.pop("content", None)
-        kwargs.pop("file", None)
-        stickers = kwargs.pop("stickers", None)
+        kwargs.update(content=content, file=file)
+        if not kwargs.get("stickers"):
+            kwargs.pop("stickers", None)
         # A YouTube unfurl can replace the live message with a data snapshot
         # that has no reply(). The answer still has to land in the channel.
         if reply_to is not None and not callable(getattr(reply_to, "reply", None)):
@@ -198,80 +190,35 @@ class SendingMixin:
         # expiry window after he has already answered.
         await typing_suspend(self, channel)
         if reply_to is not None:
-            # Catch Forbidden (no perms) and every flavour of "the parent
-            # message is gone" so the response still reaches the user.
             try:
-                if stickers:
-                    sent = await reply_to.reply(
-                        content=content, file=file, stickers=stickers, **kwargs
-                    )
-                else:
-                    sent = await reply_to.reply(content=content, file=file, **kwargs)
+                sent = await reply_to.reply(**kwargs)
             except discord.Forbidden:
-                kwargs.pop("mention_author", None)
-                kwargs["allowed_mentions"] = discord.AllowedMentions.none()
                 logger.warning(
                     "reply failed (forbidden) in channel %s; falling back to send",
                     getattr(channel, "id", "?"),
                 )
-                try:
-                    if stickers:
-                        sent = await channel.send(
-                            content=content, file=file, stickers=stickers, **kwargs
-                        )
-                    else:
-                        sent = await channel.send(content=content, file=file, **kwargs)
-                except (discord.Forbidden, discord.NotFound) as exc:
-                    logger.warning(
-                        "fallback send failed (%s) in channel %s",
-                        exc.__class__.__name__,
-                        getattr(channel, "id", "?"),
-                    )
-                    return None
-                return await MaxwellBot._finish_send(self, channel, request, sent)
             except (discord.NotFound, discord.HTTPException) as exc:
-                # A deleted parent does NOT come back as a 404. Discord
-                # answers the send with 400 "Invalid Form Body / In
-                # message_reference: Unknown message" (error code 50035),
-                # which discord.py raises as a plain HTTPException — so the
-                # old NotFound-only handler never fired and the whole turn
-                # died with an unhandled exception (pm2 bot-error.log
-                # 2026-07-21 12:47 and 2026-07-23 09:24). Anything else keeps
-                # propagating; only the unknown-reference case is swallowed.
+                # A deleted parent can also surface as HTTP 400, code 50035.
                 if not _is_unknown_reference_error(exc):
                     raise
-                kwargs["allowed_mentions"] = discord.AllowedMentions.none()
-                kwargs.pop("mention_author", None)
                 logger.warning(
                     "reply parent is gone (%s), falling back to channel.send in channel %s",
                     getattr(exc, "code", None) or exc.__class__.__name__,
                     getattr(channel, "id", "?"),
                 )
-                try:
-                    if stickers:
-                        sent = await channel.send(
-                            content=content, file=file, stickers=stickers, **kwargs
-                        )
-                    else:
-                        sent = await channel.send(content=content, file=file, **kwargs)
-                except (discord.Forbidden, discord.NotFound) as exc:
-                    logger.warning(
-                        "fallback send failed (%s) in channel %s",
-                        exc.__class__.__name__,
-                        getattr(channel, "id", "?"),
-                    )
-                    return None
-            return await MaxwellBot._finish_send(self, channel, request, sent)
-        try:
-            if stickers:
-                sent = await channel.send(
-                    content=content, file=file, stickers=stickers, **kwargs
-                )
             else:
-                sent = await channel.send(content=content, file=file, **kwargs)
+                return await MaxwellBot._finish_send(self, channel, request, sent)
+
+            # Retrying without a reference must never ping the original author.
+            kwargs.pop("mention_author", None)
+            kwargs["allowed_mentions"] = discord.AllowedMentions.none()
+
+        try:
+            sent = await channel.send(**kwargs)
         except (discord.Forbidden, discord.NotFound) as exc:
             logger.warning(
-                "send failed (%s) in channel %s",
+                "%ssend failed (%s) in channel %s",
+                "fallback " if reply_to is not None else "",
                 exc.__class__.__name__,
                 getattr(channel, "id", "?"),
             )

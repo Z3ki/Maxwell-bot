@@ -11,8 +11,8 @@ from typing import Any
 
 import discord
 
-import user_install as ui
-from control_defaults import GUILD_CAPABILITIES
+from maxwell.discord import user_install as ui
+from maxwell.control_defaults import GUILD_CAPABILITIES
 from .config_ui import _acknowledge, _config_action, _edit_panel, _send
 from . import config_connections as connections
 
@@ -277,7 +277,7 @@ def _choice_description(key: str, value: str) -> str | None:
 
 
 def _privacy_policy_url(bot: Any) -> str:
-    from privacy import policy_urls
+    from maxwell.privacy import policy_urls
     return policy_urls(getattr(bot, "config", None)).get("privacy", "")
 
 
@@ -1005,7 +1005,7 @@ class _ConfigPanel(discord.ui.View):
         )[:1900]
 
     async def _forget_stored_content(self) -> str:
-        from conversation_memory import forget_author
+        from maxwell.conversation_memory import forget_author
 
         try:
             await forget_author(getattr(self.bot, "memory", None), self.user_id)

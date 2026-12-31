@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from discord_expressions import cannot_send, mark_send_unavailable
+from maxwell.discord.expressions import cannot_send, mark_send_unavailable
 
 
 @pytest.mark.parametrize("transport", ["user_install", "webhook"])

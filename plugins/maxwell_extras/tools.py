@@ -26,9 +26,9 @@ from urllib.parse import urlparse
 import aiohttp
 import discord
 
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 from utils import actor_is_admin
-from tools import Tool
+from tools import DescribedTool, ResultTool
 from maxwell_core.memory.scope import MemoryRequester
 from maxwell_core.transport.channel_policy import channel_policy_reason
 
@@ -98,7 +98,7 @@ class ReminderStore:
     def _add_sync(self, owner_id, channel_id, text, due_at, started_at):
         from utils import FileLock
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, owner_id, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new reminder request")
             rows = self._read_sync()
@@ -111,7 +111,7 @@ class ReminderStore:
             return dict(row)
 
     async def add(self, *, owner_id, channel_id, text, due_at):
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         started_at = request_started_at()
         async with self._lock:
             return await asyncio.to_thread(self._add_sync, owner_id, channel_id, text, due_at, started_at)
@@ -143,8 +143,7 @@ class ReminderStore:
         return [dict(row) for row in rows if float(row.get("due_at") or 0) <= cutoff]
 
 
-class ReminderTool(Tool):
-    returns_result = True
+class ReminderTool(ResultTool):
 
     def __init__(self, bot: Any, store: ReminderStore):
         self.bot = bot
@@ -153,12 +152,11 @@ class ReminderTool(Tool):
     def get_name(self) -> str:
         return "reminder"
 
-    def get_description(self) -> str:
-        return (
-            "Create/list/cancel persistent reminders. Reminders survive restarts and "
-            "are delivered back to the Discord channel. Params: action=create|list|cancel; "
-            "text; delay_seconds or at_iso; reminder_id for cancel."
-        )
+    description = (
+        "Create/list/cancel persistent reminders. Reminders survive restarts and are "
+        "delivered back to the Discord channel. Params: action=create|list|cancel; "
+        "text; delay_seconds or at_iso; reminder_id for cancel."
+    )
 
     def get_parameters(self) -> dict:
         return {
@@ -361,13 +359,12 @@ async def deliver_due_reminders(bot: Any, store: ReminderStore) -> None:
         await store.remove(rid)
 
 
-class SendRichMessageTool(Tool):
+class SendRichMessageTool(DescribedTool):
     """Send Discord embeds or Components V2 layouts."""
 
     # This is a reply, same as send_message. It used to be a "[returns
     # nothing]" side tool, so the model treated it as decoration, never called
     # it, and the dispatcher skipped it whenever it followed a send_message.
-    returns_result = False
     ends_turn = True
     produces_visible_output = True
 
@@ -377,14 +374,15 @@ class SendRichMessageTool(Tool):
     def get_name(self) -> str:
         return "send_rich_message"
 
-    def get_description(self) -> str:
-        return (
-            "Reply with a Discord embed instead of send_message for structured comparisons/specs "
-            "(fields replace tables; inline fields sit side by side), steps, rankings, status/results, "
-            "hosted links (buttons) or images (image_url). Use send_message for chat, jokes and short "
-            "answers; a batch may contain both, e.g. a short line and card. Title or description is "
-            "required; description supports Discord markdown. Falls back to plain text if embeds are forbidden."
-        )
+    description = (
+        "Reply with a Discord embed instead of send_message for structured "
+        "comparisons/specs (fields replace tables; inline fields sit side by side), "
+        "steps, rankings, status/results, hosted links (buttons) or images "
+        "(image_url). Use send_message for chat, jokes and short answers; a batch may "
+        "contain both, e.g. a short line and card. Title or description is required; "
+        "description supports Discord markdown. Falls back to plain text if embeds are "
+        "forbidden."
+    )
 
     def get_parameters(self) -> dict:
         return {
@@ -590,7 +588,7 @@ class SendRichMessageTool(Tool):
         The channel adapter still reports the real channel's permissions so
         server tools can see them. This send does not use those permissions.
         """
-        from user_install import UserInstallChannelAdapter
+        from maxwell.discord.user_install import UserInstallChannelAdapter
 
         return isinstance(getattr(message, "channel", None), UserInstallChannelAdapter)
 
@@ -773,8 +771,7 @@ class SendRichMessageTool(Tool):
         return "Sent rich embed message."
 
 
-class RecallCrossServerMemoryTool(Tool):
-    returns_result = True
+class RecallCrossServerMemoryTool(ResultTool):
 
     def __init__(self, bot: Any):
         self.bot = bot
@@ -782,13 +779,12 @@ class RecallCrossServerMemoryTool(Tool):
     def get_name(self) -> str:
         return "recall_cross_server_memory"
 
-    def get_description(self) -> str:
-        return (
-            "Search memories explicitly instead of adding more history to every response. "
-            "The self scope uses only memories visible in this message's context. Maxwell "
-            "admins may request global scope, which searches only operator-approved public "
-            "facts and never exposes server conversations or private user memories."
-        )
+    description = (
+        "Search memories explicitly instead of adding more history to every response. "
+        "The self scope uses only memories visible in this message's context. Maxwell "
+        "admins may request global scope, which searches only operator-approved public "
+        "facts and never exposes server conversations or private user memories."
+    )
 
     def get_parameters(self) -> dict:
         return {
@@ -983,8 +979,7 @@ async def _normalize_audio_to_wav(data: bytes) -> bytes | None:
     return stdout[:3_600_000]
 
 
-class InspectMediaUrlTool(Tool):
-    returns_result = True
+class InspectMediaUrlTool(ResultTool):
 
     def __init__(self, bot: Any):
         self.bot = bot
@@ -992,12 +987,11 @@ class InspectMediaUrlTool(Tool):
     def get_name(self) -> str:
         return "inspect_media_url"
 
-    def get_description(self) -> str:
-        return (
-            "Inspect an image, video, GIF, or audio URL and return the media to the LLM. "
-            "Images delegate to see_image, videos to see_video, and direct audio is safely "
-            "downloaded and normalized to WAV. This does not post the media back to chat."
-        )
+    description = (
+        "Inspect an image, video, GIF, or audio URL and return the media to the LLM. "
+        "Images delegate to see_image, videos to see_video, and direct audio is safely "
+        "downloaded and normalized to WAV. This does not post the media back to chat."
+    )
 
     def get_parameters(self) -> dict:
         return {

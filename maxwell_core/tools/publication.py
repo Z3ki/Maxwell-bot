@@ -67,7 +67,7 @@ class _PublicationState:
 
 
 def publish_plugin_tools(owner: Any, specs: Iterable[ToolSpec]) -> None:
-    import tool_schemas
+    from tooling import schemas as tool_schemas
 
     state = getattr(tool_schemas, "_maxwell_plugin_publications", None)
     if state is None or state.parameters is not tool_schemas.TOOL_PARAMETERS:

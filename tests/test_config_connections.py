@@ -509,7 +509,7 @@ def test_bot_controls_do_not_advertise_retired_message_limits(setup):
 
 
 def test_owner_can_grant_and_revoke_any_user_premium_privately(setup):
-    from message_quota import MessageQuota
+    from maxwell.usage.message_quota import MessageQuota
     from plugins.maxwell_extras.premium_ui import PremiumGrantButton, PremiumGrantModal
     panel, bot, _, _ = setup
     bot._message_quota = MessageQuota(bot._user_preferences.path.parent / "quota.sqlite3")
@@ -569,7 +569,7 @@ def test_reply_limit_modal_round_trips_deadlines_and_reasoning_effort(setup):
 
 
 def test_custom_agent_private_modal_saves_permissions_and_deletes_without_premium(setup):
-    from message_quota import MessageQuota
+    from maxwell.usage.message_quota import MessageQuota
     from plugins.maxwell_extras.task_agents import TaskAgentStore
     from plugins.maxwell_extras.task_agents_ui import AgentProfileModal
     panel, bot, _, _ = setup

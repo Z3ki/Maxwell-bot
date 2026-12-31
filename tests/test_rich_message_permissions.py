@@ -10,7 +10,7 @@ import discord
 import pytest
 
 from plugins.maxwell_extras.tools import SendRichMessageTool
-from user_install import UserInstallChannelAdapter, UserInstallSession
+from maxwell.discord.user_install import UserInstallChannelAdapter, UserInstallSession
 
 
 def _http_error(cls=discord.Forbidden, *, status=403, code=50013):

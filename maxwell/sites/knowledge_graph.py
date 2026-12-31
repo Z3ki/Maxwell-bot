@@ -822,7 +822,7 @@ def graph_from_bot(bot: Any) -> KnowledgeGraph | None:
 
 
 def graph_enabled(bot: Any) -> bool:
-    from control_defaults import parse_bool
+    from maxwell.control_defaults import parse_bool
 
     control = getattr(bot, "_control", None) or {}
     return parse_bool(control.get("knowledge_graph_enabled", True), True)
@@ -849,7 +849,7 @@ def refresh_site(bot: Any, slug: str) -> str:
     url = f"{public_base}/bot/{slug}/" if public_base else f"/bot/{slug}/"
     code_dir = None
     try:
-        import site_server
+        from maxwell.sites import server as site_server
 
         candidate = site_server.code_dir(data_dir, slug)
         if candidate.is_dir():

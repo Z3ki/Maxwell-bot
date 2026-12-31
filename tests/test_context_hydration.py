@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from bot import MaxwellBot
-from context_hydration import (
+from maxwell.discord.context_hydration import (
     hydrate_turn_context,
     hydration_value,
     is_pointer_only,
@@ -271,35 +271,33 @@ def test_live_prompt_includes_hydrated_context():
     assert "hello from above" in content
 
 
-def test_pointer_uses_scoped_stored_history_when_discord_history_is_unavailable(tmp_path):
-    from conversation_memory import ConversationMemoryManager
+async def test_pointer_uses_scoped_stored_history_when_discord_history_is_unavailable(tmp_path):
+    from maxwell.conversation_memory import ConversationMemoryManager
 
-    async def scenario():
-        memory = ConversationMemoryManager(str(tmp_path))
-        memory.preferences.set_default("8", "tracking", "on")
-        try:
-            await memory.add_to_channel_memory("42", {
-                "message_id": "3", "guild_id": "30", "author": "Ada", "author_id": "8",
-                "content": "the earlier message in this channel",
-            })
-            await memory.add_to_channel_memory("42", {
-                "message_id": "4", "guild_id": "31", "author_id": "9",
-                "content": "private other guild must not hydrate",
-            })
-            message = SimpleNamespace(
-                id=9, content="^", author=_author("Sam", 4),
-                channel=SimpleNamespace(
-                    id=42, permissions_for=lambda _requester: SimpleNamespace(
-                        view_channel=True, read_message_history=True
-                    )
-                ), guild=SimpleNamespace(id=30), reference=None,
-                attachments=[], embeds=[], stickers=[], mentions=[],
-            )
-            bot = SimpleNamespace(user=SimpleNamespace(id=1), memory=memory)
-            await hydrate_turn_context(bot, message)
-            assert message.hydrated_target_id == "3"
-            assert "earlier message in this channel" in message.hydrated_context
-            assert "private other guild" not in message.hydrated_context
-        finally:
-            await memory.flush()
-    asyncio.run(scenario())
+    memory = ConversationMemoryManager(str(tmp_path))
+    memory.preferences.set_default("8", "tracking", "on")
+    try:
+        await memory.add_to_channel_memory("42", {
+            "message_id": "3", "guild_id": "30", "author": "Ada", "author_id": "8",
+            "content": "the earlier message in this channel",
+        })
+        await memory.add_to_channel_memory("42", {
+            "message_id": "4", "guild_id": "31", "author_id": "9",
+            "content": "private other guild must not hydrate",
+        })
+        message = SimpleNamespace(
+            id=9, content="^", author=_author("Sam", 4),
+            channel=SimpleNamespace(
+                id=42, permissions_for=lambda _requester: SimpleNamespace(
+                    view_channel=True, read_message_history=True
+                )
+            ), guild=SimpleNamespace(id=30), reference=None,
+            attachments=[], embeds=[], stickers=[], mentions=[],
+        )
+        bot = SimpleNamespace(user=SimpleNamespace(id=1), memory=memory)
+        await hydrate_turn_context(bot, message)
+        assert message.hydrated_target_id == "3"
+        assert "earlier message in this channel" in message.hydrated_context
+        assert "private other guild" not in message.hydrated_context
+    finally:
+        await memory.flush()

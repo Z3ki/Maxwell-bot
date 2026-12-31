@@ -1,6 +1,6 @@
 """Tests for the chess engine + manager (no Discord needed).
 
-Covers the pure logic in ``chess_game.py``: board rendering, the move search,
+Covers the pure logic in ``tooling/chess_game.py``: board rendering, the move search,
 the opening book, SAN/UCI parsing, and the one-game-per-channel, one-player
 focus rule. The Discord-facing ``chess_*`` tools are thin wrappers on top and
 are exercised in the live bot.
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import chess
 import pytest
 
-import chess_game as cg
+from tooling import chess_game as cg
 
 
 @pytest.fixture

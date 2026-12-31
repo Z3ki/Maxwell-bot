@@ -1,6 +1,6 @@
 import pytest
 
-from response_guard import (
+from maxwell.discord.response_guard import (
     break_echo_loop,
     repetition_ratio,
     sanitize_transcript,

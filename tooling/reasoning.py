@@ -11,7 +11,7 @@ owns that half of the contract:
   dashboard JSON. Both dispatch paths (native + XML) funnel through it. Stop
   adding new places to write `llm_traces.json` — there is one.
 
-Schemas, the result contract, and the tool catalog live in tool_schemas.py.
+Schemas, the result contract, and the tool catalog live in tooling/schemas.py.
 """
 
 from __future__ import annotations
@@ -126,7 +126,7 @@ def _summarize_params(params: dict[str, Any]) -> dict[str, Any]:
             out[k] = f"[{len(v)} keys]"
         else:
             out[k] = v
-    from diagnostics_safety import sanitize_tool_args
+    from maxwell.diagnostics_safety import sanitize_tool_args
 
     return sanitize_tool_args(out)
 

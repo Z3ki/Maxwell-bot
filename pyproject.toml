@@ -67,13 +67,10 @@ ignore = [
 # and loop-built history rows are easier to audit than the micro-optimized form.
 "plugins/maxwell_extras/user_install_features.py" = ["C416"]
 "plugins/maxwell_extras/workbench_v2.py" = ["PERF401"]
-# Mechanical split of bot_tools.py binds helper globals by name.
-"plugins/**/impl.py" = ["F401", "F403", "F405", "F821"]
-# Mechanical split of bot.py: mixins bind shared globals via dir() loop and
-# bot.py re-exports bot_common for backwards-compatible `from bot import X`.
+# Compatibility exports for bot.py, bot_tools.py and existing plugins.
 "bot.py" = ["F401", "F403", "F405"]
-"bot_common.py" = ["F401"]
-"tooling/helpers.py" = ["F401", "F811"]
+"bot_parts/common.py" = ["F401"]
+"tooling/helpers.py" = ["F401"]
 "bot_tools.py" = ["F401", "F403"]
 
 [tool.ruff.lint.flake8-bugbear]
@@ -90,16 +87,15 @@ files = [
     "maxwell_core",
     "message_pipeline.py",
     "concurrency_safety.py",
-    "control_defaults.py",
+    "maxwell/control_defaults.py",
     "config.py",
-    "tool_registry.py",
-    "response_guard.py",
-    "message_quota.py",
-    "context_budget.py",
-    "provider_limits.py",
-    "premium_access.py",
-    "privacy.py",
-    "identity.py",
+    "tooling/reasoning.py",
+    "maxwell/discord/response_guard.py",
+    "maxwell/usage/message_quota.py",
+    "maxwell/provider_limits.py",
+    "maxwell/premium_access.py",
+    "maxwell/privacy.py",
+    "maxwell/identity.py",
     "plugins/maxwell_extras/style_freedom.py",
 ]
 follow_imports = "silent"
@@ -145,8 +141,8 @@ omit = [
     "tests/*",
     ".venv/*",
     "venv/*",
-    # Manual live-API harness, never imported by the runtime.
-    "deep_test_harness.py",
+    # Offline smoke checks run separately from the application.
+    "scripts/deep_test_harness.py",
 ]
 
 [tool.coverage.report]

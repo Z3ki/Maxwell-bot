@@ -1,7 +1,7 @@
 """Compatibility entry point for removing the retired automatic embed wrapper."""
 from typing import Any
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 
 def install_maxwell_embed_output(bot: Any) -> None:

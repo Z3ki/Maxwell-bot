@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from jsonschema import validate, ValidationError
 
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from plugins.maxwell_extras import command_suite
 from plugins.maxwell_extras.byok import CredentialVault
 from plugins.maxwell_extras.config_tools import (
@@ -465,7 +465,7 @@ def test_slash_button_is_ephemeral_and_does_not_claim_a_saved_key(tmp_path):
     assert result["button_sent"] and "saved" not in result
 
 
-def test_open_server_button_rechecks_permissions_and_context(tmp_path):
+async def test_open_server_button_rechecks_permissions_and_context(tmp_path):
     bot = fixture_bot(tmp_path)
     msg = message(manager=True)
     sent = []
@@ -475,23 +475,20 @@ def test_open_server_button_rechecks_permissions_and_context(tmp_path):
 
     msg.channel = SimpleNamespace(send=send)
 
-    async def journey():
-        assert json.loads(
-            await OpenConfigurationTool(bot).execute(
-                msg, scope="server", setting="progress"
-            )
-        )["button_sent"]
-        button = sent[0]["view"].children[0]
-        wrong = interaction(guild=SimpleNamespace(id=20))
-        await button.callback(wrong)
-        assert wrong.response.sent and not wrong.edits
-        msg.author.guild_permissions.manage_guild = False
-        click = interaction(guild=msg.guild)
-        await button.callback(click)
-        assert "Manage Server" in click.response.sent[0]["content"]
-        assert not click.edits
-
-    asyncio.run(journey())
+    assert json.loads(
+        await OpenConfigurationTool(bot).execute(
+            msg, scope="server", setting="progress"
+        )
+    )["button_sent"]
+    button = sent[0]["view"].children[0]
+    wrong = interaction(guild=SimpleNamespace(id=20))
+    await button.callback(wrong)
+    assert wrong.response.sent and not wrong.edits
+    msg.author.guild_permissions.manage_guild = False
+    click = interaction(guild=msg.guild)
+    await button.callback(click)
+    assert "Manage Server" in click.response.sent[0]["content"]
+    assert not click.edits
 
 
 def test_schemas_reject_arbitrary_targets_and_credentials(tmp_path):

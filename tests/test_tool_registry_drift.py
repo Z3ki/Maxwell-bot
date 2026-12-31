@@ -4,9 +4,9 @@ Plugin parameter schemas come from get_parameters() at runtime; a second
 hardcoded schema-exception list is not a valid consumer contract.
 """
 
-from control_defaults import KNOWN_TOOLS
+from maxwell.control_defaults import KNOWN_TOOLS
 from maxwell_core.plugins.catalog import discover_tool_names
-from tool_schemas import (
+from tooling.schemas import (
     RESULT_TOOL_NAMES,
     TURN_ENDING_TOOL_NAMES,
 )

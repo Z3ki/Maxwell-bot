@@ -10,7 +10,7 @@ import pytest
 from bot import MaxwellBot
 
 from bot_tools import FetchUrlTool, SeeVideoTool
-from tool_schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
+from tooling.schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
 
 
 def _message():
@@ -55,7 +55,7 @@ def test_fetch_url_rejects_audio_payload_as_text(monkeypatch):
         assert timeout == 12.0
         return "https://cdn.example/clip.mp3", "audio/mpeg", b"\xff\xfe\x00\x01"
 
-    monkeypatch.setattr("bot_tools._fetch_public_url", fetch)
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
     off = SimpleNamespace(mark_message_tainted=lambda *_args: None)
     off_result = asyncio.run(
         FetchUrlTool(off).execute(_message(), url="https://cdn.example/clip.mp3")

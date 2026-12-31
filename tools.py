@@ -42,7 +42,7 @@ class Tool(ABC):
         if isinstance(declared, dict) and declared.get("type") == "object":
             return declared
         try:
-            from tool_schemas import TOOL_PARAMETERS
+            from tooling.schemas import TOOL_PARAMETERS
 
             schema = TOOL_PARAMETERS.get(self.get_name())
             if isinstance(schema, dict):
@@ -79,3 +79,18 @@ class Tool(ABC):
         progress = self._get_channel_progress(message)
         if progress is not None:
             progress.notify_streaming()
+
+
+class DescribedTool(Tool):
+    """A tool with a fixed description, declared alongside its other metadata."""
+
+    description: ClassVar[str]
+
+    def get_description(self) -> str:
+        return self.description
+
+
+class ResultTool(DescribedTool):
+    """A statically described tool that returns output for the model."""
+
+    returns_result = True

@@ -13,7 +13,7 @@ from plugins.maxwell_extras.admin_commands import (
     _set_control,
 )
 from plugins.maxwell_extras.admin_commands import install_admin_commands
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 
 def test_admin_surface_splits_diagnostics_from_maintenance_and_removes_owner_command():
@@ -125,20 +125,18 @@ def test_legacy_admin_commands_are_removed_from_sync_surface(monkeypatch):
     assert any(name == "admin_commands" for _priority, name, _fn in ui._INTERACTION_HANDLERS)
 
 
-def test_stats_requires_configured_owner(tmp_path):
+async def test_stats_requires_configured_owner(tmp_path):
     from plugins.maxwell_extras.admin_commands import handle_admin_interaction
 
-    async def run():
-        sent = []
-        async def send_message(**kwargs):
-            sent.append(kwargs)
-        bot = SimpleNamespace(config=SimpleNamespace(MAXWELL_OWNER_IDS=("123",), DATA_DIR=tmp_path))
-        response = SimpleNamespace(send_message=send_message, is_done=lambda: False)
-        interaction = SimpleNamespace(data={"name": "stats"}, user=SimpleNamespace(id=456), response=response)
-        assert await handle_admin_interaction(bot, interaction)
-        assert "restricted" in sent[-1]["content"]
-        interaction.user.id = 123
-        assert await handle_admin_interaction(bot, interaction)
-        assert sent[-1]["ephemeral"]
-        assert sent[-1]["file"].filename == "maxwell-stats.json"
-    asyncio.run(run())
+    sent = []
+    async def send_message(**kwargs):
+        sent.append(kwargs)
+    bot = SimpleNamespace(config=SimpleNamespace(MAXWELL_OWNER_IDS=("123",), DATA_DIR=tmp_path))
+    response = SimpleNamespace(send_message=send_message, is_done=lambda: False)
+    interaction = SimpleNamespace(data={"name": "stats"}, user=SimpleNamespace(id=456), response=response)
+    assert await handle_admin_interaction(bot, interaction)
+    assert "restricted" in sent[-1]["content"]
+    interaction.user.id = 123
+    assert await handle_admin_interaction(bot, interaction)
+    assert sent[-1]["ephemeral"]
+    assert sent[-1]["file"].filename == "maxwell-stats.json"

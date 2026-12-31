@@ -85,7 +85,7 @@ refuse startup rather than being skipped.
 ## Scoped one-way configuration snapshots
 
 Run the exporter from the reviewed **primary checkout**, using its shared
-`control_defaults.py` (not a copy of the isolated standby artifact):
+`maxwell/control_defaults.py` (not a copy of the isolated standby artifact):
 
 `python -m standby.sync export --input data/bot_control.json --output /secure/chat-config.json --revision <sha>`
 

@@ -3,7 +3,7 @@
 import pytest
 
 from plugins.maxwell_extras.job_phase import delivery_transition, job_transition
-from request_phase import can_begin, recover_target, transition
+from maxwell_core.request_phase import can_begin, recover_target, transition
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from knowledge_graph import (
+from maxwell.sites.knowledge_graph import (
     KnowledgeGraph,
     extract_frontend_api_paths,
     extract_python_routes,
@@ -224,7 +224,7 @@ def test_prompt_block_respects_budget(tmp_path):
 def test_refresh_site_noops_without_memory():
     from types import SimpleNamespace
 
-    from knowledge_graph import refresh_site
+    from maxwell.sites.knowledge_graph import refresh_site
 
     bot = SimpleNamespace(_sites={}, config=SimpleNamespace())
     assert refresh_site(bot, "demo") == ""

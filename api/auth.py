@@ -53,11 +53,11 @@ def _json_response(data, status=200):
 
 # Public routes. These cannot carry admin credentials by definition.
 #
-#   /api/site/<slug>/...   the built-in datastore (site_backend.py), scoped to
+#   /api/site/<slug>/...   the built-in datastore (maxwell/sites/backend.py), scoped to
 #                          one slug, size-capped and rate-limited.
 #   /bot/<slug>/api/...    the site's own server, proxied to a container that
 #                          only that slug's registry row can name
-#                          (site_server.py). Caddy routes this path here.
+#                          (maxwell/sites/server.py). Caddy routes this path here.
 #   /api/github/webhook    signed GitHub wakeup; HMAC-verified, no admin auth.
 #   /api/github/oauth/...  GitHub login callback; state is HMAC-signed.
 #   /u/<handle>/...        a Premium user's public/ folder, read-only and

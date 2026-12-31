@@ -1,17 +1,12 @@
-"""Sleep/wake state and the sleep gate.
+"""Sleep/wake state and the sleep gate."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+from typing import Any
 
-from bot_common import (
-    Any,
-    MaxwellBot,
-    asyncio,
-    cancel_once,
-    contextlib,
-    discord,
-    logger,
-)
+import discord
+
+from bot_parts.common import MaxwellBot, cancel_once, logger
 
 
 

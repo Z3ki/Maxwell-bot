@@ -155,7 +155,7 @@ def test_bad_dependencies_never_execute_dependent_setup(runtime, failure):
     assert "dependent was imported" not in manager.load_errors["lifecycle_dependent"]
 
 
-def test_async_setup_is_awaited_before_dependent_tools_become_available(runtime):
+async def test_async_setup_is_awaited_before_dependent_tools_become_available(runtime):
     bot, manager, write = runtime
     write("lifecycle_base", """
 import asyncio
@@ -171,22 +171,19 @@ def setup(bot, *, ctx):
     return [DemoTool()]
 """, dependencies=["lifecycle_base"])
 
-    async def run():
-        manager.load_plugins()
-        assert bot.tools == {}
-        assert manager.get_available_tools("1") == {}
-        assert manager.start_jobs() == 0
-        await manager.complete_pending_setups()
-        assert bot.events == ["base ready", "ready"]
-        assert "lifecycle_echo" in bot.tools
-        assert manager._pending_async_setup == []
-        await manager.teardown()
-
-    asyncio.run(run())
+    manager.load_plugins()
+    assert bot.tools == {}
+    assert manager.get_available_tools("1") == {}
+    assert manager.start_jobs() == 0
+    await manager.complete_pending_setups()
+    assert bot.events == ["base ready", "ready"]
+    assert "lifecycle_echo" in bot.tools
+    assert manager._pending_async_setup == []
+    await manager.teardown()
 
 
 @pytest.mark.parametrize("failure", ["exception", "timeout", "cancel"])
-def test_failed_async_setup_rolls_back_resources_and_closes_the_old_provider(runtime, monkeypatch, failure):
+async def test_failed_async_setup_rolls_back_resources_and_closes_the_old_provider(runtime, monkeypatch, failure):
     bot, manager, write = runtime
     write("lifecycle_base", TOOL_SOURCE + """
 import asyncio
@@ -205,33 +202,30 @@ async def teardown(bot, ctx):
     bot.failure = failure
     monkeypatch.setattr(manager_module, "_SETUP_TIMEOUT", 0.02)
 
-    async def run():
-        bot.started = asyncio.Event()
-        manager.load_plugins()
-        task = asyncio.create_task(manager.complete_pending_setups())
-        await bot.started.wait()
-        assert manager.get_available_tools("1") == {}
-        if failure == "cancel":
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        else:
+    bot.started = asyncio.Event()
+    manager.load_plugins()
+    task = asyncio.create_task(manager.complete_pending_setups())
+    await bot.started.wait()
+    assert manager.get_available_tools("1") == {}
+    if failure == "cancel":
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
             await task
-        assert manager.loaded_plugins == {}
-        assert manager.tool_registry.names() == []
-        assert manager.all_plugin_tools == {}
-        assert manager.hooks.plugin_hooks("lifecycle_base") == []
-        assert manager.services.names() == []
-        assert manager._pending_async_setup == []
-        assert bot.tools == {}
-        assert bot.events == ["old provider"]
-        assert "lifecycle_base" in manager.load_errors
-        assert "lifecycle_dependent" in manager.load_errors
+    else:
+        await task
+    assert manager.loaded_plugins == {}
+    assert manager.tool_registry.names() == []
+    assert manager.all_plugin_tools == {}
+    assert manager.hooks.plugin_hooks("lifecycle_base") == []
+    assert manager.services.names() == []
+    assert manager._pending_async_setup == []
+    assert bot.tools == {}
+    assert bot.events == ["old provider"]
+    assert "lifecycle_base" in manager.load_errors
+    assert "lifecycle_dependent" in manager.load_errors
 
-    asyncio.run(run())
 
-
-def test_shutdown_discards_setup_coroutine_before_it_runs(runtime):
+async def test_shutdown_discards_setup_coroutine_before_it_runs(runtime):
     bot, manager, write = runtime
     write("lifecycle_unstarted", """
 async def setup(bot):
@@ -239,19 +233,16 @@ async def setup(bot):
     return []
 """)
 
-    async def run():
-        manager.load_plugins()
-        coroutine = manager._pending_async_setup[0].awaitable
-        await manager.teardown()
-        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
-        assert manager._pending_async_setup == []
-        assert manager.loaded_plugins == {}
-        assert bot.events == []
-
-    asyncio.run(run())
+    manager.load_plugins()
+    coroutine = manager._pending_async_setup[0].awaitable
+    await manager.teardown()
+    assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
+    assert manager._pending_async_setup == []
+    assert manager.loaded_plugins == {}
+    assert bot.events == []
 
 
-def test_reload_closes_old_resources_before_new_setup_and_retires_old_context(runtime):
+async def test_reload_closes_old_resources_before_new_setup_and_retires_old_context(runtime):
     bot, manager, write = runtime
     write("lifecycle_reload", TOOL_SOURCE + """
 def setup(bot, ctx):
@@ -262,20 +253,17 @@ async def teardown(bot, ctx):
     bot.events.append(("closed", ctx.service("resource")))
 """)
 
-    async def run():
-        manager.load_plugins()
-        old = manager.loaded_plugins["lifecycle_reload"]["context"]
-        assert await manager.reload_plugins_async() == "Reloaded 1 plugin(s) with 1 tool(s)."
-        assert bot.events == ["setup", ("closed", 1), "setup"]
-        with pytest.raises(RuntimeError, match="unloaded"):
-            old.register_service("resource", "corrupted")
-        assert manager.services.get("resource") == 3
-        await manager.teardown()
-
-    asyncio.run(run())
+    manager.load_plugins()
+    old = manager.loaded_plugins["lifecycle_reload"]["context"]
+    assert await manager.reload_plugins_async() == "Reloaded 1 plugin(s) with 1 tool(s)."
+    assert bot.events == ["setup", ("closed", 1), "setup"]
+    with pytest.raises(RuntimeError, match="unloaded"):
+        old.register_service("resource", "corrupted")
+    assert manager.services.get("resource") == 3
+    await manager.teardown()
 
 
-def test_shutdown_cancels_active_event_and_managed_task_finalizers(runtime):
+async def test_shutdown_cancels_active_event_and_managed_task_finalizers(runtime):
     bot, manager, write = runtime
     write("lifecycle_runtime", """
 import asyncio
@@ -295,19 +283,16 @@ async def teardown(bot):
     bot.events.append("teardown")
 """)
 
-    async def run():
-        bot.started = {key: asyncio.Event() for key in ("event", "background")}
-        manager.load_plugins()
-        dispatch = asyncio.create_task(manager.dispatch_event("on_ready"))
-        await asyncio.gather(*(event.wait() for event in bot.started.values()))
-        await manager.teardown()
-        await dispatch
-        assert set(bot.events[:-1]) == {"event stopped", "background stopped"}
-        assert bot.events[-1] == "teardown"
-        assert manager._event_tasks == {}
-        assert manager._maxwell_managed_tasks == {}
-
-    asyncio.run(run())
+    bot.started = {key: asyncio.Event() for key in ("event", "background")}
+    manager.load_plugins()
+    dispatch = asyncio.create_task(manager.dispatch_event("on_ready"))
+    await asyncio.gather(*(event.wait() for event in bot.started.values()))
+    await manager.teardown()
+    await dispatch
+    assert set(bot.events[:-1]) == {"event stopped", "background stopped"}
+    assert bot.events[-1] == "teardown"
+    assert manager._event_tasks == {}
+    assert manager._maxwell_managed_tasks == {}
 
 
 def test_wrapper_removal_preserves_other_plugins_in_any_order(runtime):
@@ -328,20 +313,17 @@ def test_wrapper_removal_preserves_other_plugins_in_any_order(runtime):
     assert tool.execute("x") == "x"
 
 
-def test_managed_tasks_accept_futures_and_release_completed_references(runtime):
+async def test_managed_tasks_accept_futures_and_release_completed_references(runtime):
     _, manager, _ = runtime
 
-    async def run():
-        future = asyncio.get_running_loop().create_future()
-        first = manager.spawn_task("demo", future)
-        second = manager.spawn_task("demo", asyncio.sleep(0))
-        future.set_result("result")
-        assert await first == "result"
-        await second
-        await asyncio.sleep(0)
-        assert manager._maxwell_managed_tasks["demo"] == set()
-
-    asyncio.run(run())
+    future = asyncio.get_running_loop().create_future()
+    first = manager.spawn_task("demo", future)
+    second = manager.spawn_task("demo", asyncio.sleep(0))
+    future.set_result("result")
+    assert await first == "result"
+    await second
+    await asyncio.sleep(0)
+    assert manager._maxwell_managed_tasks["demo"] == set()
 
 
 @pytest.mark.parametrize("delay", [float("nan"), float("inf"), -float("inf"), -1])
@@ -490,7 +472,7 @@ def test_denial_limit_failure_does_not_partially_disable_allowed_user(runtime):
 
 
 @pytest.mark.parametrize("has_teardown", [False, True])
-def test_failed_setup_waits_for_background_finalizers(runtime, has_teardown):
+async def test_failed_setup_waits_for_background_finalizers(runtime, has_teardown):
     bot, manager, write = runtime
     source = """
 import asyncio
@@ -513,25 +495,22 @@ def teardown(bot, ctx):
 """
     write("lifecycle_failed_worker", source)
 
-    async def run():
-        bot.started = asyncio.Event()
-        bot.release = asyncio.Event()
-        manager.load_plugins()
-        completion = asyncio.create_task(manager.complete_pending_setups())
-        await bot.started.wait()
-        await asyncio.sleep(0)
-        assert not completion.done()
-        bot.release.set()
-        await completion
-        expected = ["background stopped"] + (["teardown"] if has_teardown else [])
-        assert bot.events == expected
-        assert manager.loaded_plugins == {}
-        assert manager._pending_task_cleanup == []
-
-    asyncio.run(run())
+    bot.started = asyncio.Event()
+    bot.release = asyncio.Event()
+    manager.load_plugins()
+    completion = asyncio.create_task(manager.complete_pending_setups())
+    await bot.started.wait()
+    await asyncio.sleep(0)
+    assert not completion.done()
+    bot.release.set()
+    await completion
+    expected = ["background stopped"] + (["teardown"] if has_teardown else [])
+    assert bot.events == expected
+    assert manager.loaded_plugins == {}
+    assert manager._pending_task_cleanup == []
 
 
-def test_uninstall_awaits_runtime_and_teardown_before_removing_code(runtime):
+async def test_uninstall_awaits_runtime_and_teardown_before_removing_code(runtime):
     bot, manager, write = runtime
     manager.plugins_dir = manager.installed_plugins_dir()
     directory = write("lifecycle_uninstall", TOOL_SOURCE + """
@@ -561,41 +540,38 @@ async def teardown(bot, ctx):
     bot.directory = directory
     manager.get_plugin_data_dir("lifecycle_uninstall").joinpath("keep.txt").write_text("keep")
 
-    async def run():
-        bot.started = {key: asyncio.Event() for key in ("background", "event", "job")}
-        bot.release = asyncio.Event()
-        manager.load_plugins()
-        context = manager.loaded_plugins["lifecycle_uninstall"]["context"]
-        assert manager.start_jobs() == 1
-        dispatch = asyncio.create_task(manager.dispatch_event("on_ready"))
-        await asyncio.gather(*(event.wait() for event in bot.started.values()))
-        uninstall = asyncio.create_task(manager.uninstall_plugin("lifecycle_uninstall"))
-        await asyncio.sleep(0)
-        assert not uninstall.done()
-        assert directory.is_dir()
-        bot.release.set()
-        result = await uninstall
-        await dispatch
-        assert "Uninstalled" in result
-        assert set(bot.events[:-1]) == {("background", "alive"), ("event", "alive"), ("job", "alive")}
-        assert bot.events[-1] == ("teardown", "alive")
-        assert not directory.exists()
-        assert manager.loaded_plugins == {}
-        assert manager.tool_registry.names() == []
-        assert manager.services.names() == []
-        assert manager._job_specs == {}
-        assert manager._event_tasks == {}
-        assert manager._maxwell_managed_tasks == {}
-        assert bot.tools == {}
-        assert context.store_path("keep.txt").read_text() == "keep"
-        with pytest.raises(RuntimeError, match="unloaded"):
-            context.register_service("resource", "resurrected")
-
-    asyncio.run(run())
+    bot.started = {key: asyncio.Event() for key in ("background", "event", "job")}
+    bot.release = asyncio.Event()
+    manager.load_plugins()
+    context = manager.loaded_plugins["lifecycle_uninstall"]["context"]
+    assert manager.start_jobs() == 1
+    dispatch = asyncio.create_task(manager.dispatch_event("on_ready"))
+    await asyncio.gather(*(event.wait() for event in bot.started.values()))
+    uninstall = asyncio.create_task(manager.uninstall_plugin("lifecycle_uninstall"))
+    await asyncio.sleep(0)
+    assert not uninstall.done()
+    assert directory.is_dir()
+    bot.release.set()
+    result = await uninstall
+    await dispatch
+    assert "Uninstalled" in result
+    assert set(bot.events[:-1]) == {("background", "alive"), ("event", "alive"), ("job", "alive")}
+    assert bot.events[-1] == ("teardown", "alive")
+    assert not directory.exists()
+    assert manager.loaded_plugins == {}
+    assert manager.tool_registry.names() == []
+    assert manager.services.names() == []
+    assert manager._job_specs == {}
+    assert manager._event_tasks == {}
+    assert manager._maxwell_managed_tasks == {}
+    assert bot.tools == {}
+    assert context.store_path("keep.txt").read_text() == "keep"
+    with pytest.raises(RuntimeError, match="unloaded"):
+        context.register_service("resource", "resurrected")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_uninstall_refuses_required_dependency_without_stopping_it(runtime, asynchronous):
+async def test_uninstall_refuses_required_dependency_without_stopping_it(runtime, asynchronous):
     bot, manager, write = runtime
     manager.plugins_dir = manager.installed_plugins_dir()
     directory = write("lifecycle_required", """
@@ -610,20 +586,17 @@ def teardown(bot):
         else "def setup(bot):\n    return []\n"
     ), dependencies=["lifecycle_required"])
 
-    async def run():
-        manager.load_plugins()
-        result = await manager.uninstall_plugin("lifecycle_required")
-        assert "required by: lifecycle_consumer" in result
-        assert directory.is_dir()
-        assert bot.events == []
-        assert manager.services.get("required_service") == "alive"
-        assert manager.is_plugin_enabled_for_user("lifecycle_required", "1")
-        await manager.teardown()
-
-    asyncio.run(run())
+    manager.load_plugins()
+    result = await manager.uninstall_plugin("lifecycle_required")
+    assert "required by: lifecycle_consumer" in result
+    assert directory.is_dir()
+    assert bot.events == []
+    assert manager.services.get("required_service") == "alive"
+    assert manager.is_plugin_enabled_for_user("lifecycle_required", "1")
+    await manager.teardown()
 
 
-def test_retired_context_does_not_inherit_replacement_capabilities(runtime):
+async def test_retired_context_does_not_inherit_replacement_capabilities(runtime):
     _, manager, write = runtime
     directory = write(
         "lifecycle_permissions", "def setup(bot):\n    return []\n",
@@ -635,19 +608,16 @@ def test_retired_context_does_not_inherit_replacement_capabilities(runtime):
         "id": "lifecycle_permissions", "permissions": ["shell"],
     }))
 
-    async def run():
-        await manager.reload_plugins_async()
-        current = manager.loaded_plugins["lifecycle_permissions"]["context"]
-        assert current.has_permission("shell")
-        assert previous.granted_permissions() == ["network"]
-        permissions = previous.granted_permissions()
-        permissions.append("shell")
-        with pytest.raises(PermissionError, match="shell"):
-            previous.require_capability("shell")
-        previous.require_capability("network")
-        await manager.teardown()
-
-    asyncio.run(run())
+    await manager.reload_plugins_async()
+    current = manager.loaded_plugins["lifecycle_permissions"]["context"]
+    assert current.has_permission("shell")
+    assert previous.granted_permissions() == ["network"]
+    permissions = previous.granted_permissions()
+    permissions.append("shell")
+    with pytest.raises(PermissionError, match="shell"):
+        previous.require_capability("shell")
+    previous.require_capability("network")
+    await manager.teardown()
 
 
 @pytest.mark.parametrize("field", [

@@ -1,17 +1,9 @@
-"""Reaction memory and reaction event handlers.
+"""Reaction memory and reaction event handlers."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import contextlib
+import time
 
-from bot_common import (
-    MaxwellBot,
-    contextlib,
-    format_reactions_annotation,
-    logger,
-    time,
-)
-
-
+from bot_parts.common import MaxwellBot, format_reactions_annotation, logger
 
 
 def _reaction_identity_allowed(bot, row: dict) -> bool:

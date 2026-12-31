@@ -12,9 +12,9 @@ import discord
 from bot_parts.decisions import Decider, probability, reserve
 from bot_parts.luna import Luna
 from maxwell_core.transport.output_safety import _sanitize_visible_reply
-from context_hydration import requester_can_read_history
-from message_quota import enforced_message_limit, enforced_window_seconds
-from user_install import is_user_install_message
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.usage.message_quota import enforced_message_limit, enforced_window_seconds
+from maxwell.discord.user_install import is_user_install_message
 
 logger = logging.getLogger(__name__)
 DEBOUNCE = 0.85

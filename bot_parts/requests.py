@@ -1,43 +1,25 @@
-"""Inbound request admission, outcome recording and reply dispatch.
+"""Inbound request admission, outcome recording and reply dispatch."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import math
+import time
+from typing import Any
+
+import aiohttp
+import discord
 
 from bot_parts import followups
-from bot_common import (
-    Any,
-    BYOK_BUDGET_EXEMPT_TOOLS,
-    BYOK_TOOL_CALL_LIMIT,
-    MaxwellBot,
-    MessageQuotaExceeded,
-    OPERATOR_MAILBOX_TOOLS,
-    PUBLIC_RUNTIME_BLOCKED_TOOLS,
-    RESULT_TOOL_NAMES,
-    _REQUEST_TERMINAL,
-    _current_byok_tool_budget,
-    _current_inbound,
-    _current_inbound_effects,
-    _current_inbox_notices,
-    _current_request_provider,
-    aiohttp,
-    asyncio,
-    begin_generated_files,
-    begin_web_references,
-    cancel_once,
-    contextlib,
-    discord,
-    guild_capability_for_tool,
-    hydration_value,
-    is_user_install_message,
-    json,
-    logger,
-    math,
-    reset_generated_files,
-    reset_web_references,
-    resolve_unanswered_interaction,
-    time,
+from bot_parts.common import (
+    BYOK_BUDGET_EXEMPT_TOOLS, BYOK_TOOL_CALL_LIMIT, MaxwellBot, MessageQuotaExceeded,
+    OPERATOR_MAILBOX_TOOLS, PUBLIC_RUNTIME_BLOCKED_TOOLS, RESULT_TOOL_NAMES,
+    _REQUEST_TERMINAL, _current_byok_tool_budget, _current_inbound,
+    _current_inbound_effects, _current_inbox_notices, _current_request_provider,
+    begin_generated_files, begin_web_references, cancel_once, guild_capability_for_tool,
+    hydration_value, is_user_install_message, logger, reset_generated_files,
+    reset_web_references, resolve_unanswered_interaction,
 )
-
 
 
 from utils import actor_is_admin
@@ -374,7 +356,7 @@ class RequestPipelineMixin:
             guild = getattr(message, "guild", None)
             if guild is None:
                 return "refused: this tool requires a server permission context"
-            from tooling.helpers import _missing_cap
+            from tooling.permissions import _missing_cap
 
             for permission in required_perms:
                 denial = _missing_cap(
@@ -496,7 +478,7 @@ class RequestPipelineMixin:
 
         token = _current_inbound.set(message)
         inbox_token = _current_inbox_notices.set(())
-        from premium_access import current_plan, load_plan
+        from maxwell.premium_access import current_plan, load_plan
         plan_token = current_plan.set(None)
         request_provider_token = _current_request_provider.set(None)
         byok_budget_token = _current_byok_tool_budget.set({"calls": 0})
@@ -520,9 +502,9 @@ class RequestPipelineMixin:
         started = time.monotonic()
         request_provider = None
         user_install = is_user_install_message(message)
-        from diagnostics_safety import log_context
+        from maxwell.diagnostics_safety import log_context
         from uuid import uuid4
-        from usage_metrics import record_event
+        from maxwell.usage.metrics import record_event
         trigger = "interaction" if user_install else "message"
         metadata = {
             "trigger": trigger,
@@ -570,7 +552,7 @@ class RequestPipelineMixin:
             request_provider = await self._personal_provider(message)
             if request_provider is not None:
                 _current_request_provider.set(request_provider)
-            from provider_limits import request_turn_timeout_seconds
+            from maxwell.provider_limits import request_turn_timeout_seconds
             timeout = request_turn_timeout_seconds(self, request_provider, premium=current_plan.get() == (uid, "premium"))
             async with asyncio.timeout(timeout):
                 if row:

@@ -1,16 +1,15 @@
 """Interactive per-user GitHub repository tools with isolated workspaces."""
 from __future__ import annotations
 
-import asyncio, base64, contextlib, hashlib, hmac, json, os, re, secrets, shlex, time, uuid
+import asyncio, base64, contextlib, hashlib, hmac, json, os, re, secrets, time, uuid
 from urllib.parse import urlencode
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Callable, ClassVar
 
 import aiohttp
 
-from tools import Tool
+from tools import ResultTool
 from utils import FileLock, _atomic_json_write_sync, controller_id, docker_bind_path
 from plugins.github_projects.inspection import INSPECTION_SCRIPT
 from plugins.github_projects.credential_git import GIT_SCRIPT, validate_git_commands
@@ -139,7 +138,7 @@ def stage_oauth_login(
     path.parent.mkdir(parents=True, exist_ok=True)
     code = _new_confirmation_code()
     with FileLock(path, timeout=5):
-        from privacy import owned_write_allowed
+        from maxwell.privacy import owned_write_allowed
 
         if not owned_write_allowed(path.parent.parent.parent, uid, issued_at):
             raise ValueError("Request predates a privacy deletion; submit a new request")
@@ -266,7 +265,7 @@ class PolicyStore:
             return self._read()
     def _set_sync(self, uid, repo, changes, started_at):
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, uid, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new request")
             data = self._read()
@@ -281,7 +280,7 @@ class PolicyStore:
             return dict(current)
 
     async def set(self, uid: str, repo: str, changes: dict[str, Any]) -> dict[str, Any]:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         async with self.lock:
             return await asyncio.to_thread(self._set_sync, uid, repo, changes, request_started_at())
 
@@ -312,7 +311,7 @@ class TokenStore:
             return {"token": str(raw)}
         return {}
     def write(self, uid: str, token: str, *, started_at: float | None = None, **meta: Any) -> None:
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
         if started_at is None:
             started_at = request_started_at()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -327,13 +326,13 @@ class TokenStore:
             data[str(uid)] = row
             _json_atomic(self.path, data)
     async def set(self, uid: str, token: str, *, started_at: float | None = None, **meta: Any) -> None:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         if started_at is None:
             started_at = request_started_at()
         async with self.lock:
             await asyncio.to_thread(self.write, uid, token, started_at=started_at, **meta)
     def _clear_sync(self, uid: str, *, started_at: float | None = None) -> bool:
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
         if started_at is None:
             started_at = request_started_at()
         with FileLock(self.path, timeout=5.0):
@@ -346,7 +345,7 @@ class TokenStore:
                 _json_atomic(self.path, data)
             return existed
     async def clear(self, uid: str, *, started_at: float | None = None) -> bool:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         if started_at is None:
             started_at = request_started_at()
         async with self.lock:
@@ -364,7 +363,7 @@ class RepoKnowledge:
             return {}
     def _update_sync(self, uid, repo, facts, started_at):
         with FileLock(self.path, timeout=5):
-            from privacy import owned_write_allowed
+            from maxwell.privacy import owned_write_allowed
             if not owned_write_allowed(self.path.parent.parent.parent, uid, started_at):
                 raise ValueError("Request predates a privacy deletion; submit a new request")
             data = self._read()
@@ -382,7 +381,7 @@ class RepoKnowledge:
             _json_atomic(self.path, data)
 
     async def update(self, uid: str, repo: str, **facts: Any) -> None:
-        from privacy import request_started_at
+        from maxwell.privacy import request_started_at
         async with self.lock:
             await asyncio.to_thread(self._update_sync, uid, repo, facts, request_started_at())
     async def get(self, uid: str, repo: str) -> dict[str, Any]:
@@ -719,24 +718,26 @@ class GitHubProjectService:
         return "\n\n".join(parts)
 
 
-class GitHubRepoTool(Tool):
-    tool_name="github_repo"; returns_result=True; ends_turn=False; is_destructive=True
+class GitHubRepoTool(ResultTool):
+    tool_name = "github_repo"
+    is_destructive = True
     required_capabilities=("network","files.read","files.write","shell","secrets.read"); timeout_seconds=3600
     parameters: ClassVar[dict[str, Any]] = {"type":"object","properties":{
         "action":{"type":"string","enum":["auth","auth_set","auth_clear","policy_get","policy_set","list","checkout","sync","status","run","diff","verify","commit","push","pr_create","pr_get","pr_diff","pr_checkout","review","merge","issue_get","issue_reply","knowledge"]},
         "repo":{"type":"string"},"ref":{"type":"string"},"command":{"type":"string"},"commit_message":{"type":"string","description":"Required commit text for action=commit."},"title":{"type":"string"},"body":{"type":"string"},"token":{"type":"string"},"scopes":{"type":"string"},"permissions":{"type":"string"},"number":{"type":"integer"},"event":{"type":"string","enum":["COMMENT","APPROVE","REQUEST_CHANGES"]},"mode":{"type":"string","enum":["read","write","admin"]},"identity":{"type":"string","enum":["user","bot"]},"allow_security_testing":{"type":"boolean","description":"Explicitly enable custom run/verify commands and Git checkout/sync/PR checkout/commit/push for this user and repository. Disabled by default; read-only inspection remains available. Service Git ignores repository hooks and configuration."},"merge_method":{"type":"string","enum":["merge","squash","rebase"]},"base":{"type":"string"},"head":{"type":"string"}},"required":["action"],"additionalProperties":True}
     def __init__(self,bot,service): super().__init__(bot); self.service=service
-    def get_description(self):
-        return (
-            "Isolated per-user GitHub workspace. auth generates a login link with selectable scopes "
-            "(default repo); actions include auth_clear, policy_get/set, list, checkout/sync/status/run/"
-            "diff/verify/commit/push, pr_create/get/diff/pr_checkout/review/merge, issue_get/reply, "
-            "knowledge. Repo policy governs write/admin. Custom run/verify and Git checkout/sync/"
-            "pr_checkout/commit/push require explicit allow_security_testing=true for this user and "
-            "repository; built-in status/diff/verify inspection does not. Service Git ignores repo "
-            "hooks/config; normal shell commands never receive GitHub tokens. commit requires "
-            "commit_message; review/issue_reply use body."
-        )
+    description = (
+        "Isolated per-user GitHub workspace. auth generates a login link with "
+        "selectable scopes (default repo); actions include auth_clear, policy_get/set, "
+        "list, checkout/sync/status/run/diff/verify/commit/push, "
+        "pr_create/get/diff/pr_checkout/review/merge, issue_get/reply, knowledge. Repo "
+        "policy governs write/admin. Custom run/verify and Git "
+        "checkout/sync/pr_checkout/commit/push require explicit "
+        "allow_security_testing=true for this user and repository; built-in "
+        "status/diff/verify inspection does not. Service Git ignores repo "
+        "hooks/config; normal shell commands never receive GitHub tokens. commit "
+        "requires commit_message; review/issue_reply use body."
+    )
 
     async def execute(self,message:Any,action:str|None=None,repo:str|None=None,**kw:Any)->str:
         try:

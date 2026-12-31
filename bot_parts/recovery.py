@@ -1,41 +1,23 @@
-"""Missed-message recovery, inbound retries, watermarks and state persistence.
+"""Missed-message recovery, inbound retries, watermarks and state persistence."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
-from bot_common import (
-    Any,
-    MaxwellBot,
-    Path,
-    SimpleNamespace,
-    _REQUEST_TERMINAL,
-    _atomic_json_write_sync,
-    _current_inbound,
-    _current_inbox_notices,
-    asyncio,
-    contextlib,
-    datetime,
-    discord,
-    inbox_needs_decision,
-    json,
-    logger,
-    time,
-    timezone,
+import discord
+
+from bot_parts.common import (
+    MaxwellBot, _REQUEST_TERMINAL, _atomic_json_write_sync, _current_inbound,
+    _current_inbox_notices, inbox_needs_decision, logger,
 )
 
 
-
 class RecoveryMixin:
-
-    def _missed_message_scan_limit(self) -> int:
-        """Per-room page size; unfinished pages continue on the next tick."""
-        raw = (getattr(self, "_control", None) or {}).get(
-            "gap_recovery_max_messages", 20
-        )
-        try:
-            return max(0, min(int(raw), 100))
-        except (TypeError, ValueError):
-            return 20
 
     def _capture_recovery_snapshot(self) -> None:
         cursors = getattr(self, "_recovery_cursors", None)

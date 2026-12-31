@@ -153,7 +153,7 @@ def test_arbitrary_shell_and_git_options_are_not_credentialed_operations(command
         validate_git_commands(commands)
 
 
-def test_docker_credential_transport_is_not_argv_or_workspace_environment(tmp_path, monkeypatch):
+async def test_docker_credential_transport_is_not_argv_or_workspace_environment(tmp_path, monkeypatch):
     service = GitHubProjectService(SimpleNamespace(), SimpleNamespace(data_dir=tmp_path))
     worktree = repository(service.repo_root("1", "acme/app"))
     marker = plant_programs(worktree)
@@ -182,17 +182,14 @@ def test_docker_credential_transport_is_not_argv_or_workspace_environment(tmp_pa
     monkeypatch.setattr(service, "_proc", process)
     monkeypatch.setattr(service, "token", lambda *_args: TOKEN)
 
-    async def scenario():
-        await service.policy.set("1", "acme/app", {"allow_security_testing": True})
-        result = await service.git("1", "acme/app", {}, [["checkout", "-B", "safe", "HEAD"]])
-        assert result.code == 0, result.render()
-        assert git(worktree, "branch", "--show-current").strip() == "safe"
-        assert not marker.exists()
-
-    asyncio.run(scenario())
+    await service.policy.set("1", "acme/app", {"allow_security_testing": True})
+    result = await service.git("1", "acme/app", {}, [["checkout", "-B", "safe", "HEAD"]])
+    assert result.code == 0, result.render()
+    assert git(worktree, "branch", "--show-current").strip() == "safe"
+    assert not marker.exists()
 
 
-def test_revoked_admin_cannot_use_existing_bot_identity_for_git(tmp_path, monkeypatch):
+async def test_revoked_admin_cannot_use_existing_bot_identity_for_git(tmp_path, monkeypatch):
     admins = {"1"}
     service = GitHubProjectService(
         SimpleNamespace(_is_admin=lambda uid: uid in admins),
@@ -212,21 +209,18 @@ def test_revoked_admin_cannot_use_existing_bot_identity_for_git(tmp_path, monkey
     monkeypatch.setattr(service, "token", lambda *_args: TOKEN)
     policy = {"identity": "bot", "allow_security_testing": True}
 
-    async def scenario():
-        await service.policy.set("1", "acme/app", policy)
-        service.repo_root("1", "acme/app").mkdir(parents=True)
+    await service.policy.set("1", "acme/app", policy)
+    service.repo_root("1", "acme/app").mkdir(parents=True)
+    await service.git("1", "acme/app", policy, [["push", "origin", "HEAD"]])
+    assert calls == ["image", "process"]
+    admins.clear()
+    with pytest.raises(PermissionError, match="Maxwell admins only"):
         await service.git("1", "acme/app", policy, [["push", "origin", "HEAD"]])
-        assert calls == ["image", "process"]
-        admins.clear()
-        with pytest.raises(PermissionError, match="Maxwell admins only"):
-            await service.git("1", "acme/app", policy, [["push", "origin", "HEAD"]])
-        with pytest.raises(PermissionError, match="Maxwell admins only"):
-            await service._trusted_git("1", "acme/app", policy, [["fetch", "--prune", "origin"]], checkout=True)
-        with pytest.raises(PermissionError, match="Maxwell admins only"):
-            await service._api("1", policy, "GET", "/user")
-        assert calls == ["image", "process"]
-
-    asyncio.run(scenario())
+    with pytest.raises(PermissionError, match="Maxwell admins only"):
+        await service._trusted_git("1", "acme/app", policy, [["fetch", "--prune", "origin"]], checkout=True)
+    with pytest.raises(PermissionError, match="Maxwell admins only"):
+        await service._api("1", policy, "GET", "/user")
+    assert calls == ["image", "process"]
 
 
 @contextmanager

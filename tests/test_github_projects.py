@@ -49,33 +49,27 @@ def test_ref_rejects_git_escape():
             _ref(bad)
 
 
-def test_policy_is_per_user(tmp_path):
-    async def run():
-        store = PolicyStore(tmp_path / "policies.json")
-        await store.set("1", "acme/app", {"mode": "write"})
-        await store.set("2", "acme/app", {"mode": "read"})
-        assert (await store.get("1", "acme/app"))["mode"] == "write"
-        assert (await store.get("2", "acme/app"))["mode"] == "read"
-        assert await store.get("1", "other/repo") == {}
-
-    asyncio.run(run())
+async def test_policy_is_per_user(tmp_path):
+    store = PolicyStore(tmp_path / "policies.json")
+    await store.set("1", "acme/app", {"mode": "write"})
+    await store.set("2", "acme/app", {"mode": "read"})
+    assert (await store.get("1", "acme/app"))["mode"] == "write"
+    assert (await store.get("2", "acme/app"))["mode"] == "read"
+    assert await store.get("1", "other/repo") == {}
 
 
-def test_persisted_repository_agents_cannot_be_restored(tmp_path):
+async def test_persisted_repository_agents_cannot_be_restored(tmp_path):
     path = tmp_path / "policies.json"
     path.write_text(json.dumps({"1": {"acme/app": {
         "mode": "write", "auto_review": True, "schedule_enabled": True,
         "schedule_goal": "old task", "schedule_minutes": 5,
     }}}))
 
-    async def run():
-        store = PolicyStore(path)
-        assert await store.get("1", "acme/app") == {"mode": "write"}
-        saved = await store.set("1", "acme/app", {"auto_merge": True, "mode": "read"})
-        assert set(saved) == {"mode", "updated_at"}
-        assert "schedule_enabled" not in path.read_text()
-
-    asyncio.run(run())
+    store = PolicyStore(path)
+    assert await store.get("1", "acme/app") == {"mode": "write"}
+    saved = await store.set("1", "acme/app", {"auto_merge": True, "mode": "read"})
+    assert set(saved) == {"mode", "updated_at"}
+    assert "schedule_enabled" not in path.read_text()
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -166,44 +160,38 @@ def test_user_workspace_symlink_cannot_adopt_another_users_files(tmp_path):
         svc.user_root("1")
 
 
-def test_list_without_user_token_returns_error(tmp_path, monkeypatch):
+async def test_list_without_user_token_returns_error(tmp_path, monkeypatch):
     monkeypatch.delenv("MAXWELL_GITHUB_USER_TOKEN_664824253526573056", raising=False)
 
-    async def run():
-        svc = GitHubProjectService(Bot(), Ctx(tmp_path))
-        tool = GitHubRepoTool(Bot(), svc)
-        msg = SimpleNamespace(
-            author=SimpleNamespace(id="664824253526573056"),
-            channel=SimpleNamespace(id="1"),
-        )
-        out = await tool.execute(msg, action="list")
-        assert out.startswith("Error:")
-        assert "github_repo action=auth" in out
-
-    asyncio.run(run())
+    svc = GitHubProjectService(Bot(), Ctx(tmp_path))
+    tool = GitHubRepoTool(Bot(), svc)
+    msg = SimpleNamespace(
+        author=SimpleNamespace(id="664824253526573056"),
+        channel=SimpleNamespace(id="1"),
+    )
+    out = await tool.execute(msg, action="list")
+    assert out.startswith("Error:")
+    assert "github_repo action=auth" in out
 
 
-def test_auth_set_is_per_user_and_never_echoed(tmp_path, monkeypatch):
+async def test_auth_set_is_per_user_and_never_echoed(tmp_path, monkeypatch):
     monkeypatch.delenv("MAXWELL_GITHUB_USER_TOKEN_1", raising=False)
     monkeypatch.delenv("MAXWELL_GITHUB_USER_TOKEN_2", raising=False)
     pat = "ghp_" + ("a" * 36)
 
-    async def run():
-        svc = GitHubProjectService(Bot(), Ctx(tmp_path))
-        tool = GitHubRepoTool(Bot(), svc)
-        one = SimpleNamespace(author=SimpleNamespace(id="1"), channel=SimpleNamespace(id="10"))
-        two = SimpleNamespace(author=SimpleNamespace(id="2"), channel=SimpleNamespace(id="20"))
-        out = await tool.execute(one, action="auth_set", token=pat)
-        assert "saved" in out.lower()
-        assert pat not in out
-        assert svc.token("1") == pat
-        assert svc.token("2") == ""
-        assert await tool.execute(two, action="auth_clear")
-        assert svc.token("1") == pat
-        await tool.execute(one, action="auth_clear")
-        assert svc.token("1") == ""
-
-    asyncio.run(run())
+    svc = GitHubProjectService(Bot(), Ctx(tmp_path))
+    tool = GitHubRepoTool(Bot(), svc)
+    one = SimpleNamespace(author=SimpleNamespace(id="1"), channel=SimpleNamespace(id="10"))
+    two = SimpleNamespace(author=SimpleNamespace(id="2"), channel=SimpleNamespace(id="20"))
+    out = await tool.execute(one, action="auth_set", token=pat)
+    assert "saved" in out.lower()
+    assert pat not in out
+    assert svc.token("1") == pat
+    assert svc.token("2") == ""
+    assert await tool.execute(two, action="auth_clear")
+    assert svc.token("1") == pat
+    await tool.execute(one, action="auth_clear")
+    assert svc.token("1") == ""
 
 
 def test_oauth_scopes_and_signed_login_link(monkeypatch):
@@ -226,22 +214,19 @@ def test_oauth_scopes_and_signed_login_link(monkeypatch):
     assert "repo+workflow" in url or "repo%20workflow" in url
 
 
-def test_auth_returns_login_link(tmp_path, monkeypatch):
+async def test_auth_returns_login_link(tmp_path, monkeypatch):
     monkeypatch.setenv("MAXWELL_GITHUB_OAUTH_CLIENT_ID", "client123")
     monkeypatch.setenv("MAXWELL_GITHUB_OAUTH_CLIENT_SECRET", "s3cret")
     monkeypatch.setenv("MAXWELL_PUBLIC_BASE_URL", "https://maxwell.z3ki.dev")
     monkeypatch.delenv("MAXWELL_GITHUB_USER_TOKEN_1", raising=False)
 
-    async def run():
-        svc = GitHubProjectService(Bot(), Ctx(tmp_path))
-        tool = GitHubRepoTool(Bot(), svc)
-        msg = SimpleNamespace(author=SimpleNamespace(id="1"), channel=SimpleNamespace(id="10"))
-        out = await tool.execute(msg, action="auth", scopes="repo,workflow")
-        assert "https://github.com/login/oauth/authorize?" in out
-        assert "scopes=repo,workflow" in out
-        assert "s3cret" not in out
-
-    asyncio.run(run())
+    svc = GitHubProjectService(Bot(), Ctx(tmp_path))
+    tool = GitHubRepoTool(Bot(), svc)
+    msg = SimpleNamespace(author=SimpleNamespace(id="1"), channel=SimpleNamespace(id="10"))
+    out = await tool.execute(msg, action="auth", scopes="repo,workflow")
+    assert "https://github.com/login/oauth/authorize?" in out
+    assert "scopes=repo,workflow" in out
+    assert "s3cret" not in out
 
 
 def test_dispatched_commit_preserves_text_and_rejects_blank(tmp_path, monkeypatch):

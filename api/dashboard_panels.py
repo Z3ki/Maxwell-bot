@@ -101,7 +101,7 @@ class Panels:
 
     def _plan(self, uid: str) -> dict:
         from config import Config
-        from message_quota import (
+        from maxwell.usage.message_quota import (
             MessageQuota,
             enforced_message_limit,
             enforced_window_seconds,

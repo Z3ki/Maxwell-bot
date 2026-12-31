@@ -9,7 +9,7 @@ from bot_tools import (
     _parse_role_placement,
     _plan_role_move,
 )
-from tool_schemas import TOOL_PARAMETERS
+from tooling.schemas import TOOL_PARAMETERS
 
 
 def _perms(**flags):

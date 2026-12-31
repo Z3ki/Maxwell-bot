@@ -1,6 +1,5 @@
 """`,blacklist` lists display names, not bare snowflakes."""
 
-import asyncio
 from types import SimpleNamespace
 
 from bot import MaxwellBot
@@ -25,25 +24,19 @@ def _bot(*, cached=None, recent=None):
     return bot
 
 
-def test_user_label_prefers_guild_display_name():
+async def test_user_label_prefers_guild_display_name():
     member = SimpleNamespace(display_name="Z3ki", name="zeki", id=147)
     guild = SimpleNamespace(get_member=lambda uid: member if int(uid) == 147 else None)
     bot = _bot()
 
-    async def run():
-        assert (
-            await MaxwellBot._user_label(bot, "147", guild=guild)
-            == "Z3ki (147)"
-        )
-
-    asyncio.run(run())
+    assert (
+        await MaxwellBot._user_label(bot, "147", guild=guild)
+        == "Z3ki (147)"
+    )
 
 
-def test_user_label_falls_back_to_recent_rooms_then_id():
+async def test_user_label_falls_back_to_recent_rooms_then_id():
     bot = _bot(recent={"ch": {"99": "Alice"}})
 
-    async def run():
-        assert await MaxwellBot._user_label(bot, "99") == "Alice (99)"
-        assert await MaxwellBot._user_label(bot, "123") == "123"
-
-    asyncio.run(run())
+    assert await MaxwellBot._user_label(bot, "99") == "Alice (99)"
+    assert await MaxwellBot._user_label(bot, "123") == "123"

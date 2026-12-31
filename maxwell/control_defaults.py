@@ -4,6 +4,9 @@ Single source of truth for DEFAULT_CONTROL, KNOWN_TOOLS, and parse_bool.
 Both bot.py and api_server.py import from here so config ranges never drift.
 """
 
+from maxwell_core.legacy_tools import LEGACY_TOOL_NAMES
+
+
 HISTORY_DEFAULT_MIGRATION = "_history_default_50_migration"
 
 
@@ -77,41 +80,78 @@ def audio_input_enabled(owner) -> bool:
     return parse_bool(getattr(cfg, "ENABLE_AUDIO_INPUT", False), False)
 
 
-# Canonical DEFAULT_CONTROL — both bot and API import this.
-# If you change a value here, it changes everywhere. That's the point.
+# Applied after parsing, so defaults and hand-edited settings have the same bounds.
+_CONTROL_LIMITS = {
+    "per_user_cooldown_seconds": (0, 3600),
+    "bot_ping_cooldown_seconds": (0.0, 3600.0),
+    "bot_ping_max_per_bot": (0, 1000),
+    "bot_ping_window_seconds": (10, 86400),
+    "site_ttl_hours": (0, 8760),  # Zero disables expiration.
+    "max_image_size_mb": (1, 25),
+    "ai_timeout_seconds": (10, 14400),
+    "live_turn_timeout_seconds": (1, 14400),
+    "task_workers_timeout_seconds": (60, 14400),
+    "inbound_retry_attempts": (1, 5),
+    "inbound_retry_delay_seconds": (1, 300),
+    "gap_recovery_max_messages": (0, 100),
+    "tool_iteration_timeout_seconds": (60, 14400),
+    "memory_history_messages": (0, 2000),
+    "memory_context_budget": (1000, 500_000),
+    "tool_history_messages": (0, 30),
+    "prompt_context_budget": (10_000, 2_000_000),
+    "message_quota_limit": (1, 100_000),
+    "message_quota_window_seconds": (60, 7 * 24 * 3600),
+    "live_max_output_tokens": (256, 32768),
+    "max_tool_iterations": (0, 100),
+    "max_response_chars": (80, 8000),
+}
 
 
-def _safe_object(value):
-    return value if isinstance(value, dict) else {}
-
-
-def _coerce_int(value, default) -> int:
-    try:
-        return int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
+def _guild_settings(key, value):
+    if not isinstance(value, dict):
+        return {}
+    settings: dict[str, object] = {}
+    for guild_id, entry in value.items():
+        guild = str(guild_id).strip()
+        if not guild.isdigit():
+            continue
+        if key == "guild_disabled_capabilities":
+            if isinstance(entry, list):
+                groups = {str(group).strip() for group in entry}
+                settings[guild] = sorted(groups.intersection(GUILD_CAPABILITIES))
+        elif key == "guild_plugin_overrides":
+            if isinstance(entry, dict):
+                settings[guild] = {
+                    str(plugin).strip(): enabled
+                    for plugin, enabled in entry.items()
+                    if str(plugin).strip().isidentifier() and type(enabled) is bool
+                }
+        elif str(entry).strip().isdigit():
+            # Channel overrides accept numeric Discord IDs only.
+            settings[guild] = str(entry).strip()
+    return settings
 
 
 def sanitize_control(control):
-    control = _safe_object(control)
+    if not isinstance(control, dict):
+        control = {}
     out = {
         k: v
         for k, v in control.items()
         if k not in DEFAULT_CONTROL and k not in DEAD_CONTROL_KEYS
+        and k != "create_site_quota_per_user" and not str(k).startswith("vc_")
     }
-    out.update(DEFAULT_CONTROL)
-    # This setting was retired when site creation stopped using a per-user
-    # quota. Drop it even when it is present in an older control.json.
-    out.pop("create_site_quota_per_user", None)
     for key, default in DEFAULT_CONTROL.items():
         value = control.get(key, default)
         if isinstance(default, bool):
             out[key] = parse_bool(value, default)
         elif isinstance(default, int):
-            # Accept "30", 30.0 and "30.0" alike. These two keys reject
-            # non-integral values instead of truncating them; the bot's load
-            # and the dashboard write must agree on what a value means.
-            if key in {"max_response_chars", "live_max_output_tokens"}:
+            # History accepts zero. A zero prompt budget restores the default.
+            if key == "tool_history_messages":
+                out[key] = parse_int(value or 0, 0)
+            elif key == "prompt_context_budget":
+                out[key] = parse_int(value or default, default)
+            elif key in {"max_response_chars", "live_max_output_tokens"}:
                 out[key] = parse_int(value, default)
             else:
                 try:
@@ -124,51 +164,7 @@ def sanitize_control(control):
             except (TypeError, ValueError):
                 out[key] = default
         elif isinstance(default, dict):
-            # {guild_id: channel_id} maps (guild_solo_channel). Ids only, so a
-            # hand-edited control.json cannot smuggle anything into the gate.
-            if key == "guild_disabled_capabilities":
-                allowed = set(GUILD_CAPABILITIES)
-                out[key] = (
-                    {
-                        str(guild_id).strip(): sorted(
-                            {
-                                str(group).strip()
-                                for group in groups
-                                if str(group).strip() in allowed
-                            }
-                        )
-                        for guild_id, groups in value.items()
-                        if str(guild_id).strip().isdigit() and isinstance(groups, list)
-                    }
-                    if isinstance(value, dict)
-                    else {}
-                )
-            elif key == "guild_plugin_overrides":
-                out[key] = (
-                    {
-                        str(guild_id).strip(): {
-                            str(plugin_id).strip(): enabled
-                            for plugin_id, enabled in plugins.items()
-                            if str(plugin_id).strip().isidentifier()
-                            and type(enabled) is bool
-                        }
-                        for guild_id, plugins in value.items()
-                        if str(guild_id).strip().isdigit()
-                        and isinstance(plugins, dict)
-                    }
-                    if isinstance(value, dict)
-                    else {}
-                )
-            else:
-                out[key] = (
-                    {
-                        str(k).strip(): str(v).strip()
-                        for k, v in value.items()
-                        if str(k).strip().isdigit() and str(v).strip().isdigit()
-                    }
-                    if isinstance(value, dict)
-                    else {}
-                )
+            out[key] = _guild_settings(key, value)
         elif isinstance(default, list):
             if isinstance(value, list):
                 items = [str(x).strip()[:64] for x in value if str(x).strip()]
@@ -181,115 +177,10 @@ def sanitize_control(control):
                 out[key] = []
         else:
             out[key] = value
-    out["per_user_cooldown_seconds"] = max(
-        0, min(out["per_user_cooldown_seconds"], 3600)
-    )
-    out["bot_ping_cooldown_seconds"] = max(
-        0.0, min(float(out.get("bot_ping_cooldown_seconds") or 0), 3600.0)
-    )
-    out["bot_ping_max_per_bot"] = max(
-        0, min(_coerce_int(out.get("bot_ping_max_per_bot"), 5), 1000)
-    )
-    out["bot_ping_window_seconds"] = max(
-        10, min(_coerce_int(out.get("bot_ping_window_seconds"), 600), 86400)
-    )
-    # 0 = sites never expire; otherwise a year is the ceiling.
-    out["site_ttl_hours"] = max(0, min(_coerce_int(out.get("site_ttl_hours"), 24), 8760))
-    out["max_image_size_mb"] = max(1, min(out["max_image_size_mb"], 25))
-    out["ai_timeout_seconds"] = max(10, min(out["ai_timeout_seconds"], 14400))
-    out["live_turn_timeout_seconds"] = max(1, min(out["live_turn_timeout_seconds"], 14400))
-    # Subagent whole-job budget: 1 min to 4 h, same ceiling provider_limits uses.
-    out["task_workers_timeout_seconds"] = max(
-        60,
-        min(
-            _coerce_int(
-                out.get("task_workers_timeout_seconds"),
-                DEFAULT_CONTROL.get("task_workers_timeout_seconds", 7200),
-            ),
-            14400,
-        ),
-    )
-    out["inbound_retry_attempts"] = max(1, min(out["inbound_retry_attempts"], 5))
-    out["inbound_retry_delay_seconds"] = max(1, min(out["inbound_retry_delay_seconds"], 300))
-    out["gap_recovery_max_messages"] = max(0, min(out["gap_recovery_max_messages"], 100))
-    out["tool_iteration_timeout_seconds"] = max(
-        60,
-        min(_coerce_int(out.get("tool_iteration_timeout_seconds"), 3600), 14400),
-    )
-    # X: the same clamps the bot applies in _load_control, so the dashboard
-    # cannot show a value the bot would quietly refuse.
-    out["x_posts_per_hour"] = max(
-        0, min(_coerce_int(out.get("x_posts_per_hour"), 8), 100)
-    )
-    out["x_cache_seconds"] = max(
-        0, min(_coerce_int(out.get("x_cache_seconds"), 60), 3600)
-    )
-    out["x_mention_poll_seconds"] = max(
-        60, min(_coerce_int(out.get("x_mention_poll_seconds"), 300), 3600)
-    )
-    # History budgets. Clamped so a fat-fingered dashboard value can't zero
-    # the prompt context or ask SQLite for half a million rows per turn.
-    out["memory_history_messages"] = max(0, min(out["memory_history_messages"], 2000))
-    out["memory_context_budget"] = max(1000, min(out["memory_context_budget"], 500000))
-    # The bot's _load_control is the source of truth for these two; parse
-    # the submitted value the same way it does so the dashboard never shows
-    # a number the bot would run differently.
-    out["tool_history_messages"] = max(
-        0,
-        min(
-            parse_int(
-                control.get(
-                    "tool_history_messages",
-                    DEFAULT_CONTROL.get("tool_history_messages", 10),
-                )
-                or 0,
-                0,
-            ),
-            30,
-        ),
-    )
-    default_budget = DEFAULT_CONTROL.get("prompt_context_budget", 96000)
-    out["prompt_context_budget"] = max(
-        10000,
-        min(
-            parse_int(
-                control.get("prompt_context_budget", default_budget)
-                or default_budget,
-                default_budget,
-            ),
-            2000000,
-        ),
-    )
-    out["message_quota_limit"] = max(
-        1,
-        min(
-            _coerce_int(
-                out.get("message_quota_limit"),
-                DEFAULT_CONTROL["message_quota_limit"],
-            ),
-            100_000,
-        ),
-    )
-    out["message_quota_window_seconds"] = max(
-        60,
-        min(
-            _coerce_int(
-                out.get("message_quota_window_seconds"),
-                DEFAULT_CONTROL["message_quota_window_seconds"],
-            ),
-            7 * 24 * 3600,
-        ),
-    )
-    out["live_max_output_tokens"] = max(
-        256, min(_coerce_int(out.get("live_max_output_tokens"), 4096), 32768)
-    )
-    out["max_tool_iterations"] = max(0, min(out["max_tool_iterations"], 100))
-    out["max_response_chars"] = max(80, min(out["max_response_chars"], 8000))
+
+    for key, (minimum, maximum) in _CONTROL_LIMITS.items():
+        out[key] = max(minimum, min(out[key], maximum))
     out["base_personality"] = DEFAULT_CONTROL["base_personality"]
-    for dead_key in DEAD_CONTROL_KEYS:
-        out.pop(dead_key, None)
-    for key in [name for name in out if str(name).startswith("vc_")]:
-        out.pop(key, None)
     return out
 
 
@@ -567,93 +458,7 @@ DEAD_CONTROL_KEYS = frozenset(
 # Fallback catalog used if plugin manifests cannot be scanned (e.g. tests
 # that stub the plugins directory). The live list is discovered from
 # plugins/*/plugin.json so adding a tool no longer requires editing this file.
-_FALLBACK_KNOWN_TOOLS = [
-    "image_generator",
-    "hd_image",
-    "change_presence",
-    "set_activity",
-    "react",
-    "edit_message",
-    "delete_message",
-    "create_poll",
-    "create_invite",
-    "bot_invite_url",
-    "lookup_user",
-    "search_messages",
-    "set_nickname",
-    "forward_message",
-    "typing",
-    "list_servers",
-    "list_admin_servers",
-    "list_channels",
-    "list_roles",
-    "list_members",
-    "leave_server",
-    "create_category",
-    "create_channel",
-    "edit_category",
-    "edit_channel",
-    "move_channel",
-    "clone_channel",
-    "sync_channel",
-    "delete_channel",
-    "kick_member",
-    "ban_member",
-    "unban_member",
-    "softban_member",
-    "list_bans",
-    "timeout_member",
-    "list_timeouts",
-    "manage_role",
-    "purge_messages",
-    "pin_message",
-    "set_member_nickname",
-    "voice_mod",
-    "lock_channel",
-    "lockdown",
-    "set_channel_permissions",
-    "list_permissions",
-    "manage_invites",
-    "edit_server",
-    "audit_log",
-    "manage_emoji",
-    "change_avatar",
-    "create_site",
-    "edit_site",
-    "delete_site",
-    "site_server",
-    "list_sites",
-    "host_file",
-    "site_guide",
-    "site_test",
-    "create_thread",
-    "thread_control",
-    "web_search",
-    "no_response",
-    "shell",
-    "fetch_url",
-    "see_image",
-    "see_video",
-    "send_file",
-    "send_message",
-    "send_meme",
-    "send_media",
-    "inbox_list",
-    "inbox_act",
-    "sleep",
-    "clear_sleep",
-    "wait",
-    "more_tools",
-    "chess_start",
-    "chess_move",
-    "chess_state",
-    "chess_resign",
-    "manage_plugin",
-    "usage",
-    "debug",
-    "report",
-    "github_repo",
-]
+_FALLBACK_KNOWN_TOOLS = list(LEGACY_TOOL_NAMES)
 
 
 def _known_tools() -> list[str]:
@@ -663,14 +468,7 @@ def _known_tools() -> list[str]:
         discovered = discover_tool_names()
     except Exception:
         discovered = []
-    seen: set[str] = set()
-    out: list[str] = []
-    for name in list(discovered) + list(_FALLBACK_KNOWN_TOOLS):
-        if name in seen:
-            continue
-        seen.add(name)
-        out.append(name)
-    return out
+    return list(dict.fromkeys([*discovered, *_FALLBACK_KNOWN_TOOLS]))
 
 
 # Dashboard disable-list and API sanitizer. Derived from plugin manifests

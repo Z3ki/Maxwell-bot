@@ -44,7 +44,7 @@ import re
 import time
 from typing import Any
 
-from response_guard import (
+from maxwell.discord.response_guard import (
     _INTERNAL_CONTEXT_MARKERS,
     _INTERNAL_CONTEXT_PATTERNS,
     _PRIVATE_BLOCK,

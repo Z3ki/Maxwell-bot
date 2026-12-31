@@ -16,7 +16,7 @@ import pytest
 
 import aiohttp
 
-import site_server
+from maxwell.sites import server as site_server
 from bot_tools import SiteServerTool
 from plugins.sites import impl as _sites_impl
 

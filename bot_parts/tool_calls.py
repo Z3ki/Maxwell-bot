@@ -1,68 +1,35 @@
-"""Tool-call execution, native call recovery, taint tracking and tool prompt selection.
+"""Tool-call execution, native call recovery, taint tracking and tool prompt selection."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
-from bot_common import (
-    Any,
-    DM_BLOCKED_TOOLS,
-    FileLock,
-    KNOWN_TOOL_NAMES,
-    MaxwellBot,
-    OPERATOR_MAILBOX_TOOLS,
-    PUBLIC_RUNTIME_BLOCKED_TOOLS,
-    Path,
-    REPLY_BURST_TOOL_NAMES,
-    RESULT_TOOL_NAMES,
-    TOOL_PROTOCOL,
-    _CONFIRM_TTL_SECONDS,
-    _GATED_MOD_TOOLS,
-    _GLOBAL_IDENTITY_TOOLS,
-    _MAX_TAINTED_MESSAGES,
-    _atomic_json_write_sync,
-    _inactive_game_tools,
-    _is_private_chat,
-    _make_tool_progress,
-    _message_created_at_iso,
-    _mod_tool_refusal,
-    _mod_tools_allowed,
-    _prepare_tool_params,
-    _tool_denial_text,
-    _tool_results_need_followup,
-    asyncio,
-    build_openai_tools,
-    contextlib,
-    contract_groups,
-    datetime,
-    discord,
-    elide_tool_calls_for_history,
-    ensure_web_references,
-    extract_reasoning,
-    guild_capability_for_tool,
-    is_discord_thread,
-    is_hidden_progress_tool,
-    is_permission_denied_result,
-    json,
-    logger,
-    normalize_native_tool_calls,
-    notify_owner,
-    parse_bool,
-    re,
-    recover_text_tool_calls,
-    result_contract,
-    returns_result,
-    sanitize_media_memory,
-    strip_media_payloads,
-    strip_model_artifact_leaks,
-    strip_tool_payload_leaks,
-    time,
-    timezone,
+import discord
+
+from bot_parts.common import (
+    DM_BLOCKED_TOOLS, FileLock, KNOWN_TOOL_NAMES, MaxwellBot, OPERATOR_MAILBOX_TOOLS,
+    PUBLIC_RUNTIME_BLOCKED_TOOLS, REPLY_BURST_TOOL_NAMES, RESULT_TOOL_NAMES,
+    TOOL_PROTOCOL, _GATED_MOD_TOOLS, _GLOBAL_IDENTITY_TOOLS, _MAX_TAINTED_MESSAGES,
+    _atomic_json_write_sync, _inactive_game_tools, _is_private_chat,
+    _make_tool_progress, _message_created_at_iso, _mod_tool_refusal, _mod_tools_allowed,
+    _prepare_tool_params, _tool_denial_text, _tool_results_need_followup,
+    build_openai_tools, contract_groups, elide_tool_calls_for_history,
+    ensure_web_references, extract_reasoning, guild_capability_for_tool,
+    is_discord_thread, is_hidden_progress_tool, is_permission_denied_result, logger,
+    normalize_native_tool_calls, notify_owner, parse_bool, recover_text_tool_calls,
+    result_contract, returns_result, sanitize_media_memory, strip_media_payloads,
+    strip_model_artifact_leaks, strip_tool_payload_leaks,
 )
 
 import time as _metrics_time
-import usage_metrics
+from maxwell.usage import metrics as usage_metrics
 from contextvars import ContextVar
-from tool_schemas import ends_turn
+from tooling.schemas import ends_turn
 from utils import actor_is_admin
 
 _loaded_native_tools: ContextVar[set[str] | None] = ContextVar(
@@ -196,7 +163,7 @@ class ToolCallsMixin:
         # Re-strip server-only _-keys AFTER extract so reasoning stays out too.
         params = {k: v for k, v in params.items() if not str(k).startswith("_")}
         params = _prepare_tool_params(name, params)
-        from diagnostics_safety import log_context
+        from maxwell.diagnostics_safety import log_context
         counts = (log_context.get() or {}).get("turn_counts")
         if counts is not None:
             counts["tool_count"] += 1
@@ -489,26 +456,6 @@ class ToolCallsMixin:
         )
         return f"Tool {name}: {result_text}"
 
-    def _consume_destructive_confirm(self, author_id: str) -> bool:
-        """Return True (one-shot) if `author_id` has a live confirmation token.
-
-        Expired tokens are reaped as a side effect. One-shot: a successful
-        consume removes the token so a single confirmation authorizes exactly one
-        destructive call, not a chain of them.
-        """
-        if not author_id:
-            return False
-        now = asyncio.get_running_loop().time()
-        # Reap expired entries to keep the dict bounded.
-        if self._destructive_confirm:
-            self._destructive_confirm = {
-                a: t
-                for a, t in self._destructive_confirm.items()
-                if now - t < _CONFIRM_TTL_SECONDS
-            }
-        ts = self._destructive_confirm.pop(author_id, None)
-        return ts is not None and (now - ts) < _CONFIRM_TTL_SECONDS
-
     async def _remember_tool_call(self, message, name: str, params: dict, result: str):
         if not self._control.get("store_memory", True):
             return
@@ -683,7 +630,7 @@ class ToolCallsMixin:
         # same message accumulates their names. When the batch is over it is
         # deleted; only Maxwell's final response remains in the channel.
         # Enabled by default; admins can silence a server with `/progress arguments:off`.
-        # See tool_progress.py for the full design.
+        # See tooling/progress.py for the full design.
         # If the caller already created+started a progress message (e.g. during
         # the LLM generation phase in _handle_message), reuse it so the same
         # Discord message transitions smoothly from generation progress to
@@ -781,6 +728,16 @@ class ToolCallsMixin:
                 handler = manager.get_tool(call["name"]) if manager is not None else None
             return handler is not None and not getattr(handler, "side_effects", True)
 
+        async def record_skipped(call, line, reason):
+            result_by_id[call["id"]] = line
+            tool_results.append(line)
+            try:
+                args = dict(call.get("arguments") or {})
+                args.pop("reasoning", None)
+                await MaxwellBot._remember_tool_call(self, message, call["name"], args, line)
+            except Exception as exc:
+                logger.warning("Failed to record skipped %s: %s", reason, exc)
+
         async def run_all():
             pending: list[dict] = []
 
@@ -845,19 +802,7 @@ class ToolCallsMixin:
                             "Tool no_response: Skipped duplicate — "
                             "only one no_response is allowed per turn"
                         )
-                        result_by_id[call["id"]] = line
-                        tool_results.append(line)
-                        try:
-                            skip_args = {
-                                k: v
-                                for k, v in (call.get("arguments") or {}).items()
-                                if k != "reasoning"
-                            }
-                            await MaxwellBot._remember_tool_call(
-                                self, message, call["name"], skip_args, line
-                            )
-                        except Exception as e:
-                            logger.warning(f"Failed to record skipped no_response: {e}")
+                        await record_skipped(call, line, "no_response")
                         continue
                     if send_message_seen:
                         line = (
@@ -868,21 +813,7 @@ class ToolCallsMixin:
                             "wanted silence, or drop the send_message if "
                             "you wanted to stay silent."
                         )
-                        result_by_id[call["id"]] = line
-                        tool_results.append(line)
-                        try:
-                            skip_args = {
-                                k: v
-                                for k, v in (call.get("arguments") or {}).items()
-                                if k != "reasoning"
-                            }
-                            await MaxwellBot._remember_tool_call(
-                                self, message, call["name"], skip_args, line
-                            )
-                        except Exception as e:
-                            logger.warning(
-                                f"Failed to record skipped no_response after send: {e}"
-                            )
+                        await record_skipped(call, line, "no_response after send")
                         continue
                     line = await run_safely(call)
                     tool_results.append(line)
@@ -899,21 +830,7 @@ class ToolCallsMixin:
                         "ended the turn; remove the no_response if you want "
                         "to send a message"
                     )
-                    result_by_id[call["id"]] = line
-                    tool_results.append(line)
-                    try:
-                        skip_args = {
-                            k: v
-                            for k, v in (call.get("arguments") or {}).items()
-                            if k != "reasoning"
-                        }
-                        await MaxwellBot._remember_tool_call(
-                            self, message, call["name"], skip_args, line
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            f"Failed to record skipped terminal after no_response: {e}"
-                        )
+                    await record_skipped(call, line, "terminal after no_response")
                     continue
                 if (
                     call["name"] == "wait"
@@ -948,7 +865,7 @@ class ToolCallsMixin:
                     dispatch_call["arguments"] = dispatch_args
                 line = await run_safely(dispatch_call)
                 tool_results.append(line)
-                from discord_expressions import social_result_is_terminal
+                from maxwell.discord.expressions import social_result_is_terminal
                 social_done = social_result_is_terminal(line)
                 if call["name"] == "send_message":
                     delivered = (
@@ -1129,10 +1046,6 @@ class ToolCallsMixin:
         cleaned = strip_tool_payload_leaks(response or "")
         return (cleaned, [], []) if include_images else (cleaned, [])
 
-    def _consume_native_tool_calls(self) -> list:
-        """Deprecated: shared provider state cannot safely dispatch tools."""
-        return []
-
     def _native_calls_from(self, response) -> list:
         """Read only tool calls belonging to this request's result."""
         calls = getattr(response, "tool_calls", None)
@@ -1208,38 +1121,24 @@ class ToolCallsMixin:
         path = Path(self.config.DATA_DIR) / "llm_traces.json"
         now = datetime.now(timezone.utc).isoformat()
         async with self._trace_lock:
-            try:
-                traces = await asyncio.to_thread(
-                    lambda: (
-                        json.loads(path.read_text(encoding="utf-8"))
-                        if path.exists()
-                        else []
-                    )
-                )
-                if not isinstance(traces, list):
-                    traces = []
-            except Exception:
-                traces = []
-            traces.append(
-                {
-                    "ts": now,
-                    "message_id": str(getattr(message, "id", "") or ""),
-                    "channel_id": str(
-                        getattr(getattr(message, "channel", None), "id", "")
-                    ),
-                    "user_id": str(getattr(getattr(message, "author", None), "id", "")),
-                    "platform": self._message_tool_platform(message),
-                    "privacy_metadata_only": True,
-                    "recorded_at": time.time(),
-                    "payload": {"tool": str((payload or {}).get("tool") or "")[:80]},
-                }
-            )
+            trace = {
+                "ts": now,
+                "message_id": str(getattr(message, "id", "") or ""),
+                "channel_id": str(getattr(getattr(message, "channel", None), "id", "")),
+                "user_id": str(getattr(getattr(message, "author", None), "id", "")),
+                "platform": self._message_tool_platform(message),
+                "privacy_metadata_only": True,
+                "recorded_at": time.time(),
+                "payload": {"tool": str((payload or {}).get("tool") or "")[:80]},
+            }
+
             def write_trace():
                 with FileLock(path, timeout=5):
-                    # Load again under the cross-process deletion lock.
+                    # Read and append under the same lock used by cross-process deletion.
                     current = json.loads(path.read_text("utf-8")) if path.is_file() else []
                     current = current if isinstance(current, list) else []
-                    _atomic_json_write_sync(path, (current + [traces[-1]])[-300:])
+                    _atomic_json_write_sync(path, (current + [trace])[-300:])
+
             await asyncio.to_thread(write_trace)
 
     def _message_tool_platform(self, message) -> str:
@@ -1248,30 +1147,6 @@ class ToolCallsMixin:
     def _compatible_tool_names(self, _platform: str) -> set[str]:
         """Discord is the only public transport; every published tool is offered."""
         return set(self.tools)
-
-    # Words that mean the turn wants something DONE, not discussed. Any hit and
-    # the full catalog ships. Deliberately over-inclusive: a false positive
-    # costs tokens, a false negative costs the model a tool it needed.
-    _ACTION_TOOL_HINT_RE = re.compile(
-        r"(?i)\b("
-        r"make|build|create|generate|draw|render|design|code|write|program|"
-        r"deploy|publish|host|ship|"
-        r"site|website|webpage|web\s*page|page|html|css|landing|portfolio|"
-        r"dashboard|app|backend|api|server|"
-        r"edit|update|change|fix|patch|rewrite|redo|tweak|delete|remove|"
-        r"rename|move|clear|purge|wipe|reset|"
-        r"send|post|upload|attach|share|forward|dm|email|mail|inbox|"
-        r"ban|kick|mute|unmute|timeout|unban|warn|jail|"
-        r"role|roles|perm|perms|permission|channel|category|thread|invite|"
-        r"server|guild|nick|nickname|avatar|status|presence|activity|playing|"
-        r"emoji|sticker|poll|pin|pinned|"
-        r"run|exec|execute|shell|bash|script|command|install|"
-        r"file|files|attachment|download|"
-        r"sleep|nap|wake|"
-        r"remember|forget|memory|personality|prompt|"
-        r"tool|tools"
-        r")\b"
-    )
 
     def _lean_chat_turn(self, message, content: str | None = None) -> bool:
         """Gated catalogs are gone: every turn sees every registered tool.
@@ -1352,7 +1227,7 @@ class ToolCallsMixin:
         # leftover no-op from the old gated catalog — keep the handler so a
         # stale call does not error, but do not offer it.
         names.discard("more_tools")
-        from premium_access import (
+        from maxwell.premium_access import (
             PREMIUM_TOOLS,
             premium_for_current_request,
             subagents_require_premium,
@@ -1576,7 +1451,7 @@ class ToolCallsMixin:
                 "If a worker reports GitHub is disconnected, give the user a fresh login link with github_repo action=auth."
             )
         else:
-            from premium_access import premium_withheld_note
+            from maxwell.premium_access import premium_withheld_note
             requester = getattr(getattr(message, "author", None), "id", None)
             note = premium_withheld_note(self, names, requester)
             if note:

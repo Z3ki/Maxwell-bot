@@ -13,7 +13,7 @@ cases that must NOT be mistaken for a tool call.
 
 import json
 from bot import KNOWN_TOOL_NAMES, MaxwellBot
-from tool_schemas import recover_text_tool_calls
+from tooling.schemas import recover_text_tool_calls
 
 
 def _recover(text):
@@ -371,7 +371,7 @@ def test_recovery_uses_live_parameters_when_catalog_is_stale(monkeypatch):
     behind, and treating that lag as the recovery allowlist drops the call so
     the parameter dump is posted as the reply.
     """
-    import tool_schemas
+    from tooling import schemas as tool_schemas
     from maxwell_core.tools import registry as registry_mod
     from maxwell_core.tools.registry import ToolRegistry
     from maxwell_core.tools.spec import spec_from_tool

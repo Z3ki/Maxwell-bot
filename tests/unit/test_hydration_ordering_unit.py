@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from context_hydration import (
+from maxwell.discord.context_hydration import (
     hydrate_turn_context,
     hydration_value,
     requester_can_read_history,

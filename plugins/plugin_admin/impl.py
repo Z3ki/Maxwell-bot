@@ -1,34 +1,24 @@
-"""Tool implementations for the plugin_admin plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the plugin_admin plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
-from tools import Tool
+import re
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+from discord import Message
 
-class ManagePluginTool(Tool):
+from maxwell.control_defaults import parse_bool
+from tooling.permissions import _caller_is_admin
+from tools import ResultTool
+
+
+class ManagePluginTool(ResultTool):
     """Manage Maxwell modular plugins (enable, disable, list, status)."""
     tool_name = 'manage_plugin'
-    returns_result = True
-    ends_turn = False
-
-
-    def get_description(self):
-        return (
-            "Manage modular plugins. Params: action (required: 'list', 'enable', 'disable', 'status'), "
-            "plugin (optional, plugin name), user_id (optional, user ID or @mention), "
-            "is_global (optional boolean, enable/disable plugin globally - requires admin)."
-        )
+    description = (
+        "Manage modular plugins. Params: action (required: 'list', 'enable', "
+        "'disable', 'status'), plugin (optional, plugin name), user_id (optional, user "
+        "ID or @mention), is_global (optional boolean, enable/disable plugin globally "
+        "- requires admin)."
+    )
 
     async def execute(
         self,

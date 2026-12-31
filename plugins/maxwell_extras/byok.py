@@ -420,7 +420,7 @@ class CredentialVault:
         ciphertext = AESGCM(key).encrypt(
             nonce, secret, self._aad(owner, selected_provider)
         )
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
 
         started_at = request_started_at() if started_at is None else started_at
         with self._db() as db, db:

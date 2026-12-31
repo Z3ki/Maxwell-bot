@@ -116,7 +116,7 @@ import runpy,sys
 sys.argv=['bot.py','--check']
 try: runpy.run_path('bot.py',run_name='__main__')
 except SystemExit as e: assert e.code==0
-assert 'bot_common' not in sys.modules
+assert 'bot_parts.common' not in sys.modules
 assert 'plugin_manager' not in sys.modules
 assert 'api.api_server' not in sys.modules
 """
@@ -676,7 +676,7 @@ def test_primary_fence_parent_is_synced_before_stop(tmp_path, monkeypatch):
 
 
 def test_sparse_primary_cli_roundtrip_preserves_blacklist_and_defaults(tmp_path):
-    from control_defaults import DEFAULT_CONTROL
+    from maxwell.control_defaults import DEFAULT_CONTROL
 
     source = private(
         tmp_path / "bot_control.json",

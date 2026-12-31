@@ -275,7 +275,7 @@ def _bot(tmp_path, **config):
 
 def _authorized_bot(tmp_path, reference):
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
-    from privacy import VOICE_VERSION, voice_policy
+    from maxwell.privacy import VOICE_VERSION, voice_policy
 
     bot = _bot(tmp_path)
     bot._user_preferences = UserPreferenceStore(
@@ -548,7 +548,7 @@ def test_zero_byte_mp3_fallback_is_deleted_and_rejected(monkeypatch):
         ), None
 
     monkeypatch.setattr("plugins.tts_voice.impl.transcode_voice", transcode)
-    monkeypatch.setattr("tooling.helpers.deliver_attachment", deliver)
+    monkeypatch.setattr("tooling.files.deliver_attachment", deliver)
     with pytest.raises(RuntimeError, match="0-byte"):
         asyncio.run(deliver_speech(SimpleNamespace(), SimpleNamespace(), b"ID3hello"))
     assert deleted == [8]
@@ -573,7 +573,7 @@ def test_failed_voice_upload_sends_the_original_mp3(monkeypatch):
 
     monkeypatch.setattr("plugins.tts_voice.impl.transcode_voice", transcode)
     monkeypatch.setattr("plugins.tts_voice.impl._send_voice_message", send_voice)
-    monkeypatch.setattr("tooling.helpers.deliver_attachment", deliver)
+    monkeypatch.setattr("tooling.files.deliver_attachment", deliver)
     audio = b"ID3hello"
     sent = asyncio.run(deliver_speech(SimpleNamespace(), SimpleNamespace(), audio))
     assert sent.id == 4
@@ -599,7 +599,7 @@ def test_app_command_outside_the_guild_sends_the_mp3(monkeypatch):
 
     monkeypatch.setattr("plugins.tts_voice.impl.transcode_voice", transcode)
     monkeypatch.setattr("plugins.tts_voice.impl._send_voice_message", send_voice)
-    monkeypatch.setattr("tooling.helpers.deliver_attachment", deliver)
+    monkeypatch.setattr("tooling.files.deliver_attachment", deliver)
     message = SimpleNamespace(user_install=True, guild=SimpleNamespace(id=99))
     bot = SimpleNamespace(get_guild=lambda _guild_id: None)
     sent = asyncio.run(deliver_speech(bot, message, b"ID3hello"))

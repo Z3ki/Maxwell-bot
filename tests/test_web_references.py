@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from web_references import (
+from maxwell.web.references import (
     begin_web_references,
     ensure_web_references,
     record_web_search_hits,

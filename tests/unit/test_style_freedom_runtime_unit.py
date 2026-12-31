@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from bot import MaxwellBot
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from plugins.maxwell_extras.style_freedom import (
     STYLE_FREEDOM_ADDENDUM,
     install_style_freedom,

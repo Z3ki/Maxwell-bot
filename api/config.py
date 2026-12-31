@@ -11,7 +11,7 @@ from pathlib import Path
 from api.storage import APP_ROOT, _int_env_safe  # noqa: E402
 
 try:
-    from control_defaults import parse_bool as _parse_bool  # noqa: E402
+    from maxwell.control_defaults import parse_bool as _parse_bool  # noqa: E402
 except ImportError:
     def _parse_bool(value, default=False):
         if value is None:

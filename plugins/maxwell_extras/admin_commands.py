@@ -10,11 +10,11 @@ from typing import Any
 
 import discord
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 from api.state import _sanitize_control
-from control_defaults import DEFAULT_CONTROL
-from message_quota import FREE_MESSAGE_LIMIT, FREE_WINDOW_SECONDS, PREMIUM_MESSAGE_LIMIT
-from identity import configured_admin_ids
+from maxwell.control_defaults import DEFAULT_CONTROL
+from maxwell.usage.message_quota import FREE_MESSAGE_LIMIT, FREE_WINDOW_SECONDS, PREMIUM_MESSAGE_LIMIT
+from maxwell.identity import configured_admin_ids
 
 DIAGNOSTICS_COMMAND_NAME = "diagnostics"
 MAINTENANCE_COMMAND_NAME = "maintenance"
@@ -481,7 +481,7 @@ async def handle_admin_interaction(bot: Any, interaction: Any) -> bool:
 
     opts = _options(interaction)
     if name == STATS_COMMAND_NAME:
-        from usage_metrics import format_summary, stats
+        from maxwell.usage.metrics import format_summary, stats
         try:
             payload = await asyncio.to_thread(stats, bot.config.DATA_DIR, opts.get("days", 30))
         except (ValueError, TypeError):

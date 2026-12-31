@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import site_backend
+from maxwell.sites import backend as site_backend
 from bot_tools import CreateSiteTool, DeleteSiteTool, EditSiteTool, ListSitesTool
 
 
@@ -70,7 +70,7 @@ def test_host_file_maximal_slug_never_overwrites_existing_file(bot):
 
 @pytest.mark.parametrize("tool_name", ["edit", "delete", "server"])
 def test_queued_site_action_rechecks_reclaimed_owner(bot, monkeypatch, tool_name):
-    import site_server
+    from maxwell.sites import server as site_server
     from plugins.sites.impl import SiteServerTool
     from utils import FileLock
 
@@ -118,7 +118,7 @@ def test_queued_site_action_rechecks_reclaimed_owner(bot, monkeypatch, tool_name
 
 def test_reused_site_slug_cannot_inherit_previous_store(bot, monkeypatch):
     calls = []
-    monkeypatch.setattr("site_backend.destroy", lambda *_args: calls.append("store") or (_ for _ in ()).throw(TimeoutError("store busy")))
+    monkeypatch.setattr("maxwell.sites.backend.destroy", lambda *_args: calls.append("store") or (_ for _ in ()).throw(TimeoutError("store busy")))
     tool = CreateSiteTool(bot)
     first = run(tool.execute(_msg(42), name="reused", title="Old", body=PAGE, backend=True))
     assert "https://" in first

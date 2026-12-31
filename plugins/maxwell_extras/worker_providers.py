@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from provider_limits import WORKER_TIMEOUT_MAX_SECONDS, worker_timeout_seconds
+from maxwell.provider_limits import WORKER_TIMEOUT_MAX_SECONDS, worker_timeout_seconds
 from .byok import make_request_provider
 
 

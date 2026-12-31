@@ -1,5 +1,5 @@
 """Register Discord thread tools."""
-from discord_threads import CreateThreadTool, ThreadControlTool
+from maxwell.discord.threads import CreateThreadTool, ThreadControlTool
 
 
 def setup(bot, ctx=None):

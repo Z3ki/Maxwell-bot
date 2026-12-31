@@ -1,84 +1,44 @@
-"""on_message entrypoint, command queue and reply delivery.
+"""on_message entrypoint, command queue and reply delivery."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import json
+import logging
+import math
+import os
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, cast
+
+import aiohttp
+import discord
 
 from bot_parts import followups
-from bot_common import (
-    Any,
-    BYOK_TOOL_CALL_LIMIT,
-    DEFAULT_CONTROL,
-    FileLock,
-    MaxwellBot,
-    MessageQuotaExceeded,
-    Path,
-    ProviderEmptyResponseError,
-    ProviderUsageExhaustedError,
-    SITE_READ_LOOP_MARKER,
-    _REQUEST_TERMINAL,
-    _RETIRED_PREFIX_COMMANDS,
-    _apply_send_followup_guard,
-    _atomic_json_write_sync,
-    _auto_format_discord,
-    _current_request_provider,
-    _format_user_error,
-    _is_safe_url,
-    _is_unknown_reference_error,
-    _make_tool_progress,
-    _only_promise_results,
-    _safe_int,
-    _sanitize_visible_reply,
-    _should_skip_plaintext_after_send,
-    _spawn_background,
-    _tool_results_need_followup,
-    _turn_sent_message,
-    aiohttp,
-    apply_inbox_action,
-    asyncio,
-    begin_inflight,
-    cast,
-    contextlib,
-    contract_groups,
-    datetime,
-    discord,
-    end_inflight,
-    ensure_web_references,
-    hydrate_turn_context,
-    hydration_value,
-    is_pointer_only,
-    is_user_install_message,
-    iter_message_payloads,
-    json,
-    logger,
-    logging,
-    math,
-    merge_followup_media,
-    message_combined_content,
-    message_has_visible_payload,
-    message_reference_is_forward,
-    message_text_without_mentions,
-    notify_owner,
-    os,
-    parse_bool,
-    re,
-    reference_payload_usable,
-    render_discord_context_text,
-    time,
-    timezone,
-    trim_tool_tail,
-    typing_suspend,
+from bot_parts.common import (
+    BYOK_TOOL_CALL_LIMIT, DEFAULT_CONTROL, FileLock, MaxwellBot, MessageQuotaExceeded,
+    ProviderEmptyResponseError, ProviderUsageExhaustedError, SITE_READ_LOOP_MARKER,
+    _REQUEST_TERMINAL, _RETIRED_PREFIX_COMMANDS, _apply_send_followup_guard,
+    _atomic_json_write_sync, _auto_format_discord, _current_request_provider,
+    _format_user_error, _is_safe_url, _is_unknown_reference_error, _make_tool_progress,
+    _only_promise_results, _safe_int, _sanitize_visible_reply,
+    _should_skip_plaintext_after_send, _spawn_background, _tool_results_need_followup,
+    _turn_sent_message, apply_inbox_action, begin_inflight, contract_groups,
+    end_inflight, ensure_web_references, hydrate_turn_context, hydration_value,
+    is_pointer_only, is_user_install_message, iter_message_payloads, logger,
+    merge_followup_media, message_combined_content, message_has_visible_payload,
+    message_reference_is_forward, message_text_without_mentions, notify_owner,
+    parse_bool, reference_payload_usable, trim_tool_tail, typing_suspend,
 )
-
-
-
 from bot_parts._compat import (  # noqa: F401
     _get_shared_session,
     _read_response_limited,
 )
-from response_guard import strip_internal_context
+from maxwell.discord.response_guard import strip_internal_context
 from bot_parts.tool_calls import _loaded_native_tools
-from context_hydration import requester_can_read_history
-from media_payloads import merge_cached_images
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.discord.media_payloads import merge_cached_images
 from utils import actor_is_admin
 
 def _live_test_webhook(message):
@@ -88,7 +48,6 @@ def _live_test_webhook(message):
     webhooks = {value.strip() for value in os.getenv("LIVE_TEST_WEBHOOK_IDS", "").split(",") if value.strip()}
     channels = {value.strip() for value in os.getenv("LIVE_TEST_CHANNEL_IDS", "").split(",") if value.strip()}
     return bool(webhook_id and channel_id and webhook_id in webhooks and channel_id in channels)
-
 
 
 def _channel_gate(host, message) -> tuple[bool, str | None]:
@@ -917,37 +876,6 @@ class MessagesMixin:
         if callable(loader):
             loader(force=True)
 
-    def _get_reply_context(self, message) -> str:
-        if not message.reference or not isinstance(
-            message.reference, discord.MessageReference
-        ):
-            return ""
-        if message_reference_is_forward(message):
-            return ""
-        ref = cast(Any, message.reference.resolved)
-        if not ref or not hasattr(ref, "author"):
-            return ""
-        ch_id = str(
-            getattr(
-                message,
-                "channel_id",
-                getattr(getattr(message, "channel", None), "id", "") or "",
-            )
-        )
-        ref_content = render_discord_context_text(
-            ref, ref.content or "", known_users=self._recent_users.get(ch_id, {})
-        )
-        if ref.attachments:
-            ref_content = (ref_content + " [media attached]").strip()
-        if not ref_content:
-            return ""
-        ref_author_id = str(getattr(ref.author, "id", "unknown"))
-        if self.user and ref.author.id == self.user.id:
-            ref_label = f"you/Maxwell({ref_author_id})"
-        else:
-            ref_label = f"{ref.author.display_name}({ref_author_id})"
-        return f"\n[Latest message replies to {ref_label}: {ref_content[:500]}]"
-
     def _get_music_context(self, message) -> str:
         parts = [
             f"[Spotify {match.group(1)}: open.spotify.com/{match.group(1)}/{match.group(2)}]"
@@ -992,41 +920,6 @@ class MessagesMixin:
         return "\n".join(parts)
 
 
-
-    def _visible_event_content(self, message, content: str | None = None) -> str:
-        text = render_discord_context_text(
-            message,
-            content if content is not None else (getattr(message, "content", "") or ""),
-            known_users=self._recent_users.get(
-                str(getattr(getattr(message, "channel", None), "id", "") or ""), {}
-            ),
-        )
-        text = re.sub(
-            r"<think\b[^>]*>.*?</think>", "", str(text), flags=re.IGNORECASE | re.DOTALL
-        ).strip()
-        parts = [text] if text else []
-        for attachment in self._payload_attr_list(message, "attachments", 5):
-            content_type = getattr(attachment, "content_type", "") or ""
-            if content_type.startswith("image/"):
-                kind = "image"
-            elif content_type.startswith("audio/"):
-                kind = "audio"
-            elif content_type.startswith("video/"):
-                kind = "video"
-            else:
-                kind = "file"
-            parts.append(f"[{kind}]")
-        if any(getattr(src, "embeds", None) for src in iter_message_payloads(message)):
-            parts.append("[embed]")
-        return " ".join(p for p in parts if p).strip()
-
-
-    def _channel_turn_active(self, channel_id: str) -> bool:
-        """True when a reply/tool turn is in-flight for this channel."""
-        active = (getattr(self, "_active_requests", None) or {}).get(channel_id)
-        if active is not None and not active.done():
-            return True
-        return channel_id in (getattr(self, "_replying_channels", None) or set())
 
     async def _command_queue_loop(self):
         path = Path(self.config.DATA_DIR) / "bot_commands.json"
@@ -1343,7 +1236,7 @@ class MessagesMixin:
                 end_inflight(self, "command")
 
     async def _acknowledge_read_only_channel(self, message) -> bool:
-        from discord_expressions import cannot_send
+        from maxwell.discord.expressions import cannot_send
         if not cannot_send(message, self):
             return False
         # No model call, typing/progress post, retry or DM for an unsendable ping.
@@ -1395,7 +1288,7 @@ class MessagesMixin:
                 except Exception:
                     logger.warning("Could not hand a work draft to the subagent", exc_info=True)
             return "That working draft stays off this chat. I couldn't start a subagent for this request."
-        from premium_access import subagents_require_premium
+        from maxwell.premium_access import subagents_require_premium
 
         if subagents_require_premium(self):
             return "That working draft stays off this chat. Building it needs a subagent, which needs Premium."
@@ -1509,7 +1402,7 @@ class MessagesMixin:
         # can skip posting into it and avoid racing the real reply.
         self._replying_channels.add(channel_id)
         current_task = asyncio.current_task()
-        from provider_limits import request_timeout_seconds, turn_timeout_seconds
+        from maxwell.provider_limits import request_timeout_seconds, turn_timeout_seconds
         ai_timeout = request_timeout_seconds(self, _current_request_provider.get())
         max_out_tokens = min(
             getattr(self.config, "AI_MAX_OUTPUT_TOKENS", 16384) or 16384,
@@ -2219,7 +2112,7 @@ class MessagesMixin:
                         break
                 finally:
                     await self._release_ai_slot()
-            from discord_expressions import social_result_is_terminal
+            from maxwell.discord.expressions import social_result_is_terminal
             if any(social_result_is_terminal(r) for r in all_tool_results):
                 normal_reply_sent = True
                 return

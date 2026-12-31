@@ -10,28 +10,13 @@ if __name__ == "__main__":
 
 from importlib.util import find_spec
 
-from bot_common import *  # noqa: F401,F403
+from bot_parts.common import *  # noqa: F401,F403
 
 from bot_parts import (
-    CoreMixin,
-    TypingPresenceMixin,
-    AIMixin,
-    MemoryMixin,
-    RequestPipelineMixin,
-    AddressingMixin,
-    ReactionsMixin,
-    GatewayEventsMixin,
-    RecoveryMixin,
-    GuildEventsMixin,
-    MessageUpdatesMixin,
-    MessagesMixin,
-    SleepMixin,
-    SettingsMixin,
-    SitesMixin,
-    SendingMixin,
-    MediaMixin,
-    MediaContextMixin,
-    ToolCallsMixin,
+    CoreMixin, TypingPresenceMixin, AIMixin, MemoryMixin, RequestPipelineMixin,
+    AddressingMixin, ReactionsMixin, GatewayEventsMixin, RecoveryMixin,
+    GuildEventsMixin, MessageUpdatesMixin, MessagesMixin, SleepMixin, SettingsMixin,
+    SitesMixin, SendingMixin, MediaMixin, MediaContextMixin, ToolCallsMixin,
     PromptingMixin,
 )
 

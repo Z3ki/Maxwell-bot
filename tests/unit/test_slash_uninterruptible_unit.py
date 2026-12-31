@@ -15,7 +15,7 @@ import pytest
 
 from bot import MaxwellBot
 from message_pipeline import ReplyQueue, RequestJournal
-from user_install import (
+from maxwell.discord.user_install import (
     INTERACTION_FALLBACK_TEXT,
     INTERACTION_STOPPED_TEXT,
     UserInstallSession,

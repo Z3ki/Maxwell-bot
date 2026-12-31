@@ -1,16 +1,12 @@
-"""Typing-status tracking, presence formatting and live-typing helpers.
+"""Typing-status tracking, presence formatting and live-typing helpers."""
 
-Split out of bot.py; methods keep their original bodies.
-"""
+import asyncio
+import contextlib
+import time
 
-from bot_common import (
-    asyncio,
-    contextlib,
-    discord,
-    time,
-    typing_acquire,
-    typing_release,
-)
+import discord
+
+from bot_parts.common import typing_acquire, typing_release
 
 
 
@@ -106,14 +102,6 @@ class TypingPresenceMixin:
             name = str((row or {}).get("name") or uid)
             people.append({"id": str(uid), "name": name})
         return people
-
-    def _typing_channel_ids(self) -> list[str]:
-        self._prune_typing()
-        return [
-            cid
-            for cid, room in (getattr(self, "_typing_users", None) or {}).items()
-            if room
-        ]
 
     def _typing_prompt_lines(self, channel_id) -> list[str]:
         people = self._typing_in_channel(channel_id)

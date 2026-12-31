@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from bot import MaxwellBot, ToolCircuitBreaker, _format_context_timestamp
-from tool_schemas import trim_tool_tail
+from tooling.schemas import trim_tool_tail
 
 
 class FakeMemory:

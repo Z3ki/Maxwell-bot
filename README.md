@@ -227,17 +227,20 @@ Before deploying backends, run `sudo bash scripts/setup_site_host.sh` on the Doc
 ## Project layout
 
 ```text
-bot.py                  Discord transport and turn loop
-maxwell_core/           Plugin host, tool registry, prompts, hooks
+bot.py                  Discord bot entry point
+bot_parts/              Bot event handlers and turn coordination
+maxwell/                Runtime controls, privacy and conversation storage
+maxwell/discord/        Discord context, threads, media and app commands
+maxwell/sites/          Generated site storage, serving and validation
+maxwell/usage/          Quotas, usage metrics and commands
+maxwell/web/            Search, page extraction and references
+maxwell_core/           Plugin host, tool registry, prompts and hooks
 plugins/                Feature plugins (tools, jobs, prompt slices)
-bot_tools.py            Compatibility re-exports of plugin tools
+tooling/                Shared tool helpers, schemas and progress
+bot_tools.py            Compatibility exports for plugin tools
+plugin_manager.py       Compatibility exports for the plugin host
 providers.py            OpenAI-compatible provider wrapper
 config.py               Environment-backed config
-conversation_memory.py  Scoped SQLite conversation history
-knowledge_graph.py      Site/code graph for generated sites
-control_defaults.py     Runtime control defaults
-user_install.py         Discord user-install/app-command support
-plugin_manager.py       Compatibility façade over maxwell_core
 api/api_server.py       Operator and generated-site APIs
 web/                    Public landing, guide, contact, and policy pages
 doctor.py               Install/config checker

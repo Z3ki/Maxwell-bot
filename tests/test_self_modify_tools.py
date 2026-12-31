@@ -7,13 +7,13 @@ import pytest
 
 from api import api_server
 from api.state import _sanitize_control
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from plugins.maxwell_extras.admin_commands import _set_control
 from plugins.maxwell_extras.user_preferences import UserPreferenceStore
 from bot import MaxwellBot
 from maxwell_core.prompts.component import PromptComponent
 from maxwell_core.prompts.manager import PromptManager
-from tool_schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
+from tooling.schemas import RESULT_TOOL_NAMES, TOOL_PARAMETERS
 
 
 def test_control_api_ignores_legacy_global_personality_values():
@@ -104,7 +104,7 @@ def test_game_and_identity_tools_stay_out_until_they_apply(monkeypatch):
         channel=SimpleNamespace(id="99", guild=SimpleNamespace(id=1), type=None),
     )
     monkeypatch.setattr(
-        "chess_game.get_manager",
+        "tooling.chess_game.get_manager",
         lambda: SimpleNamespace(active=lambda _cid: None),
     )
     monkeypatch.setattr("plugins.checkers.tools.get_game", lambda _cid: None)
@@ -115,7 +115,7 @@ def test_game_and_identity_tools_stay_out_until_they_apply(monkeypatch):
     assert not idle & {"change_presence", "set_activity", "change_avatar", "set_nickname"}
 
     monkeypatch.setattr(
-        "chess_game.get_manager",
+        "tooling.chess_game.get_manager",
         lambda: SimpleNamespace(active=lambda _cid: SimpleNamespace(is_over=False)),
     )
     monkeypatch.setattr(

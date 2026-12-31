@@ -1,6 +1,6 @@
 """Private browser approval and explicit, owner-bound redemption; no callback server."""
 import discord
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 from .client import LastFmError
 from .tools import account_status, requester

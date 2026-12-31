@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock
 import chess
 import pytest
 
-from chess_game import ChessGame, ChessManager
-from discord_threads import ThreadControlTool, ThreadStore
+from tooling.chess_game import ChessGame, ChessManager
+from maxwell.discord.threads import ThreadControlTool, ThreadStore
 from plugin_manager import PluginContext, PluginManager
-from tool_progress import ToolProgress
+from tooling.progress import ToolProgress
 
 
 def run(coro):
@@ -272,7 +272,7 @@ def test_progress_final_waits_for_inflight_status_edit():
     ],
 )
 def test_recovered_call_preserves_quoted_values(text, expected):
-    from tool_schemas import recover_text_tool_calls
+    from tooling.schemas import recover_text_tool_calls
 
     calls, remaining = recover_text_tool_calls(text, known_names={"send_message"})
     assert len(calls) == 1
@@ -281,7 +281,7 @@ def test_recovered_call_preserves_quoted_values(text, expected):
 
 
 def test_recovery_empty_allowlist_cannot_execute_any_tool():
-    from tool_schemas import recover_text_tool_calls
+    from tooling.schemas import recover_text_tool_calls
 
     text = '{"name":"shell","arguments":{"command":"date"}}'
     calls, remaining = recover_text_tool_calls(text, known_names=set())
@@ -290,7 +290,7 @@ def test_recovery_empty_allowlist_cannot_execute_any_tool():
 
 
 def test_reasoning_param_preview_redacts_and_bounds_nested_values():
-    from tool_registry import _summarize_params
+    from tooling.reasoning import _summarize_params
 
     summary = _summarize_params(
         {"environment": {"DISCORD_TOKEN": "sensitive", "body": "x" * 10000}}

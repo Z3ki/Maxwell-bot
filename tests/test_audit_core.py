@@ -7,7 +7,7 @@ import pytest
 import sys
 
 
-from process_utils import communicate_process
+from maxwell.process_utils import communicate_process
 from bot import MaxwellBot
 from bot_tools import SendMessageTool
 
@@ -88,48 +88,42 @@ class _RunningProcess:
 
 
 @pytest.mark.parametrize("kind", ["gif", "video", "frames"])
-def test_media_subprocess_is_reaped_on_cancellation(monkeypatch, kind):
-    async def run():
-        proc = _RunningProcess()
-        monkeypatch.setattr(
-            asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+async def test_media_subprocess_is_reaped_on_cancellation(monkeypatch, kind):
+    proc = _RunningProcess()
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+    )
+    owner = SimpleNamespace(
+        _ffmpeg_input_argv=MaxwellBot._ffmpeg_input_argv,
+    )
+    if kind == "gif":
+        operation = MaxwellBot._normalize_gif(owner, b"gif", "test.gif", 1024)
+    elif kind == "video":
+        operation = MaxwellBot._normalize_video(owner, b"video", "test.mp4", 1024)
+    else:
+        operation = MaxwellBot._extract_video_derivatives(
+            owner, b"video", "test.mp4", 1, 1024, include_frames=True
         )
-        owner = SimpleNamespace(
-            _ffmpeg_input_argv=MaxwellBot._ffmpeg_input_argv,
-        )
-        if kind == "gif":
-            operation = MaxwellBot._normalize_gif(owner, b"gif", "test.gif", 1024)
-        elif kind == "video":
-            operation = MaxwellBot._normalize_video(owner, b"video", "test.mp4", 1024)
-        else:
-            operation = MaxwellBot._extract_video_derivatives(
-                owner, b"video", "test.mp4", 1, 1024, include_frames=True
-            )
-        task = asyncio.create_task(operation)
-        await asyncio.wait_for(proc.started.wait(), timeout=2)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert proc.killed
-        assert proc.reaped
-
-    asyncio.run(run())
+    task = asyncio.create_task(operation)
+    await asyncio.wait_for(proc.started.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert proc.killed
+    assert proc.reaped
 
 
-def test_process_timeout_reaps_real_child():
-    async def run():
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-c",
-            "import time; time.sleep(60)",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        with pytest.raises(TimeoutError):
-            await communicate_process(proc, timeout=0.05)
-        assert proc.returncode is not None
-
-    asyncio.run(run())
+async def test_process_timeout_reaps_real_child():
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import time; time.sleep(60)",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    with pytest.raises(TimeoutError):
+        await communicate_process(proc, timeout=0.05)
+    assert proc.returncode is not None
 
 
 class _FinishedProcess:
@@ -187,120 +181,108 @@ def test_short_gif_falls_back_to_a_still_when_the_tile_writes_nothing(monkeypatc
     assert "tile=" not in calls[1][calls[1].index("-vf") + 1]
 
 
-def test_process_success_preserves_output():
-    async def run():
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-c",
-            "print('done')",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+async def test_process_success_preserves_output():
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "print('done')",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    assert await communicate_process(proc, timeout=10) == (b"done\n", b"")
+    assert proc.returncode == 0
+
+
+async def test_plugin_fallback_retains_and_releases_task():
+    release = asyncio.Event()
+    owner = SimpleNamespace(
+        plugin_manager=SimpleNamespace(
+            _listeners={"ready": [object()]},
+            dispatch_event=AsyncMock(side_effect=lambda *_: None),
         )
-        assert await communicate_process(proc, timeout=10) == (b"done\n", b"")
-        assert proc.returncode == 0
+    )
 
-    asyncio.run(run())
+    async def dispatch(*_):
+        await release.wait()
 
-
-def test_plugin_fallback_retains_and_releases_task():
-    async def run():
-        release = asyncio.Event()
-        owner = SimpleNamespace(
-            plugin_manager=SimpleNamespace(
-                _listeners={"ready": [object()]},
-                dispatch_event=AsyncMock(side_effect=lambda *_: None),
-            )
-        )
-
-        async def dispatch(*_):
-            await release.wait()
-
-        owner.plugin_manager.dispatch_event = dispatch
-        MaxwellBot._dispatch_plugin_event(owner, "ready")
-        assert len(owner._detached_tasks) == 1
-        task = next(iter(owner._detached_tasks))
-        release.set()
-        await task
-        await asyncio.sleep(0)
-        assert not owner._detached_tasks
-
-    asyncio.run(run())
+    owner.plugin_manager.dispatch_event = dispatch
+    MaxwellBot._dispatch_plugin_event(owner, "ready")
+    assert len(owner._detached_tasks) == 1
+    task = next(iter(owner._detached_tasks))
+    release.set()
+    await task
+    await asyncio.sleep(0)
+    assert not owner._detached_tasks
 
 
-def test_parallel_tool_progress_lasts_for_whole_batch(monkeypatch):
-    async def run():
-        first_finished = asyncio.Event()
-        second_started = asyncio.Event()
-        progress = SimpleNamespace(update=AsyncMock(), stop=AsyncMock())
-        previous = object()
-        owner = SimpleNamespace(
-            _control={},
-            tools={name: SimpleNamespace(side_effects=False) for name in ("first", "second")},
-            _current_progress_by_channel={"99": previous, "other": object()},
-        )
-        observed = []
+async def test_parallel_tool_progress_lasts_for_whole_batch(monkeypatch):
+    first_finished = asyncio.Event()
+    second_started = asyncio.Event()
+    progress = SimpleNamespace(update=AsyncMock(), stop=AsyncMock())
+    previous = object()
+    owner = SimpleNamespace(
+        _control={},
+        tools={name: SimpleNamespace(side_effects=False) for name in ("first", "second")},
+        _current_progress_by_channel={"99": previous, "other": object()},
+    )
+    observed = []
 
-        async def execute(self, message, name, *_args, **_kwargs):
-            if name == "first":
-                await second_started.wait()
-            else:
-                second_started.set()
-                await first_finished.wait()
-                observed.append(self._current_progress_by_channel.get("99"))
-            return f"Tool {name}: done"
+    async def execute(self, message, name, *_args, **_kwargs):
+        if name == "first":
+            await second_started.wait()
+        else:
+            second_started.set()
+            await first_finished.wait()
+            observed.append(self._current_progress_by_channel.get("99"))
+        return f"Tool {name}: done"
 
-        async def remember(self, message, name, *_args):
-            if name == "first":
-                first_finished.set()
+    async def remember(self, message, name, *_args):
+        if name == "first":
+            first_finished.set()
 
-        monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
-        monkeypatch.setattr(MaxwellBot, "_remember_tool_call", remember)
-        calls = [
-            {
-                "id": name,
-                "type": "function",
-                "function": {"name": name, "arguments": "{}"},
-            }
-            for name in ("first", "second")
-        ]
-        await MaxwellBot._process_native_tool_calls(
-            owner, _message(), "", calls, existing_progress=progress
-        )
-        assert observed == [progress]
-        assert owner._current_progress_by_channel["99"] is previous
-        assert "other" in owner._current_progress_by_channel
-        progress.stop.assert_awaited_once()
-
-    asyncio.run(run())
+    monkeypatch.setattr(MaxwellBot, "_execute_tool_by_name", execute)
+    monkeypatch.setattr(MaxwellBot, "_remember_tool_call", remember)
+    calls = [
+        {
+            "id": name,
+            "type": "function",
+            "function": {"name": name, "arguments": "{}"},
+        }
+        for name in ("first", "second")
+    ]
+    await MaxwellBot._process_native_tool_calls(
+        owner, _message(), "", calls, existing_progress=progress
+    )
+    assert observed == [progress]
+    assert owner._current_progress_by_channel["99"] is previous
+    assert "other" in owner._current_progress_by_channel
+    progress.stop.assert_awaited_once()
 
 
-def test_parallel_tool_error_survives_history_reconstruction(monkeypatch):
-    async def run():
-        owner = SimpleNamespace(_control={}, tools={})
-        message = _message()
-        message.guild = None
-        monkeypatch.setattr(
-            MaxwellBot,
-            "_execute_tool_by_name",
-            AsyncMock(side_effect=RuntimeError("broken helper")),
-        )
-        monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
-        calls = [
-            {
-                "id": "failed",
-                "type": "function",
-                "function": {"name": "helper", "arguments": "{}"},
-            }
-        ]
-        _, results = await MaxwellBot._process_native_tool_calls(
-            owner, message, "", calls
-        )
-        assert results == ["Tool helper: Error - internal tool failure (helper)"]
-        tool_rows = [
-            m for m in owner._last_native_followup_messages if m["role"] == "tool"
-        ]
-        assert tool_rows[-1]["content"] == results[0]
-
-    asyncio.run(run())
+async def test_parallel_tool_error_survives_history_reconstruction(monkeypatch):
+    owner = SimpleNamespace(_control={}, tools={})
+    message = _message()
+    message.guild = None
+    monkeypatch.setattr(
+        MaxwellBot,
+        "_execute_tool_by_name",
+        AsyncMock(side_effect=RuntimeError("broken helper")),
+    )
+    monkeypatch.setattr(MaxwellBot, "_remember_tool_call", AsyncMock())
+    calls = [
+        {
+            "id": "failed",
+            "type": "function",
+            "function": {"name": "helper", "arguments": "{}"},
+        }
+    ]
+    _, results = await MaxwellBot._process_native_tool_calls(
+        owner, message, "", calls
+    )
+    assert results == ["Tool helper: Error - internal tool failure (helper)"]
+    tool_rows = [
+        m for m in owner._last_native_followup_messages if m["role"] == "tool"
+    ]
+    assert tool_rows[-1]["content"] == results[0]
 
 

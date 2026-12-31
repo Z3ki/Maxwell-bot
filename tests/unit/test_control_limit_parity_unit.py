@@ -10,7 +10,7 @@ import pytest
 
 from api.state import _sanitize_control
 from bot import MaxwellBot
-from control_defaults import DEFAULT_CONTROL, parse_int
+from maxwell.control_defaults import DEFAULT_CONTROL, parse_int
 
 
 class _Provider:

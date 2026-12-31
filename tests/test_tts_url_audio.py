@@ -70,16 +70,14 @@ def test_source_errors_are_reported_without_url_or_secret(monkeypatch, response)
     assert 'secret' not in str(exc.value)
 
 
-def test_private_dns_is_blocked_at_connection_time(monkeypatch):
-    async def journey():
-        resolver = _SafeResolver()
-        resolver._resolver.resolve = AsyncMock(return_value=[{'host': '127.0.0.1'}])
-        try:
-            with pytest.raises(OSError, match='blocked unsafe'):
-                await resolver.resolve('public.example.com')
-        finally:
-            await resolver.close()
-    asyncio.run(journey())
+async def test_private_dns_is_blocked_at_connection_time(monkeypatch):
+    resolver = _SafeResolver()
+    resolver._resolver.resolve = AsyncMock(return_value=[{'host': '127.0.0.1'}])
+    try:
+        with pytest.raises(OSError, match='blocked unsafe'):
+            await resolver.resolve('public.example.com')
+    finally:
+        await resolver.close()
 
 
 def test_synthesis_keeps_audio_larger_than_old_limit(monkeypatch):

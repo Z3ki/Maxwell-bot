@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import tooling.helpers as helpers
+import tooling.permissions as helpers
 from bot import MaxwellBot
 from maxwell_core.tools.registry import ToolRegistry
 from maxwell_core.tools.spec import normalize_permission_names, spec_from_tool

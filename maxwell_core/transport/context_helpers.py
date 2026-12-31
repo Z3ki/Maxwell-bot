@@ -3,7 +3,7 @@
 import contextlib
 from datetime import datetime, timedelta, timezone
 
-from identity import fill_identity, process_name
+from maxwell.identity import fill_identity, process_name
 from maxwell_core.memory.scope import MemoryRequester
 from utils import _coerce_utc_datetime, _safe_int, actor_is_admin
 

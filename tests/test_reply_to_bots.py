@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import discord
 
 from bot import MaxwellBot
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from test_inbound_reliability import USER, _bot, _drain, _message
 from test_prompt_cache import FakeMemory, _bot as prompt_bot, _message as prompt_message
 from utils import actor_is_admin

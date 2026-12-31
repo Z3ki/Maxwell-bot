@@ -14,11 +14,11 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 from api.auth import _auth_middleware_unless_login
 from api.dashboard import register_dashboard
 from api.dashboard_auth import DashboardConfig
-from message_quota import MessageQuota
+from maxwell.usage.message_quota import MessageQuota
 from plugins.web_dashboard.links import DashboardError, DashboardLinks
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,87 +86,78 @@ def test_link_config_comes_from_the_public_base_url(tmp_path, monkeypatch):
     assert DashboardConfig.from_env(tmp_path) is None
 
 
-def test_link_is_single_use_and_the_session_is_bearer_only(tmp_path, monkeypatch):
-    async def run():
-        async with link_app(tmp_path, monkeypatch) as (dashboard, client):
-            token = dashboard.sessions.mint_link(
-                {"id": UID, "name": "Zeki"}, [{"id": "55", "name": "Guild"}]
-            )
-            # No Origin: rejected before the token is touched.
-            assert (
-                await client.post("/api/dashboard/redeem", json={"token": token})
-            ).status == 403
-            response = await client.post(
-                "/api/dashboard/redeem",
-                json={"token": token},
-                headers={"Origin": LINK.origin},
-            )
-            assert response.status == 200
-            assert "Set-Cookie" not in response.headers
-            body = await response.json()
-            assert body["user"] == {"id": UID, "name": "Zeki"}
-            again = await client.post(
-                "/api/dashboard/redeem",
-                json={"token": token},
-                headers={"Origin": LINK.origin},
-            )
-            assert again.status == 401
-            assert "already used" in (await again.json())["error"]
+async def test_link_is_single_use_and_the_session_is_bearer_only(tmp_path, monkeypatch):
+    async with link_app(tmp_path, monkeypatch) as (dashboard, client):
+        token = dashboard.sessions.mint_link(
+            {"id": UID, "name": "Zeki"}, [{"id": "55", "name": "Guild"}]
+        )
+        # No Origin: rejected before the token is touched.
+        assert (
+            await client.post("/api/dashboard/redeem", json={"token": token})
+        ).status == 403
+        response = await client.post(
+            "/api/dashboard/redeem",
+            json={"token": token},
+            headers={"Origin": LINK.origin},
+        )
+        assert response.status == 200
+        assert "Set-Cookie" not in response.headers
+        body = await response.json()
+        assert body["user"] == {"id": UID, "name": "Zeki"}
+        again = await client.post(
+            "/api/dashboard/redeem",
+            json={"token": token},
+            headers={"Origin": LINK.origin},
+        )
+        assert again.status == 401
+        assert "already used" in (await again.json())["error"]
 
-            auth = {"Authorization": "Bearer " + body["token"]}
-            assert (
-                await client.get("/api/dashboard/personal", headers=auth)
-            ).status == 200
-            # A cookie carrying the same value is not a session in link mode.
-            cookie = {"Cookie": LINK.cookie + "=" + body["token"]}
-            assert (
-                await client.get("/api/dashboard/personal", headers=cookie)
-            ).status == 401
-            session = await (
-                await client.get("/api/dashboard/session", headers=auth)
-            ).json()
-            assert session["mode"] == "link" and session["user"]["id"] == UID
-            servers = await (
-                await client.get("/api/dashboard/servers", headers=auth)
-            ).json()
-            assert servers["servers"] == [
-                {"id": "55", "name": "Guild", "installed": True}
-            ]
+        auth = {"Authorization": "Bearer " + body["token"]}
+        assert (await client.get("/api/dashboard/personal", headers=auth)).status == 200
+        # A cookie carrying the same value is not a session in link mode.
+        cookie = {"Cookie": LINK.cookie + "=" + body["token"]}
+        assert (
+            await client.get("/api/dashboard/personal", headers=cookie)
+        ).status == 401
+        session = await (
+            await client.get("/api/dashboard/session", headers=auth)
+        ).json()
+        assert session["mode"] == "link" and session["user"]["id"] == UID
+        servers = await (
+            await client.get("/api/dashboard/servers", headers=auth)
+        ).json()
+        assert servers["servers"] == [{"id": "55", "name": "Guild", "installed": True}]
 
-            payload = {"defaults": {"detail": "deep"}, "personality": "dry"}
-            assert (
-                await client.put("/api/dashboard/personal", json=payload, headers=auth)
-            ).status == 403
-            saved = await client.put(
-                "/api/dashboard/personal",
-                json=payload,
+        payload = {"defaults": {"detail": "deep"}, "personality": "dry"}
+        assert (
+            await client.put("/api/dashboard/personal", json=payload, headers=auth)
+        ).status == 403
+        saved = await client.put(
+            "/api/dashboard/personal",
+            json=payload,
+            headers={**auth, "Origin": LINK.origin},
+        )
+        assert saved.status == 200
+        assert (await saved.json())["defaults"]["detail"] == "deep"
+
+        assert (
+            await client.post(
+                "/api/dashboard/logout",
+                json={},
                 headers={**auth, "Origin": LINK.origin},
             )
-            assert saved.status == 200
-            assert (await saved.json())["defaults"]["detail"] == "deep"
-
-            assert (
-                await client.post(
-                    "/api/dashboard/logout",
-                    json={},
-                    headers={**auth, "Origin": LINK.origin},
-                )
-            ).status == 200
-            assert (
-                await client.get("/api/dashboard/personal", headers=auth)
-            ).status == 401
-            assert (
-                await client.post(
-                    "/api/dashboard/redeem",
-                    json={"token": "x" * 200},
-                    headers={"Origin": LINK.origin},
-                )
-            ).status == 401
-
-    asyncio.run(run())
+        ).status == 200
+        assert (await client.get("/api/dashboard/personal", headers=auth)).status == 401
+        assert (
+            await client.post(
+                "/api/dashboard/redeem",
+                json={"token": "x" * 200},
+                headers={"Origin": LINK.origin},
+            )
+        ).status == 401
 
 
-def test_link_mode_server_access_is_checked_live(tmp_path, monkeypatch):
+async def test_link_mode_server_access_is_checked_live(tmp_path, monkeypatch):
     member_roles = ["7"]
 
     async def discord(path, *, token=None, form=None):
@@ -187,63 +178,57 @@ def test_link_mode_server_access_is_checked_live(tmp_path, monkeypatch):
             return [{"id": "9", "name": "general", "type": 0}]
         raise AssertionError(path)
 
-    async def run():
-        async with link_app(tmp_path, monkeypatch) as (dashboard, client):
-            dashboard.discord = discord
-            auth = await sign_in(dashboard, client, [{"id": "55", "name": "Guild"}])
-            response = await client.get("/api/dashboard/servers/55", headers=auth)
-            assert response.status == 200
-            assert (await response.json())["channels"] == [
-                {"id": "9", "name": "general"}
-            ]
-            member_roles[:] = []  # Manage Server revoked after the link was minted
-            assert (
-                await client.get("/api/dashboard/servers/55", headers=auth)
-            ).status == 403
-            member_roles[:] = ["7"]
-            monkeypatch.setenv("MAXWELL_DEV_MODE", "1")
-            monkeypatch.setenv("MAXWELL_DEV_GUILD_IDS", "66")
-            assert (
-                await client.get("/api/dashboard/servers/55", headers=auth)
-            ).status == 403
-            servers = await (
-                await client.get("/api/dashboard/servers", headers=auth)
-            ).json()
-            assert servers["servers"] == []
-
-    asyncio.run(run())
+    async with link_app(tmp_path, monkeypatch) as (dashboard, client):
+        dashboard.discord = discord
+        auth = await sign_in(dashboard, client, [{"id": "55", "name": "Guild"}])
+        response = await client.get("/api/dashboard/servers/55", headers=auth)
+        assert response.status == 200
+        assert (await response.json())["channels"] == [{"id": "9", "name": "general"}]
+        member_roles[:] = []  # Manage Server revoked after the link was minted
+        assert (
+            await client.get("/api/dashboard/servers/55", headers=auth)
+        ).status == 403
+        member_roles[:] = ["7"]
+        monkeypatch.setenv("MAXWELL_DEV_MODE", "1")
+        monkeypatch.setenv("MAXWELL_DEV_GUILD_IDS", "66")
+        assert (
+            await client.get("/api/dashboard/servers/55", headers=auth)
+        ).status == 403
+        servers = await (
+            await client.get("/api/dashboard/servers", headers=auth)
+        ).json()
+        assert servers["servers"] == []
 
 
-def test_free_users_see_the_plan_but_cannot_write_premium_panels(tmp_path, monkeypatch):
-    async def run():
-        async with link_app(tmp_path, monkeypatch) as (dashboard, client):
-            auth = await sign_in(dashboard, client)
-            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert plan["plan"] == "free"
-            assert plan["storage"]["quota_bytes"] == 0
-            on = {row["id"] for row in plan["features"] if row["on"]}
-            assert on == {"subagents"}
-            files = await (
-                await client.get("/api/dashboard/files", headers=auth)
-            ).json()
-            assert files["status"]["quota_bytes"] == 0 and files["entries"] == []
-            upload = await client.post(
-                "/api/dashboard/files/upload?path=a.txt", data=b"hi", headers=auth
-            )
-            assert upload.status == 403
-            body = {"name": "x", "prompt": "hi", "cron": "0 9 * * *", "timezone": "UTC"}
-            assert (
-                await client.post("/api/dashboard/schedules", json=body, headers=auth)
-            ).status == 403
-            listing = await (
-                await client.get("/api/dashboard/schedules", headers=auth)
-            ).json()
-            assert listing["premium"] is False and listing["schedules"] == []
-
-    asyncio.run(run())
+async def test_free_users_see_the_plan_but_cannot_write_premium_panels(
+    tmp_path, monkeypatch
+):
+    async with link_app(tmp_path, monkeypatch) as (dashboard, client):
+        auth = await sign_in(dashboard, client)
+        plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert plan["plan"] == "free"
+        assert plan["storage"]["quota_bytes"] == 0
+        on = {row["id"] for row in plan["features"] if row["on"]}
+        assert on == {"subagents"}
+        files = await (await client.get("/api/dashboard/files", headers=auth)).json()
+        assert files["status"]["quota_bytes"] == 0 and files["entries"] == []
+        upload = await client.post(
+            "/api/dashboard/files/upload?path=a.txt", data=b"hi", headers=auth
+        )
+        assert upload.status == 403
+        body = {"name": "x", "prompt": "hi", "cron": "0 9 * * *", "timezone": "UTC"}
+        assert (
+            await client.post("/api/dashboard/schedules", json=body, headers=auth)
+        ).status == 403
+        listing = await (
+            await client.get("/api/dashboard/schedules", headers=auth)
+        ).json()
+        assert listing["premium"] is False and listing["schedules"] == []
 
 
-def test_message_usage_reaches_the_browser_as_a_percentage_only(tmp_path, monkeypatch):
+async def test_message_usage_reaches_the_browser_as_a_percentage_only(
+    tmp_path, monkeypatch
+):
     (tmp_path / "bot_control.json").write_text(
         json.dumps(
             {
@@ -257,171 +242,159 @@ def test_message_usage_reaches_the_browser_as_a_percentage_only(tmp_path, monkey
     for _ in range(4):
         ledger.charge(UID, 150, 3600)
 
-    async def run():
-        async with link_app(tmp_path, monkeypatch) as (dashboard, client):
-            auth = await sign_in(dashboard, client)
-            response = await client.get("/api/dashboard/plan", headers=auth)
-            raw = await response.text()
-            messages = json.loads(raw)["messages"]
-            assert messages["unlimited"] is False
-            assert messages["percent_used"] == 3  # 4 of 150, rounded
-            assert 0 < messages["resets_in"] <= 3600
-            assert set(messages) == {"unlimited", "exempt", "percent_used", "resets_in"}
-            assert "150" not in raw and "3600" not in raw
-
-    asyncio.run(run())
+    async with link_app(tmp_path, monkeypatch) as (dashboard, client):
+        auth = await sign_in(dashboard, client)
+        response = await client.get("/api/dashboard/plan", headers=auth)
+        raw = await response.text()
+        messages = json.loads(raw)["messages"]
+        assert messages["unlimited"] is False
+        assert messages["percent_used"] == 3  # 4 of 150, rounded
+        assert 0 < messages["resets_in"] <= 3600
+        assert set(messages) == {"unlimited", "exempt", "percent_used", "resets_in"}
+        assert "150" not in raw and "3600" not in raw
 
 
-def test_premium_files_console_round_trip(tmp_path, monkeypatch):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert plan["plan"] == "premium"
-            assert plan["storage"]["quota_bytes"] == 100 * 1024 * 1024
+async def test_premium_files_console_round_trip(tmp_path, monkeypatch):
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert plan["plan"] == "premium"
+        assert plan["storage"]["quota_bytes"] == 100 * 1024 * 1024
 
-            def upload(path, data):
-                return client.post(
-                    "/api/dashboard/files/upload",
-                    params={"path": path},
-                    data=data,
-                    headers=auth,
-                )
-
-            assert (
-                await upload("public/cat-3d/index.html", b"<h1>cat</h1>")
-            ).status == 200
-            handle = await client.put(
-                "/api/dashboard/files/handle", json={"handle": "7up"}, headers=auth
-            )
-            listing = await handle.json()
-            assert listing["public_root"] == "http://localhost/u/7up/"
-            urls = {row["path"]: row["public_url"] for row in listing["entries"]}
-            assert urls["public/cat-3d/index.html"] == "http://localhost/u/7up/cat-3d/"
-
-            text = await client.get(
-                "/api/dashboard/files/text",
-                params={"path": "public/cat-3d/index.html"},
+        def upload(path, data):
+            return client.post(
+                "/api/dashboard/files/upload",
+                params={"path": path},
+                data=data,
                 headers=auth,
             )
-            assert (await text.json())["text"] == "<h1>cat</h1>"
-            moved = await client.post(
-                "/api/dashboard/files/move",
-                json={
-                    "src": "public/cat-3d/index.html",
-                    "dst": "public/cat/index.html",
-                },
-                headers=auth,
-            )
-            assert "public/cat/index.html" in {
-                row["path"] for row in (await moved.json())["entries"]
-            }
 
-            assert (await upload("build/addon.mcaddon", b"PK\0\0binary")).status == 200
-            binary = await client.get(
-                "/api/dashboard/files/text",
-                params={"path": "build/addon.mcaddon"},
-                headers=auth,
-            )
-            assert binary.status == 400
-            link = await client.post(
-                "/api/dashboard/files/link",
-                json={"path": "build/addon.mcaddon", "download": True},
-                headers=auth,
-            )
-            url = (await link.json())["url"]
-            assert "/u/_s/" + UID + "/" in url and url.endswith("?download=1")
-            public = await client.post(
-                "/api/dashboard/files/link",
-                json={"path": "public/cat/index.html"},
-                headers=auth,
-            )
-            assert (await public.json())["url"] == "http://localhost/u/7up/cat/"
+        assert (await upload("public/cat-3d/index.html", b"<h1>cat</h1>")).status == 200
+        handle = await client.put(
+            "/api/dashboard/files/handle", json={"handle": "7up"}, headers=auth
+        )
+        listing = await handle.json()
+        assert listing["public_root"] == "http://localhost/u/7up/"
+        urls = {row["path"]: row["public_url"] for row in listing["entries"]}
+        assert urls["public/cat-3d/index.html"] == "http://localhost/u/7up/cat-3d/"
 
-            made = await client.post(
-                "/api/dashboard/files/mkdir", json={"path": "notes"}, headers=auth
-            )
-            assert {"path": "notes", "type": "dir"}.items() <= next(
-                row for row in (await made.json())["entries"] if row["path"] == "notes"
-            ).items()
-            assert (await upload("../escape.txt", b"x")).status == 400
-            gone = await client.delete(
-                "/api/dashboard/files", params={"path": "build"}, headers=auth
-            )
-            assert not any(
-                row["path"].startswith("build")
-                for row in (await gone.json())["entries"]
-            )
+        text = await client.get(
+            "/api/dashboard/files/text",
+            params={"path": "public/cat-3d/index.html"},
+            headers=auth,
+        )
+        assert (await text.json())["text"] == "<h1>cat</h1>"
+        moved = await client.post(
+            "/api/dashboard/files/move",
+            json={
+                "src": "public/cat-3d/index.html",
+                "dst": "public/cat/index.html",
+            },
+            headers=auth,
+        )
+        assert "public/cat/index.html" in {
+            row["path"] for row in (await moved.json())["entries"]
+        }
 
-            monkeypatch.setattr("api.dashboard_panels.UPLOAD_LIMIT", 10)
-            assert (await upload("big.bin", b"x" * 11)).status == 413
+        assert (await upload("build/addon.mcaddon", b"PK\0\0binary")).status == 200
+        binary = await client.get(
+            "/api/dashboard/files/text",
+            params={"path": "build/addon.mcaddon"},
+            headers=auth,
+        )
+        assert binary.status == 400
+        link = await client.post(
+            "/api/dashboard/files/link",
+            json={"path": "build/addon.mcaddon", "download": True},
+            headers=auth,
+        )
+        url = (await link.json())["url"]
+        assert "/u/_s/" + UID + "/" in url and url.endswith("?download=1")
+        public = await client.post(
+            "/api/dashboard/files/link",
+            json={"path": "public/cat/index.html"},
+            headers=auth,
+        )
+        assert (await public.json())["url"] == "http://localhost/u/7up/cat/"
 
-    asyncio.run(run())
+        made = await client.post(
+            "/api/dashboard/files/mkdir", json={"path": "notes"}, headers=auth
+        )
+        assert {"path": "notes", "type": "dir"}.items() <= next(
+            row for row in (await made.json())["entries"] if row["path"] == "notes"
+        ).items()
+        assert (await upload("../escape.txt", b"x")).status == 400
+        gone = await client.delete(
+            "/api/dashboard/files", params={"path": "build"}, headers=auth
+        )
+        assert not any(
+            row["path"].startswith("build") for row in (await gone.json())["entries"]
+        )
+
+        monkeypatch.setattr("api.dashboard_panels.UPLOAD_LIMIT", 10)
+        assert (await upload("big.bin", b"x" * 11)).status == 413
 
 
-def test_premium_schedules_lifecycle_and_downgrade(tmp_path, monkeypatch):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            body = {
-                "name": "Digest",
-                "prompt": "send me the news",
-                "cron": "0 9 * * *",
-                "timezone": "UTC",
-            }
-            created = await (
-                await client.post("/api/dashboard/schedules", json=body, headers=auth)
-            ).json()
-            assert created["premium"] is True
-            [row] = created["schedules"]
-            assert row["deliver"] == "dm" and row["enabled"] and row["next_run"]
-            both = {**body, "at": "in 2h"}
-            assert (
-                await client.post("/api/dashboard/schedules", json=both, headers=auth)
-            ).status == 400
-            path = "/api/dashboard/schedules/" + row["id"]
-            assert (
-                await client.put(path, json={"failures": 0}, headers=auth)
-            ).status == 400
-            paused = await (
-                await client.put(path, json={"enabled": False}, headers=auth)
-            ).json()
-            assert (
-                paused["schedules"][0]["enabled"] is False
-                and paused["schedules"][0]["next_run"] is None
-            )
-            edited = await client.put(
-                path, json={"cron": "30 8 * * 1-5", "name": "Weekdays"}, headers=auth
-            )
-            row = (await edited.json())["schedules"][0]
-            assert (
-                row["spec"] == "30 8 * * 1-5"
-                and row["name"] == "Weekdays"
-                and row["enabled"]
-            )
+async def test_premium_schedules_lifecycle_and_downgrade(tmp_path, monkeypatch):
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        body = {
+            "name": "Digest",
+            "prompt": "send me the news",
+            "cron": "0 9 * * *",
+            "timezone": "UTC",
+        }
+        created = await (
+            await client.post("/api/dashboard/schedules", json=body, headers=auth)
+        ).json()
+        assert created["premium"] is True
+        [row] = created["schedules"]
+        assert row["deliver"] == "dm" and row["enabled"] and row["next_run"]
+        both = {**body, "at": "in 2h"}
+        assert (
+            await client.post("/api/dashboard/schedules", json=both, headers=auth)
+        ).status == 400
+        path = "/api/dashboard/schedules/" + row["id"]
+        assert (
+            await client.put(path, json={"failures": 0}, headers=auth)
+        ).status == 400
+        paused = await (
+            await client.put(path, json={"enabled": False}, headers=auth)
+        ).json()
+        assert (
+            paused["schedules"][0]["enabled"] is False
+            and paused["schedules"][0]["next_run"] is None
+        )
+        edited = await client.put(
+            path, json={"cron": "30 8 * * 1-5", "name": "Weekdays"}, headers=auth
+        )
+        row = (await edited.json())["schedules"][0]
+        assert (
+            row["spec"] == "30 8 * * 1-5"
+            and row["name"] == "Weekdays"
+            and row["enabled"]
+        )
 
-            MessageQuota(tmp_path / "message_quota.sqlite3").configure(UID, plan="free")
-            # Lapsed Premium can still stop and clean up, never revive.
-            assert (
-                await client.put(path, json={"enabled": False}, headers=auth)
-            ).status == 200
-            assert (
-                await client.put(path, json={"enabled": True}, headers=auth)
-            ).status == 403
-            assert (
-                await client.post("/api/dashboard/schedules", json=body, headers=auth)
-            ).status == 403
-            deleted = await (await client.delete(path, headers=auth)).json()
-            assert deleted["schedules"] == []
-            assert (await client.delete(path, headers=auth)).status == 404
-
-    asyncio.run(run())
+        MessageQuota(tmp_path / "message_quota.sqlite3").configure(UID, plan="free")
+        # Lapsed Premium can still stop and clean up, never revive.
+        assert (
+            await client.put(path, json={"enabled": False}, headers=auth)
+        ).status == 200
+        assert (
+            await client.put(path, json={"enabled": True}, headers=auth)
+        ).status == 403
+        assert (
+            await client.post("/api/dashboard/schedules", json=body, headers=auth)
+        ).status == 403
+        deleted = await (await client.delete(path, headers=auth)).json()
+        assert deleted["schedules"] == []
+        assert (await client.delete(path, headers=auth)).status == 404
 
 
 class _Guild(SimpleNamespace):
@@ -537,43 +510,38 @@ def test_web_dashboard_plugin_registers_and_removes_the_command(tmp_path, monkey
     assert "dashboard" not in {cmd["name"] for cmd in ui.USER_INSTALL_COMMANDS}
 
 
-def test_redeem_cannot_recreate_session_after_concurrent_deletion(
+async def test_redeem_cannot_recreate_session_after_concurrent_deletion(
     tmp_path, monkeypatch
 ):
     import api.dashboard_auth as auth
 
-    async def run():
-        async with link_app(tmp_path, monkeypatch) as (dashboard, client):
-            monkeypatch.setattr(auth.time, "time", lambda: 100.0)
-            token = dashboard.sessions.mint_link({"id": UID, "name": "User"}, [])
-            create = dashboard.sessions.create
+    async with link_app(tmp_path, monkeypatch) as (dashboard, client):
+        monkeypatch.setattr(auth.time, "time", lambda: 100.0)
+        token = dashboard.sessions.mint_link({"id": UID, "name": "User"}, [])
+        create = dashboard.sessions.create
 
-            def delete_then_create(*args, **kwargs):
-                # The token has been consumed, but its session is not saved yet.
-                path = tmp_path / "plugins/maxwell_extras/user_preferences.json"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps({"users": {UID: {"deleted_at": 200.0}}}))
-                dashboard.sessions.delete_user(UID)
-                return create(*args, **kwargs)
+        def delete_then_create(*args, **kwargs):
+            # The token has been consumed, but its session is not saved yet.
+            path = tmp_path / "plugins/maxwell_extras/user_preferences.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"users": {UID: {"deleted_at": 200.0}}}))
+            dashboard.sessions.delete_user(UID)
+            return create(*args, **kwargs)
 
-            monkeypatch.setattr(dashboard.sessions, "create", delete_then_create)
-            monkeypatch.setattr(auth.time, "time", lambda: 300.0)
-            response = await client.post(
-                "/api/dashboard/redeem",
-                json={"token": token},
-                headers={"Origin": LINK.origin},
-            )
-            assert response.status == 400
-            assert "deleted" in (await response.json())["error"]
-            with dashboard.sessions.db() as db:
-                assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
-            monkeypatch.setattr(dashboard.sessions, "create", create)
-            # A genuinely new user action is allowed after deletion.
-            assert (await sign_in(dashboard, client))["Authorization"].startswith(
-                "Bearer "
-            )
-
-    asyncio.run(run())
+        monkeypatch.setattr(dashboard.sessions, "create", delete_then_create)
+        monkeypatch.setattr(auth.time, "time", lambda: 300.0)
+        response = await client.post(
+            "/api/dashboard/redeem",
+            json={"token": token},
+            headers={"Origin": LINK.origin},
+        )
+        assert response.status == 400
+        assert "deleted" in (await response.json())["error"]
+        with dashboard.sessions.db() as db:
+            assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+        monkeypatch.setattr(dashboard.sessions, "create", create)
+        # A genuinely new user action is allowed after deletion.
+        assert (await sign_in(dashboard, client))["Authorization"].startswith("Bearer ")
 
 
 def test_stale_dashboard_link_writer_cannot_undo_deletion(tmp_path):
@@ -590,169 +558,157 @@ def test_stale_dashboard_link_writer_cannot_undo_deletion(tmp_path):
     assert sessions.mint_link({"id": UID}, [], started_at=201.0)
 
 
-def test_disabled_plugin_capabilities_match_dashboard_writes(tmp_path, monkeypatch):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            # An existing file remains accessible for cleanup even after disabling writes.
-            dashboard.panels.storage().write(UID, "existing.txt", b"existing")
-            (tmp_path / "plugins.json").write_text(
-                json.dumps(
-                    {
-                        "plugins": {
-                            "user_storage": {
-                                "enabled_globally": True,
-                                "denied_users": [UID],
-                            },
-                            "schedules": {"enabled_globally": False},
+async def test_disabled_plugin_capabilities_match_dashboard_writes(
+    tmp_path, monkeypatch
+):
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        # An existing file remains accessible for cleanup even after disabling writes.
+        dashboard.panels.storage().write(UID, "existing.txt", b"existing")
+        (tmp_path / "plugins.json").write_text(
+            json.dumps(
+                {
+                    "plugins": {
+                        "user_storage": {
+                            "enabled_globally": True,
+                            "denied_users": [UID],
+                        },
+                        "schedules": {"enabled_globally": False},
+                    }
+                }
+            )
+        )
+        data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert not data["storage"]["enabled"]
+        assert not data["schedules"]["enabled"]
+        assert not {"storage", "hosting", "schedules", "shell"} & {
+            row["id"] for row in data["features"] if row["on"]
+        }
+        upload = await client.post(
+            "/api/dashboard/files/upload?path=new.txt", data=b"hi", headers=auth
+        )
+        assert upload.status == 403
+        moved = await client.post(
+            "/api/dashboard/files/move",
+            json={"src": "existing.txt", "dst": "public/existing.txt"},
+            headers=auth,
+        )
+        assert moved.status == 403
+        schedule = await client.post(
+            "/api/dashboard/schedules",
+            json={"prompt": "hello", "cron": "0 9 * * *"},
+            headers=auth,
+        )
+        assert schedule.status == 403
+        deleted = await client.delete(
+            "/api/dashboard/files?path=existing.txt", headers=auth
+        )
+        assert deleted.status == 200
+        assert not dashboard.panels.storage().status(UID)["files"]
+        # An operator's per-user allowance works even with the global flag off.
+        (tmp_path / "plugins.json").write_text(
+            json.dumps(
+                {
+                    "plugins": {
+                        "user_storage": {
+                            "enabled_globally": False,
+                            "allowed_users": [UID],
                         }
                     }
-                )
+                }
             )
-            data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert not data["storage"]["enabled"]
-            assert not data["schedules"]["enabled"]
-            assert not {"storage", "hosting", "schedules", "shell"} & {
-                row["id"] for row in data["features"] if row["on"]
-            }
-            upload = await client.post(
-                "/api/dashboard/files/upload?path=new.txt", data=b"hi", headers=auth
-            )
-            assert upload.status == 403
-            moved = await client.post(
-                "/api/dashboard/files/move",
-                json={"src": "existing.txt", "dst": "public/existing.txt"},
-                headers=auth,
-            )
-            assert moved.status == 403
-            schedule = await client.post(
-                "/api/dashboard/schedules",
-                json={"prompt": "hello", "cron": "0 9 * * *"},
-                headers=auth,
-            )
-            assert schedule.status == 403
-            deleted = await client.delete(
-                "/api/dashboard/files?path=existing.txt", headers=auth
-            )
-            assert deleted.status == 200
-            assert not dashboard.panels.storage().status(UID)["files"]
-            # An operator's per-user allowance works even with the global flag off.
-            (tmp_path / "plugins.json").write_text(
-                json.dumps(
-                    {
-                        "plugins": {
-                            "user_storage": {
-                                "enabled_globally": False,
-                                "allowed_users": [UID],
-                            }
-                        }
-                    }
-                )
-            )
-            data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert data["storage"]["enabled"]
-            assert next(row for row in data["features"] if row["id"] == "storage")["on"]
-
-    asyncio.run(run())
+        )
+        data = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert data["storage"]["enabled"]
+        assert next(row for row in data["features"] if row["id"] == "storage")["on"]
 
 
-def test_dashboard_upload_cannot_restore_data_after_initial_privacy_check(
+async def test_dashboard_upload_cannot_restore_data_after_initial_privacy_check(
     tmp_path, monkeypatch
 ):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            storage = dashboard.panels.storage()
-            original = storage.write
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        storage = dashboard.panels.storage()
+        original = storage.write
 
-            def delete_then_write(uid, path, data, **kwargs):
-                # Simulate deletion winning after body validation but before disk mutation.
-                dashboard.preferences.delete_personal(uid)
-                return original(uid, path, data, **kwargs)
+        def delete_then_write(uid, path, data, **kwargs):
+            # Simulate deletion winning after body validation but before disk mutation.
+            dashboard.preferences.delete_personal(uid)
+            return original(uid, path, data, **kwargs)
 
-            monkeypatch.setattr(storage, "write", delete_then_write)
-            result = await client.post(
-                "/api/dashboard/files/upload?path=restored.txt",
-                data=b"private data",
-                headers=auth,
-            )
-            assert result.status == 400
-            assert storage.file_path(UID, "restored.txt") is None
-
-    asyncio.run(run())
+        monkeypatch.setattr(storage, "write", delete_then_write)
+        result = await client.post(
+            "/api/dashboard/files/upload?path=restored.txt",
+            data=b"private data",
+            headers=auth,
+        )
+        assert result.status == 400
+        assert storage.file_path(UID, "restored.txt") is None
 
 
-def test_dashboard_schedule_cannot_restore_data_after_initial_privacy_check(
+async def test_dashboard_schedule_cannot_restore_data_after_initial_privacy_check(
     tmp_path, monkeypatch
 ):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            store = dashboard.panels.schedules()
-            original = store.add
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        store = dashboard.panels.schedules()
+        original = store.add
 
-            def delete_then_add(**kwargs):
-                dashboard.preferences.delete_personal(kwargs["user_id"])
-                return original(**kwargs)
+        def delete_then_add(**kwargs):
+            dashboard.preferences.delete_personal(kwargs["user_id"])
+            return original(**kwargs)
 
-            monkeypatch.setattr(store, "add", delete_then_add)
-            result = await client.post(
-                "/api/dashboard/schedules",
-                json={"prompt": "private data", "cron": "0 9 * * *"},
-                headers=auth,
-            )
-            assert result.status == 400
-            assert store.list_user(UID) == []
-
-    asyncio.run(run())
+        monkeypatch.setattr(store, "add", delete_then_add)
+        result = await client.post(
+            "/api/dashboard/schedules",
+            json={"prompt": "private data", "cron": "0 9 * * *"},
+            headers=auth,
+        )
+        assert result.status == 400
+        assert store.list_user(UID) == []
 
 
-def test_plan_and_listing_respect_storage_quota_and_host_configuration(
+async def test_plan_and_listing_respect_storage_quota_and_host_configuration(
     tmp_path, monkeypatch
 ):
-    async def run():
-        async with link_app(tmp_path, monkeypatch, plan="premium") as (
-            dashboard,
-            client,
-        ):
-            auth = await sign_in(dashboard, client)
-            storage = dashboard.panels.storage()
-            storage.set_handle(UID, "example-user")
-            storage.write(UID, "public/index.html", b"<p>hello</p>")
+    async with link_app(tmp_path, monkeypatch, plan="premium") as (
+        dashboard,
+        client,
+    ):
+        auth = await sign_in(dashboard, client)
+        storage = dashboard.panels.storage()
+        storage.set_handle(UID, "example-user")
+        storage.write(UID, "public/index.html", b"<p>hello</p>")
 
-            # A real existing public folder is visible, as is hosting availability.
-            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
-            assert data["hosting_enabled"] and data["public_root"]
+        # A real existing public folder is visible, as is hosting availability.
+        data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+        assert data["hosting_enabled"] and data["public_root"]
 
-            # Downgrade keeps the user's private handle and downloadable data;
-            # neither the listing nor the plan advertises the public site as active.
-            monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "0")
-            MessageQuota(tmp_path / "message_quota.sqlite3").configure(UID, plan="free")
-            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
-            assert data["status"]["handle"] == "example-user"
-            assert data["status"]["files"] == 1
-            assert not data["hosting_enabled"] and not data["public_root"]
-            assert all(not entry["public_url"] for entry in data["entries"])
-            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert not next(row for row in plan["features"] if row["id"] == "hosting")[
-                "on"
-            ]
+        # Downgrade keeps the user's private handle and downloadable data;
+        # neither the listing nor the plan advertises the public site as active.
+        monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "0")
+        MessageQuota(tmp_path / "message_quota.sqlite3").configure(UID, plan="free")
+        data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+        assert data["status"]["handle"] == "example-user"
+        assert data["status"]["files"] == 1
+        assert not data["hosting_enabled"] and not data["public_root"]
+        assert all(not entry["public_url"] for entry in data["entries"])
+        plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert not next(row for row in plan["features"] if row["id"] == "hosting")["on"]
 
-            # Self-hosters may configure free storage; it isn't intrinsically Premium.
-            monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "5")
-            plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
-            assert next(row for row in plan["features"] if row["id"] == "storage")["on"]
-            monkeypatch.delenv("MAXWELL_PUBLIC_BASE_URL")
-            data = await (await client.get("/api/dashboard/files", headers=auth)).json()
-            assert data["enabled"] and not data["hosting_enabled"]
-
-    asyncio.run(run())
+        # Self-hosters may configure free storage; it isn't intrinsically Premium.
+        monkeypatch.setenv("MAXWELL_STORAGE_FREE_MB", "5")
+        plan = await (await client.get("/api/dashboard/plan", headers=auth)).json()
+        assert next(row for row in plan["features"] if row["id"] == "storage")["on"]
+        monkeypatch.delenv("MAXWELL_PUBLIC_BASE_URL")
+        data = await (await client.get("/api/dashboard/files", headers=auth)).json()
+        assert data["enabled"] and not data["hosting_enabled"]

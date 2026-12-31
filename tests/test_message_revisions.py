@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from bot import MaxwellBot
-from conversation_memory import ConversationMemoryManager
+from maxwell.conversation_memory import ConversationMemoryManager
 from maxwell_core.memory.scope import MemoryRequester
-from message_revisions import (
+from maxwell.discord.message_revisions import (
     MAX_EDIT_COUNT,
     MAX_PRIOR_SNIPPETS,
     MAX_SNIPPET_CHARS,
@@ -119,7 +119,7 @@ def test_uncached_edit_uses_stored_wording_then_stops_growing():
 
 def test_deleted_mark_does_not_invent_a_body():
     note = apply_revision(None, classify_edit(_msg("secret"), _msg("public"), content_in_payload=True), "public")
-    from message_revisions import mark_deleted_note
+    from maxwell.discord.message_revisions import mark_deleted_note
 
     deleted = mark_deleted_note(note)
     rendered = format_revision_annotation(deleted)
@@ -162,44 +162,41 @@ def test_overlay_is_channel_and_guild_scoped_and_bounded():
     assert revision_overlay_for(bot, "c1", "keep", "g1") is None
 
 
-def test_history_revisions_do_not_cross_channels_or_guilds(tmp_path):
-    async def scenario():
-        memory = ConversationMemoryManager(str(tmp_path), max_messages=20)
-        try:
-            await memory.add_to_channel_memory("c1", {
-                "message_id": "9", "guild_id": "g1", "author_id": "100",
-                "content": "secret words", "revision_text": "secret words",
-                "prior_texts": ["older secret"], "edit_count": 1,
-                "timestamp": "2026-12-18T00:00:00+00:00",
-            })
-            await memory.add_to_channel_memory("c2", {
-                "message_id": "8", "guild_id": "g1", "author_id": "100",
-                "content": "other room", "timestamp": "2026-12-18T00:00:01+00:00",
-            })
-            assert await memory.get_message_metadata("c2", "9", "g1") == {}
-            assert await memory.get_message_metadata("c1", "9", "g2") == {}
-            assert await memory.mark_message_deleted("c2", "9", "g1") is False
-            assert await memory.mark_message_deleted("c1", "9", "g2") is False
-            requester = MemoryRequester("u1", "c1", "g1", is_admin=False)
-            row = (await memory.get_channel_memory("c1", requester=requester))[0]
-            assert row["content"] == "secret words"
-            assert row.get("deleted") is not True
-            assert await memory.mark_message_deleted("c1", "9", "g1") is True
-            marked = (await memory.get_channel_memory("c1", requester=requester))[0]
-            assert marked["content"] == "secret words"
-            assert marked["deleted"] is True
-            assert marked["prior_texts"] == ["older secret"]
-            other = await memory.get_channel_memory(
-                "c2", requester=MemoryRequester("u1", "c2", "g1", is_admin=False)
-            )
-            assert other[0]["content"] == "other room"
-            assert other[0].get("deleted") is not True
-            memory.preferences.set_default("100", "tracking", "off")
-            assert await memory.get_message_metadata("c1", "9", "g1") == {}
-        finally:
-            await memory.flush()
-
-    asyncio.run(scenario())
+async def test_history_revisions_do_not_cross_channels_or_guilds(tmp_path):
+    memory = ConversationMemoryManager(str(tmp_path), max_messages=20)
+    try:
+        await memory.add_to_channel_memory("c1", {
+            "message_id": "9", "guild_id": "g1", "author_id": "100",
+            "content": "secret words", "revision_text": "secret words",
+            "prior_texts": ["older secret"], "edit_count": 1,
+            "timestamp": "2026-12-18T00:00:00+00:00",
+        })
+        await memory.add_to_channel_memory("c2", {
+            "message_id": "8", "guild_id": "g1", "author_id": "100",
+            "content": "other room", "timestamp": "2026-12-18T00:00:01+00:00",
+        })
+        assert await memory.get_message_metadata("c2", "9", "g1") == {}
+        assert await memory.get_message_metadata("c1", "9", "g2") == {}
+        assert await memory.mark_message_deleted("c2", "9", "g1") is False
+        assert await memory.mark_message_deleted("c1", "9", "g2") is False
+        requester = MemoryRequester("u1", "c1", "g1", is_admin=False)
+        row = (await memory.get_channel_memory("c1", requester=requester))[0]
+        assert row["content"] == "secret words"
+        assert row.get("deleted") is not True
+        assert await memory.mark_message_deleted("c1", "9", "g1") is True
+        marked = (await memory.get_channel_memory("c1", requester=requester))[0]
+        assert marked["content"] == "secret words"
+        assert marked["deleted"] is True
+        assert marked["prior_texts"] == ["older secret"]
+        other = await memory.get_channel_memory(
+            "c2", requester=MemoryRequester("u1", "c2", "g1", is_admin=False)
+        )
+        assert other[0]["content"] == "other room"
+        assert other[0].get("deleted") is not True
+        memory.preferences.set_default("100", "tracking", "off")
+        assert await memory.get_message_metadata("c1", "9", "g1") == {}
+    finally:
+        await memory.flush()
 
 
 class _Memory:

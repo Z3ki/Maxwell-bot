@@ -2,6 +2,9 @@
 
 ## Unreleased — limited standby candidate
 
+- Group application modules under `maxwell/`, move tool support into `tooling/` and replace implicit plugin globals with explicit imports. See [plugin import changes](docs/PLUGIN_MIGRATION.md#updating-local-plugins) for locally developed plugins. Existing data and deployment paths are unchanged.
+- Remove retired host handlers and duplicate settings. Dashboard trace writes now read the history once per update under the deletion lock.
+
 - Add isolated, manually fenced text-only emergency runtime, immutable no-tool/file boundaries, bounded resources, scoped atomic config snapshots and truthful role context. Automatic failover is opt-in and guarded (see 0.1.16). See `docs/STANDBY.md`.
 - Export sparse `bot_control.json` overrides by merging primary defaults, and merge `blacklist.json` into standby `ignore_users`. Missing or malformed blacklist input fails closed.
 

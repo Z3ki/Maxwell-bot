@@ -13,8 +13,8 @@ import time
 from typing import Any
 
 import discord
-from tool_progress import is_hidden_progress_tool
-from user_install import (
+from tooling.progress import is_hidden_progress_tool
+from maxwell.discord.user_install import (
     USER_INSTALL_MESSAGE_CAP,
     UserInstallSession,
     is_ai_turn_command,
@@ -489,7 +489,7 @@ def _patch_session() -> None:
         next_send["fn"] = original_send
         return session_send
 
-    from user_install import wrap_session_send
+    from maxwell.discord.user_install import wrap_session_send
 
     wrap_session_send(progress_factory, name="interaction_progress", priority=50)
     _SESSION_PATCHED = True
@@ -501,7 +501,7 @@ def _patch_tool_progress() -> None:
     if _TOOL_PROGRESS_PATCHED:
         return
     try:
-        from tool_progress import ToolProgress
+        from tooling.progress import ToolProgress
     except Exception:
         return
     if getattr(ToolProgress._post_reply, "_maxwell_interaction_progress_wrapped", False):
@@ -556,7 +556,7 @@ def install_interaction_progress(bot: Any, ctx: Any = None) -> None:
             _begin(interaction)
         return False
 
-    from user_install import register_interaction_handler
+    from maxwell.discord.user_install import register_interaction_handler
 
     register_interaction_handler(
         # Discovery and settings commands are consumed by higher-level app
@@ -618,7 +618,7 @@ async def uninstall_interaction_progress(bot: Any) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
     _STATES.clear()
 
-    from tool_progress import ToolProgress
+    from tooling.progress import ToolProgress
 
     for cls, name in (
         (UserInstallSession, "__init__"),

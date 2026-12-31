@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from message_quota import MessageQuota
+from maxwell.usage.message_quota import MessageQuota
 from plugins.diagnostics import setup
 from plugins.diagnostics.impl import UsageTool
-from usage_commands import usage_text_for
+from maxwell.usage.commands import usage_text_for
 
 
 def make_bot(tmp_path, *, enabled=True):

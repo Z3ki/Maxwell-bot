@@ -136,7 +136,7 @@ def test_wait_tool_description_mentions_cap_and_sleep():
 
 def test_wait_guidance_forbids_directed_wait_before_reply():
     from maxwell_core.prompts.protocols import TOOL_PROTOCOL
-    from tool_schemas import TOOL_PARAMETERS
+    from tooling.schemas import TOOL_PARAMETERS
 
     description = WaitTool(bot=None).get_description().lower()
     schema = TOOL_PARAMETERS["wait"]["properties"]["seconds"]["description"].lower()

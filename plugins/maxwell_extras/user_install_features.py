@@ -12,7 +12,7 @@ from typing import Any
 
 import discord
 
-import user_install as ui
+from maxwell.discord import user_install as ui
 
 MESSAGE_EXPLAIN = "Explain"
 MESSAGE_FACT_CHECK = "Fact-check"
@@ -320,91 +320,12 @@ def _enhanced_build_turn(interaction: Any, original_build: Any) -> dict[str, Any
     return turn
 
 
-def _saved_visibility(interaction: Any, *, fallback: str = "public") -> str:
-    defaults = None
-    user_id = str(getattr(getattr(interaction, "user", None), "id", "") or "")
-    if _USER_PREFERENCE_STORE is not None and user_id:
-        try:
-            defaults = _USER_PREFERENCE_STORE.get(user_id).get("defaults") or {}
-        except Exception:
-            defaults = {"visibility": "private"}
-    return ui.resolve_response_visibility(interaction, defaults=defaults, fallback=fallback)
-
-
 async def _snapshot_channel_history(
     bot: Any, interaction: Any, *, limit: int | None = None
 ) -> list[dict[str, Any]]:
     """Use the core bounded history reader with this request's preferences."""
     limit = _context_limit(interaction) if limit is None else ui.normalize_context_limit(limit)
     return await _CORE_SNAPSHOT_CHANNEL_HISTORY(bot, interaction, limit=limit)
-
-
-async def _modern_session_send(
-    self: Any,
-    content: str | None = None,
-    file: Any = None,
-    **kwargs: Any,
-) -> Any:
-    """Webhook send that preserves modern Discord payload features."""
-
-    await self.ensure_deferred()
-    for ignored in ("stickers", "reference", "mention_author"):
-        kwargs.pop(ignored, None)
-
-    text = None if content is None else str(content)
-    if text == "":
-        text = None
-    if self._sent >= ui.USER_INSTALL_MESSAGE_CAP:
-        return await self._edit_last(text, file)
-
-    followup = getattr(self.interaction, "followup", None)
-    send = getattr(followup, "send", None)
-    if not callable(send):
-        raise TypeError("user-install interaction has no followup.send")
-
-    payload: dict[str, Any] = {}
-    if text is not None:
-        payload["content"] = text
-
-    extra_files = kwargs.pop("files", None)
-    if file is not None and extra_files:
-        payload["files"] = [file, *list(extra_files)]
-    elif file is not None:
-        payload["file"] = file
-    elif extra_files:
-        payload["files"] = list(extra_files)
-
-    embed = kwargs.pop("embed", None)
-    embeds = kwargs.pop("embeds", None)
-    if embed is not None:
-        payload["embed"] = embed
-    elif embeds:
-        payload["embeds"] = list(embeds)
-
-    # discord.Webhook.send-compatible fields that are useful for personal-app
-    # replies. Unknown bot/channel-only kwargs are intentionally dropped.
-    for key in (
-        "view",
-        "allowed_mentions",
-        "suppress_embeds",
-        "silent",
-        "poll",
-        "ephemeral",
-        "delete_after",
-    ):
-        if key in kwargs and kwargs[key] is not None:
-            payload[key] = kwargs[key]
-
-    payload["allowed_mentions"] = discord.AllowedMentions.none()
-    if not payload:
-        payload["content"] = "\u200b"
-    payload["ephemeral"] = bool(getattr(self, "ephemeral", True))
-    ui._rewind_uploads(payload.get("file"), payload.get("files"))
-    sent = await send(**payload)
-    self._sent += 1
-    self._last = sent
-    return sent
-
 
 
 class _MessageRequestInteraction:

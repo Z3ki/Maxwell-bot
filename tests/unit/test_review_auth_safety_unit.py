@@ -40,27 +40,22 @@ def _operator_app(monkeypatch, *, password="secret", rate_max=10):
 # ---- item 1: rate limit must not be a credential oracle ----
 
 
-def test_over_limit_correct_password_still_gets_429(monkeypatch):
+async def test_over_limit_correct_password_still_gets_429(monkeypatch):
     app = _operator_app(monkeypatch, rate_max=2)
 
-    async def scenario():
-        async with TestClient(TestServer(app)) as client:
-            for _ in range(2):
-                response = await client.get(
-                    "/api/control",
-                    headers=_basic_header("operator", "wrong"),
-                )
-                assert response.status == 401
+    async with TestClient(TestServer(app)) as client:
+        for _ in range(2):
             response = await client.get(
                 "/api/control",
-                headers=_basic_header("operator", "secret"),
+                headers=_basic_header("operator", "wrong"),
             )
-            assert response.status == 429
-            assert await response.json() == {
-                "error": "too many attempts, try again later"
-            }
-
-    asyncio.run(scenario())
+            assert response.status == 401
+        response = await client.get(
+            "/api/control",
+            headers=_basic_header("operator", "secret"),
+        )
+        assert response.status == 429
+        assert await response.json() == {"error": "too many attempts, try again later"}
 
 
 # ---- item 4: X-Forwarded-For only from trusted proxies ----
@@ -285,23 +280,20 @@ def test_bot_queue_parses_string_booleans_for_plugin_commands(tmp_path, monkeypa
 # ---- item 6: non-ASCII admin passwords ----
 
 
-def test_non_ascii_admin_password_authenticates(monkeypatch):
+async def test_non_ascii_admin_password_authenticates(monkeypatch):
     password = "pässwörd-秘密"
     app = _operator_app(monkeypatch, password=password)
 
-    async def scenario():
-        async with TestClient(TestServer(app)) as client:
-            response = await client.get(
-                "/api/control", headers=_basic_header("operator", password)
-            )
-            assert response.status == 200
-            response = await client.get(
-                "/api/control", headers=_basic_header("operator", "wrong-secret")
-            )
-            assert response.status == 401
-            response = await client.get(
-                "/api/control", headers=_basic_header("operator", password + "x")
-            )
-            assert response.status == 401
-
-    asyncio.run(scenario())
+    async with TestClient(TestServer(app)) as client:
+        response = await client.get(
+            "/api/control", headers=_basic_header("operator", password)
+        )
+        assert response.status == 200
+        response = await client.get(
+            "/api/control", headers=_basic_header("operator", "wrong-secret")
+        )
+        assert response.status == 401
+        response = await client.get(
+            "/api/control", headers=_basic_header("operator", password + "x")
+        )
+        assert response.status == 401

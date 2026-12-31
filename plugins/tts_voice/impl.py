@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urljoin, urlsplit
 
-from process_utils import communicate_process
-from tools import Tool
+from maxwell.process_utils import communicate_process
+from tools import DescribedTool
 
 from .clones import _mp3_bytes, download_cdn_audio, prepare_sample, select_audio
 from .voices import prepare_line, resolve_voice
@@ -311,7 +311,7 @@ def _attachment_size(sent: Any) -> int | None:
 
 
 def _upload_url_ok(url: str) -> bool:
-    from tooling.helpers import _is_safe_url
+    from tooling.network import _is_safe_url
 
     if not _is_safe_url(url):
         return False
@@ -434,7 +434,7 @@ async def deliver_speech(bot: Any, message: Any, audio: bytes) -> Any:
                     _safe_reason(exc),
                 )
     from discord import File
-    from tooling.helpers import deliver_attachment
+    from tooling.files import deliver_attachment
 
     payload = BytesIO(audio)
     payload.seek(0)
@@ -568,13 +568,12 @@ async def _record(bot: Any, message: Any, sent: Any) -> None:
     await record(message, sent)
 
 
-class TtsTool(Tool):
+class TtsTool(DescribedTool):
     """Speak a line in this channel."""
 
     tool_name = "tts"
     # The voice message is the reply. Sending this result back makes the
     # model call tts again on the next round.
-    returns_result = False
     ends_turn = False
     produces_visible_output = True
     timeout_seconds = 60
@@ -622,19 +621,19 @@ class TtsTool(Tool):
     }
     _last_tts: ClassVar[dict[str, float]] = {}
     _inflight_tts: ClassVar[set[str]] = set()
-
-    def get_description(self) -> str:
-        return (
-            "Speak in this channel as a Discord voice message; text length is unlimited. "
-            "voice=paul/oliver/jane/marie; emotion applies only to those presets. reference=attachment "
-            "filename, attachment or public direct HTTP(S) audio/video URL; reference_audio_url is a URL "
-            "alias. Links need no attachment; web search may find a permitted reference, but ordinary "
-            "webpages/YouTube watch links are not direct media. The full clip is prepared without a local "
-            "size/duration cap, validated by the API, and never saved. Clone only voices the requester "
-            "owns or has permission to use; never impersonate deceptively. Success returns nothing: do "
-            "not call again this turn. On error fix voice/emotion and retry once; on cooldown wait and "
-            "do not retry this turn."
-        )
+    description = (
+        "Speak in this channel as a Discord voice message; text length is unlimited. "
+        "voice=paul/oliver/jane/marie; emotion applies only to those presets. "
+        "reference=attachment filename, attachment or public direct HTTP(S) "
+        "audio/video URL; reference_audio_url is a URL alias. Links need no "
+        "attachment; web search may find a permitted reference, but ordinary "
+        "webpages/YouTube watch links are not direct media. The full clip is prepared "
+        "without a local size/duration cap, validated by the API, and never saved. "
+        "Clone only voices the requester owns or has permission to use; never "
+        "impersonate deceptively. Success returns nothing: do not call again this "
+        "turn. On error fix voice/emotion and retry once; on cooldown wait and do not "
+        "retry this turn."
+    )
 
     async def execute(
         self,
@@ -656,7 +655,7 @@ class TtsTool(Tool):
             return "Error: choose one reference source, reference or reference_audio_url"
         reference = reference_audio_url or reference or kwargs.get("ref") or kwargs.get("sample") or ""
         if reference:
-            from privacy import VOICE_VERSION, voice_policy
+            from maxwell.privacy import VOICE_VERSION, voice_policy
             preferences = getattr(self.bot, "_user_preferences", None)
             uid = str(getattr(getattr(message, "author", None), "id", ""))
             try:

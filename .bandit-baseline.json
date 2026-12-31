@@ -5,7 +5,7 @@
    "code": "116             removed = db.execute(\n117                 f\"DELETE FROM vectors WHERE id IN ({marks})\",\n118                 chunk,\n",
    "col_offset": 18,
    "end_col_offset": 51,
-   "filename": "./conversation_memory.py",
+   "filename": "./maxwell/conversation_memory.py",
    "issue_confidence": "MEDIUM",
    "issue_cwe": {
     "id": 89,
@@ -25,7 +25,7 @@
    "code": "349         rows = self._db.execute(\n350             \"SELECT v.id,v.author,v.author_id,v.content,v.timestamp,v.metadata \"\n351             \"FROM conversation_search JOIN vectors v ON v.rowid=conversation_search.rowid \"\n352             \"WHERE conversation_search MATCH ? AND v.channel_id=? AND v.guild_id=? \"\n353             \"AND v.kind IN ('message','bot_output')\" + exclusion +\n354             \" ORDER BY bm25(conversation_search,0.0,1.0),v.timestamp DESC,v.created_at DESC LIMIT ?\",\n",
    "col_offset": 12,
    "end_col_offset": 52,
-   "filename": "./conversation_memory.py",
+   "filename": "./maxwell/conversation_memory.py",
    "issue_confidence": "MEDIUM",
    "issue_cwe": {
     "id": 89,
@@ -48,7 +48,7 @@
    "code": "637             rows = self._db.execute(\n638                 f\"\"\"\n639                 SELECT e.src, e.rel, e.dst, ns.name AS src_name, nd.name AS dst_name\n640                 FROM graph_edges e\n641                 JOIN graph_nodes ns ON ns.id = e.src\n642                 JOIN graph_nodes nd ON nd.id = e.dst\n643                 WHERE (e.src IN ({placeholders}) OR e.dst IN ({placeholders}))\n644                   AND (e.scope='public' OR e.scope=?)\n645                 \"\"\",\n646                 (*frontier, *frontier, scope),\n",
    "col_offset": 20,
    "end_col_offset": 33,
-   "filename": "./knowledge_graph.py",
+   "filename": "./maxwell/sites/knowledge_graph.py",
    "issue_confidence": "MEDIUM",
    "issue_cwe": {
     "id": 89,
@@ -418,7 +418,7 @@
    "code": "305                     db.execute(\n306                         f\"DELETE FROM {table} WHERE {column}<?\",\n307                         (\n",
    "col_offset": 26,
    "end_col_offset": 38,
-   "filename": "./privacy_data.py",
+   "filename": "./maxwell/privacy_data.py",
    "issue_confidence": "MEDIUM",
    "issue_cwe": {
     "id": 89,
@@ -527,7 +527,7 @@
    "code": "184                         # Set mode while the controller still owns the file.\n185                         os.fchmod(fd, 0o660)\n186                         try:\n",
    "col_offset": 24,
    "end_col_offset": 44,
-   "filename": "./site_server.py",
+   "filename": "./maxwell/sites/server.py",
    "issue_confidence": "HIGH",
    "issue_cwe": {
     "id": 732,
@@ -547,7 +547,7 @@
    "code": "1022         \"--read-only\",\n1023         \"--tmpfs\", \"/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777\",\n1024         \"-p\", f\"127.0.0.1:{port}:{CONTAINER_PORT}\",\n1025         \"-v\", f\"{docker_bind_path(source.resolve())}:/app:ro\",\n1026         \"-v\", f\"{docker_bind_path(persistent.resolve())}:/data:rw\",\n1027         \"-e\", f\"PORT={CONTAINER_PORT}\",\n1028         \"-e\", f\"SITE_SLUG={slug}\",\n1029         \"-e\", f\"SITE_BASE_PATH={server_path(slug)}\",\n1030     ]\n1031     for key, value in (env or {}).items():\n1032         args.extend([\"-e\", f\"{key}={value}\"])\n1033     args.append(image)\n1034 \n1035     code, _out, err = await _docker(*args, timeout=60)\n1036     if code != 0:\n1037         if previous:\n1038             failed = dict(previous)\n1039             failed.update(\n1040                 {\n1041                     \"port\": port,\n1042                     \"env\": env,\n1043                     \"packages\": packages,\n1044                     \"running\": False,\n1045                     \"health\": f\"start failed: {err.strip()[:300]}\",\n1046                     \"container\": container_name(slug),\n1047                     \"image\": image,\n1048                 }\n1049             )\n1050             _write_entry(data_dir, slug, failed)\n1051         raise SiteServerError(f\"could not start the backend: {err.strip()[:300]}\")\n",
    "col_offset": 19,
    "end_col_offset": 67,
-   "filename": "./site_server.py",
+   "filename": "./maxwell/sites/server.py",
    "issue_confidence": "MEDIUM",
    "issue_cwe": {
     "id": 377,

@@ -12,8 +12,8 @@ import chess
 import pytest
 from PIL import Image
 
-from chess_game import ChessGame
-from generated_artifacts import begin_generated_files, reset_generated_files
+from tooling.chess_game import ChessGame
+from tooling.generated_artifacts import begin_generated_files, reset_generated_files
 from plugins.chess import impl as chess_tools
 from plugins.images import impl as image_tools
 from plugins.tts_voice.impl import SpeechError, synthesize_speech
@@ -49,145 +49,139 @@ def test_invalid_speech_response_reports_provider_error(monkeypatch, body):
         synthesize_speech("hello", "voice", "test-key", "model")
 
 
-def test_generated_image_can_be_edited_without_hosting(tmp_path, monkeypatch):
-    async def scenario():
-        buffer = BytesIO()
-        Image.new("RGB", (2, 2), "red").save(buffer, format="PNG")
-        image_bytes = buffer.getvalue()
-        bot = SimpleNamespace(config=SimpleNamespace(
-            AI_BASE_URL="https://image.example.invalid/v1",
-            GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
-            MAXWELL_PUBLIC_BASE_URL="", MAXWELL_SITE_DIR=str(tmp_path),
-        ))
-        posted = []
+async def test_generated_image_can_be_edited_without_hosting(tmp_path, monkeypatch):
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "red").save(buffer, format="PNG")
+    image_bytes = buffer.getvalue()
+    bot = SimpleNamespace(config=SimpleNamespace(
+        AI_BASE_URL="https://image.example.invalid/v1",
+        GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
+        MAXWELL_PUBLIC_BASE_URL="", MAXWELL_SITE_DIR=str(tmp_path),
+    ))
+    posted = []
 
-        class Response:
-            status = 200
+    class Response:
+        status = 200
 
-            async def __aenter__(self):
-                return self
+        async def __aenter__(self):
+            return self
 
-            async def __aexit__(self, *_args):
-                pass
+        async def __aexit__(self, *_args):
+            pass
 
-            async def text(self):
-                data_uri = "data:image/png;base64," + base64.b64encode(image_bytes).decode()
-                return json.dumps({"choices": [{"message": {"content": data_uri}}]})
+        async def text(self):
+            data_uri = "data:image/png;base64," + base64.b64encode(image_bytes).decode()
+            return json.dumps({"choices": [{"message": {"content": data_uri}}]})
 
-        def post(url, **kwargs):
-            posted.append(kwargs["json"])
-            return Response()
+    def post(url, **kwargs):
+        posted.append(kwargs["json"])
+        return Response()
 
-        async def session():
-            return SimpleNamespace(post=post)
+    async def session():
+        return SimpleNamespace(post=post)
 
-        monkeypatch.setattr(image_tools, "_get_shared_session", session)
-        token = begin_generated_files()
-        try:
-            generated = image_tools._generated_image_result(bot, image_bytes, prefix="image", summary="generated")
-            match = re.search(r"Attachment path: (\S+)", generated)
-            assert match is not None, generated
-            path = match.group(1)
-            tool = image_tools.HDImageGeneratorTool(bot)
-            edited = await tool.execute(SimpleNamespace(attachments=[]), prompt="make it blue", image=path)
-            assert "successfully" in edited, edited
-            assert len(posted) == 1
-            parts = posted[0]["messages"][0]["content"]
-            assert [part["type"] for part in parts] == ["text", "image_url"]
-            assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
-            other = begin_generated_files()
-            try:
-                raw, error = await tool._load_one(path)
-                assert raw is None and "unavailable" in error
-            finally:
-                reset_generated_files(other)
-        finally:
-            reset_generated_files(token)
-        raw, error = await tool._load_one(path)
-        assert raw is None and "unavailable" in error
-
-    asyncio.run(scenario())
-
-
-def test_local_image_path_is_requester_scoped(tmp_path, monkeypatch):
-    async def scenario():
-        buffer = BytesIO()
-        Image.new("RGB", (2, 2), "blue").save(buffer, format="PNG")
-        image_bytes = buffer.getvalue()
-        bot = SimpleNamespace(config=SimpleNamespace(
-            AI_BASE_URL="https://image.example.invalid/v1",
-            GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
-            MAXWELL_PUBLIC_BASE_URL="",
-            MAXWELL_SITE_DIR=str(tmp_path),
-        ))
-        generated = image_tools._generated_image_result(
-            bot, image_bytes, prefix="image", summary="generated", requester_id="111",
-        )
-        match = re.search(r"Local path: (\S+)", generated)
+    monkeypatch.setattr(image_tools, "_get_shared_session", session)
+    token = begin_generated_files()
+    try:
+        generated = image_tools._generated_image_result(bot, image_bytes, prefix="image", summary="generated")
+        match = re.search(r"Attachment path: (\S+)", generated)
         assert match is not None, generated
         path = match.group(1)
         tool = image_tools.HDImageGeneratorTool(bot)
+        edited = await tool.execute(SimpleNamespace(attachments=[]), prompt="make it blue", image=path)
+        assert "successfully" in edited, edited
+        assert len(posted) == 1
+        parts = posted[0]["messages"][0]["content"]
+        assert [part["type"] for part in parts] == ["text", "image_url"]
+        assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        other = begin_generated_files()
+        try:
+            raw, error = await tool._load_one(path)
+            assert raw is None and "unavailable" in error
+        finally:
+            reset_generated_files(other)
+    finally:
+        reset_generated_files(token)
+    raw, error = await tool._load_one(path)
+    assert raw is None and "unavailable" in error
 
-        owned, error = await tool._load_one(path, "111")
-        assert error == "" and owned == image_bytes
-        stolen, error = await tool._load_one(path, "222")
-        assert stolen is None and "not owned" in error
-        anonymous, error = await tool._load_one(path)
-        assert anonymous is None and "not owned" in error
 
-        planted = Path(tmp_path) / "_images" / "planted.png"
-        planted.write_bytes(image_bytes)
-        raw, error = await tool._load_one(str(planted), "111")
-        assert raw is None and "not owned" in error
+async def test_local_image_path_is_requester_scoped(tmp_path, monkeypatch):
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "blue").save(buffer, format="PNG")
+    image_bytes = buffer.getvalue()
+    bot = SimpleNamespace(config=SimpleNamespace(
+        AI_BASE_URL="https://image.example.invalid/v1",
+        GEMINI_IMAGE_MODEL="gemini-3.1-flash-image",
+        MAXWELL_PUBLIC_BASE_URL="",
+        MAXWELL_SITE_DIR=str(tmp_path),
+    ))
+    generated = image_tools._generated_image_result(
+        bot, image_bytes, prefix="image", summary="generated", requester_id="111",
+    )
+    match = re.search(r"Local path: (\S+)", generated)
+    assert match is not None, generated
+    path = match.group(1)
+    tool = image_tools.HDImageGeneratorTool(bot)
 
-        outside = tmp_path / "secret.png"
-        outside.write_bytes(b"secret-bytes")
-        raw, error = await tool._load_one(str(outside), "111")
-        assert raw is None and "outside" in error
-        link = Path(tmp_path) / "_images" / "linked.png"
-        link.symlink_to(outside)
-        raw, error = await tool._load_one(str(link), "111")
-        assert raw is None
-        assert raw != b"secret-bytes"
+    owned, error = await tool._load_one(path, "111")
+    assert error == "" and owned == image_bytes
+    stolen, error = await tool._load_one(path, "222")
+    assert stolen is None and "not owned" in error
+    anonymous, error = await tool._load_one(path)
+    assert anonymous is None and "not owned" in error
 
-        monkeypatch.chdir(tmp_path)
-        scratch = Path("temp")
-        scratch.mkdir()
-        (scratch / "other-request.png").write_bytes(b"other-request")
-        raw, error = await tool._load_one("temp/other-request.png", "111")
-        assert raw is None and "outside" in error
+    planted = Path(tmp_path) / "_images" / "planted.png"
+    planted.write_bytes(image_bytes)
+    raw, error = await tool._load_one(str(planted), "111")
+    assert raw is None and "not owned" in error
 
-        posted = []
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"secret-bytes")
+    raw, error = await tool._load_one(str(outside), "111")
+    assert raw is None and "outside" in error
+    link = Path(tmp_path) / "_images" / "linked.png"
+    link.symlink_to(outside)
+    raw, error = await tool._load_one(str(link), "111")
+    assert raw is None
+    assert raw != b"secret-bytes"
 
-        class Response:
-            status = 200
+    monkeypatch.chdir(tmp_path)
+    scratch = Path("temp")
+    scratch.mkdir()
+    (scratch / "other-request.png").write_bytes(b"other-request")
+    raw, error = await tool._load_one("temp/other-request.png", "111")
+    assert raw is None and "outside" in error
 
-            async def __aenter__(self):
-                return self
+    posted = []
 
-            async def __aexit__(self, *_args):
-                pass
+    class Response:
+        status = 200
 
-            async def text(self):
-                return "{}"
+        async def __aenter__(self):
+            return self
 
-        def post(url, **kwargs):
-            posted.append(kwargs)
-            return Response()
+        async def __aexit__(self, *_args):
+            pass
 
-        async def session():
-            return SimpleNamespace(post=post)
+        async def text(self):
+            return "{}"
 
-        monkeypatch.setattr(image_tools, "_get_shared_session", session)
-        rejected = await tool.execute(
-            SimpleNamespace(author=SimpleNamespace(id="222"), attachments=[]),
-            prompt="reuse the other user's image",
-            image=path,
-        )
-        assert "not owned" in rejected
-        assert posted == []
+    def post(url, **kwargs):
+        posted.append(kwargs)
+        return Response()
 
-    asyncio.run(scenario())
+    async def session():
+        return SimpleNamespace(post=post)
+
+    monkeypatch.setattr(image_tools, "_get_shared_session", session)
+    rejected = await tool.execute(
+        SimpleNamespace(author=SimpleNamespace(id="222"), attachments=[]),
+        prompt="reuse the other user's image",
+        image=path,
+    )
+    assert "not owned" in rejected
+    assert posted == []
 
 
 def drawn_game():

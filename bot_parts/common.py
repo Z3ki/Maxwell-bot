@@ -1,10 +1,4 @@
-"""Shared module-level state for the Maxwell bot.
-
-Split out of bot.py: imports, logging setup, ContextVars,
-module constants and small helper functions live here so both
-bot.py and the bot_parts mixins see the same globals.
-"""
-
+"""Shared bot state and compatibility exports for the main entry point."""
 
 import asyncio
 import base64
@@ -36,274 +30,139 @@ import aiohttp
 import discord
 from discord.ext import commands
 from discord.utils import MISSING
-from process_utils import communicate_process
-from request_phase import TERMINAL_STATUSES
-from media_payloads import (
-    merge_followup_media,
-    sanitize_media_memory,
-    strip_media_payloads,
+from maxwell.process_utils import communicate_process
+from maxwell_core.request_phase import TERMINAL_STATUSES
+from maxwell.discord.media_payloads import (
+    merge_followup_media, sanitize_media_memory, strip_media_payloads,
 )
-from discord_media import (
-    clean_media_url,
-    discord_attachment_key,
-    discord_message_link,
-    media_urls_in_text,
-    refresh_discord_media_url,
-    resolve_discord_message,
+from maxwell.discord.media import (
+    clean_media_url, discord_attachment_key, discord_message_link, media_urls_in_text,
+    refresh_discord_media_url, resolve_discord_message,
 )
-from message_quota import (
-    FREE_MESSAGE_LIMIT as FREE_MESSAGE_LIMIT,
-    FREE_WINDOW_SECONDS as FREE_WINDOW_SECONDS,
-    MessageQuota,
-    MessageQuotaExceeded,
-    enforced_message_limit,
-    enforced_window_seconds,
+from maxwell.usage.message_quota import (
+    FREE_MESSAGE_LIMIT, FREE_WINDOW_SECONDS, MessageQuota, MessageQuotaExceeded,
+    enforced_message_limit, enforced_window_seconds,
 )
-from usage_commands import install_usage_commands
-from diagnostics_safety import SafeLogFormatter
+from maxwell.usage.commands import install_usage_commands
+from maxwell.diagnostics_safety import SafeLogFormatter
 
-import channel_watch  # noqa: E402
-from concurrency_safety import (  # noqa: E402
-    ChannelWorkQueues,
-    KeyedLocks,
-    cancel_once,
-    loop_watchdog,
-)
-from message_pipeline import (  # noqa: E402
-    InboundDedup,
-    ReplyQueue,
-    RequestJournal,
-    Watermarks,
-)
-from generated_artifacts import begin_generated_files, reset_generated_files  # noqa: E402
-from tooling.helpers import (  # noqa: E402
-    ReasoningLogTool,
-    notify_owner,
-    _IMAGE_FETCH_UA,
-    _ALL_MOD_TOOLS,
-    DM_BLOCKED_TOOLS,
-    _mod_tools_allowed,
-    _GATED_MOD_TOOLS,
-    _mod_tool_refusal,
-    _is_youtube_url,
-    preserve_message_delivery,
-    _get_shared_session,
-    _is_private_chat,
-    _is_safe_url,
-    _read_response_limited,
+from maxwell.discord import channel_watch
+from concurrency_safety import ChannelWorkQueues, KeyedLocks, cancel_once, loop_watchdog
+from message_pipeline import InboundDedup, ReplyQueue, RequestJournal, Watermarks
+from tooling.generated_artifacts import begin_generated_files, reset_generated_files
+from tooling.diagnostics import ReasoningLogTool, notify_owner
+from tooling.files import _IMAGE_FETCH_UA, preserve_message_delivery
+from tooling.network import (
+    _is_youtube_url, _get_shared_session, _is_safe_url, _read_response_limited,
     close_shared_session,
-    SITE_READ_LOOP_MARKER,
 )
+from tooling.permissions import (
+    _ALL_MOD_TOOLS, DM_BLOCKED_TOOLS, _mod_tools_allowed, _GATED_MOD_TOOLS,
+    _mod_tool_refusal, _is_private_chat,
+)
+from tooling.sites import SITE_READ_LOOP_MARKER
 from maxwell_core.transport.context_helpers import (
-    _fill_identity_text as _fill_identity_text,
-    _format_context_timestamp as _format_context_timestamp,
-    _live_account_name as _live_account_name,
-    _live_self_identity_line as _live_self_identity_line,
-    _live_self_member as _live_self_member,
-    _live_self_name as _live_self_name,
-    _memory_requester_for as _memory_requester_for,
-    _web_result_snippet as _web_result_snippet,
+    _fill_identity_text, _format_context_timestamp, _live_account_name,
+    _live_self_identity_line, _live_self_member, _live_self_name, _memory_requester_for,
+    _web_result_snippet,
 )
 from maxwell_core.prompts.conversation import (
     ConversationPromptBuilder, ConversationPromptHooks,
 )
 from maxwell_core.prompts.protocols import (
-    DISCORD_CHAT_PROTOCOL as DISCORD_CHAT_PROTOCOL,
-    LEAN_TOOL_PROTOCOL as LEAN_TOOL_PROTOCOL,
-    MAXWELL_BASE_KNOWLEDGE as MAXWELL_BASE_KNOWLEDGE,
-    TOOL_PROTOCOL as TOOL_PROTOCOL,
+    DISCORD_CHAT_PROTOCOL, LEAN_TOOL_PROTOCOL, MAXWELL_BASE_KNOWLEDGE, TOOL_PROTOCOL,
 )
 
 # Compatibility imports preserve bot.* for existing callers.
 from maxwell_core.transport.output_safety import (
-    ARTIFACT_BLOCK_RE as ARTIFACT_BLOCK_RE,
-    DOUBLE_WRAPPED_URL_RE as DOUBLE_WRAPPED_URL_RE,
-    GENERIC_PIPE_TOOL_RE as GENERIC_PIPE_TOOL_RE,
-    KNOWN_TOOL_NAMES as KNOWN_TOOL_NAMES,
-    LEAKED_CONTEXT_MARKER_RE as LEAKED_CONTEXT_MARKER_RE,
-    LEAKED_MESSAGE_TAG_RE as LEAKED_MESSAGE_TAG_RE,
-    LEAKED_TOOL_CALL_RE as LEAKED_TOOL_CALL_RE,
-    PIPE_MARKER_RE as PIPE_MARKER_RE,
-    PIPE_TOOL_CALL_RE as PIPE_TOOL_CALL_RE,
-    PIPE_TOOL_RE as PIPE_TOOL_RE,
-    TOKEN_ARTIFACT_RE as TOKEN_ARTIFACT_RE,
-    TOOL_TRACE_LINE_RE as TOOL_TRACE_LINE_RE,
-    TRANSCRIPT_MENTION_RE as TRANSCRIPT_MENTION_RE,
-    UNTERMINATED_TOOL_STOP_RE as UNTERMINATED_TOOL_STOP_RE,
-    WRAPPED_URL_RE as WRAPPED_URL_RE,
-    _ARG_PAIR_RE as _ARG_PAIR_RE,
-    _DSML_CONTENT_PARAM_RE as _DSML_CONTENT_PARAM_RE,
-    _DSML_INVOKE_BLOCK_RE as _DSML_INVOKE_BLOCK_RE,
-    _DSML_INVOKE_NAME_RE as _DSML_INVOKE_NAME_RE,
-    _DSML_PARAMETER_BLOCK_RE as _DSML_PARAMETER_BLOCK_RE,
-    _DSML_TAG_RE as _DSML_TAG_RE,
-    _DSML_WRAPPED_INVOKE_RE as _DSML_WRAPPED_INVOKE_RE,
-    _DSML_WRAPPED_PARAMETER_RE as _DSML_WRAPPED_PARAMETER_RE,
-    _auto_format_discord as _auto_format_discord,
-    _fenced_code_ranges as _fenced_code_ranges,
-    _find_tool_close as _find_tool_close,
-    _find_xml_tag_end as _find_xml_tag_end,
-    _in_ranges as _in_ranges,
-    _iter_top_level_tool_tags as _iter_top_level_tool_tags,
-    _parse_xml_open_tag as _parse_xml_open_tag,
-    _replace_dsml_invoke as _replace_dsml_invoke,
-    _sanitize_visible_reply as _sanitize_visible_reply,
-    _strip_arg_protocol_leaks as _strip_arg_protocol_leaks,
-    _strip_dsml_tool_leaks as _strip_dsml_tool_leaks,
-    _strip_leading_reasoning_json as _strip_leading_reasoning_json,
-    _unwrap_openai_text_part as _unwrap_openai_text_part,
-    extract_json_object as extract_json_object,
-    strip_model_artifact_leaks as strip_model_artifact_leaks,
-    strip_tool_payload_leaks as strip_tool_payload_leaks,
+    ARTIFACT_BLOCK_RE, DOUBLE_WRAPPED_URL_RE, GENERIC_PIPE_TOOL_RE, KNOWN_TOOL_NAMES,
+    LEAKED_CONTEXT_MARKER_RE, LEAKED_MESSAGE_TAG_RE, LEAKED_TOOL_CALL_RE,
+    PIPE_MARKER_RE, PIPE_TOOL_CALL_RE, PIPE_TOOL_RE, TOKEN_ARTIFACT_RE,
+    TOOL_TRACE_LINE_RE, TRANSCRIPT_MENTION_RE, UNTERMINATED_TOOL_STOP_RE,
+    WRAPPED_URL_RE, _ARG_PAIR_RE, _DSML_CONTENT_PARAM_RE, _DSML_INVOKE_BLOCK_RE,
+    _DSML_INVOKE_NAME_RE, _DSML_PARAMETER_BLOCK_RE, _DSML_TAG_RE,
+    _DSML_WRAPPED_INVOKE_RE, _DSML_WRAPPED_PARAMETER_RE, _auto_format_discord,
+    _fenced_code_ranges, _find_tool_close, _find_xml_tag_end, _in_ranges,
+    _iter_top_level_tool_tags, _parse_xml_open_tag, _replace_dsml_invoke,
+    _sanitize_visible_reply, _strip_arg_protocol_leaks, _strip_dsml_tool_leaks,
+    _strip_leading_reasoning_json, _unwrap_openai_text_part, extract_json_object,
+    strip_model_artifact_leaks, strip_tool_payload_leaks,
 )
 from maxwell_core.transport.attachments import (
-    TEXT_ATTACHMENT_EXTS as TEXT_ATTACHMENT_EXTS,
-    TEXT_ATTACHMENT_MAX_CHARS as TEXT_ATTACHMENT_MAX_CHARS,
-    TEXT_MIME_TYPES as TEXT_MIME_TYPES,
-    _decode_readable_text as _decode_readable_text,
-    _decoded_looks_readable as _decoded_looks_readable,
-    _is_text_attachment as _is_text_attachment,
-    _looks_like_text as _looks_like_text,
+    TEXT_ATTACHMENT_EXTS, TEXT_ATTACHMENT_MAX_CHARS, TEXT_MIME_TYPES,
+    _decode_readable_text, _decoded_looks_readable, _is_text_attachment,
+    _looks_like_text,
 )
 from maxwell_core.tools.results import (
-    FOLLOWUP_TOOL_NAMES as FOLLOWUP_TOOL_NAMES,
-    _PROMISE_MAX_CHARS as _PROMISE_MAX_CHARS,
-    _PROMISE_RE as _PROMISE_RE,
-    _PROMISE_VERB as _PROMISE_VERB,
-    _SHORT_FOLLOWUP_AFTER_SEND_CHARS as _SHORT_FOLLOWUP_AFTER_SEND_CHARS,
-    _VISIBLE_RESULT_PREFIXES as _VISIBLE_RESULT_PREFIXES,
-    _apply_send_followup_guard as _apply_send_followup_guard,
-    _is_short_plaintext_followup as _is_short_plaintext_followup,
-    _only_promise_results as _only_promise_results,
-    _plugin_result_needs_followup as _plugin_result_needs_followup,
-    _promises_followup_work as _promises_followup_work,
-    _should_skip_plaintext_after_send as _should_skip_plaintext_after_send,
-    _tool_results_need_followup as _tool_results_need_followup,
-    _turn_sent_message as _turn_sent_message,
+    FOLLOWUP_TOOL_NAMES, _PROMISE_MAX_CHARS, _PROMISE_RE, _PROMISE_VERB,
+    _SHORT_FOLLOWUP_AFTER_SEND_CHARS, _VISIBLE_RESULT_PREFIXES,
+    _apply_send_followup_guard, _is_short_plaintext_followup, _only_promise_results,
+    _plugin_result_needs_followup, _promises_followup_work,
+    _should_skip_plaintext_after_send, _tool_results_need_followup, _turn_sent_message,
 )
 from maxwell_core.tools.dispatch import (
-    ToolCircuitBreaker as ToolCircuitBreaker,
-    _prepare_tool_params as _prepare_tool_params,
-    is_permission_denied_result,
+    ToolCircuitBreaker, _prepare_tool_params, is_permission_denied_result,
 )
 
-from config import Config  # noqa: E402
-from identity import (  # noqa: E402
-    configured_admin_ids,
-    fill_identity,
-    identity_values,
-    parse_birthday,
-    process_name,
+from config import Config
+from maxwell.identity import (
+    configured_admin_ids, fill_identity, identity_values, parse_birthday, process_name,
 )
-from context_budget import (  # noqa: E402
-    BudgetPlan,
-    allocate,
+from maxwell_core.context_budget import BudgetPlan, allocate
+from maxwell.control_defaults import (
+    DEAD_CONTROL_KEYS, DEFAULT_CONTROL, audio_input_enabled, guild_capability_for_tool,
+    parse_bool, parse_int,
 )
-from control_defaults import (  # noqa: E402
-    DEAD_CONTROL_KEYS,
-    DEFAULT_CONTROL,
-    audio_input_enabled,
-    guild_capability_for_tool,
-    parse_bool,
-    parse_int,
+from maxwell.discord.inbox import (
+    InboxStore, apply_inbox_action, needs_decision as inbox_needs_decision,
 )
-from inbox import (  # noqa: E402
-    InboxStore,
-    apply_inbox_action,
-    needs_decision as inbox_needs_decision,
-)
-from web_references import (  # noqa: E402
-    WEB_REFERENCE_INSTRUCTION as WEB_REFERENCE_INSTRUCTION,
-    begin_web_references,
-    ensure_web_references,
+from maxwell.web.references import (
+    WEB_REFERENCE_INSTRUCTION, begin_web_references, ensure_web_references,
     reset_web_references,
 )
-from providers import (  # noqa: E402
-    MIME_MAP,
-    ProviderEmptyResponseError,
-    ProviderUsageExhaustedError,
+from providers import MIME_MAP, ProviderEmptyResponseError, ProviderUsageExhaustedError
+from maxwell.conversation_memory import ConversationMemoryManager
+from maxwell_core.memory.scope import MemoryRequester
+from maxwell.discord.threads import ThreadStore, is_discord_thread
+from maxwell.discord.account import (
+    account_ids as _discord_account_ids, bot_intents, configured_bot_token,
+    ensure_user_install_context, sync_application_commands,
 )
-from conversation_memory import ConversationMemoryManager  # noqa: E402
-from maxwell_core.memory.scope import MemoryRequester  # noqa: E402
-from discord_threads import (  # noqa: E402
-    ThreadStore,
-    is_discord_thread,
-)
-from discord_account import (  # noqa: E402
-    account_ids as _discord_account_ids,
-    bot_intents,
-    configured_bot_token,
-    ensure_user_install_context,
-    sync_application_commands,
-)
-from user_install import (  # noqa: E402
-    USER_INSTALL_COMMANDS,
-    handle_user_install_interaction,
-    is_user_install_message,
+from maxwell.discord.user_install import (
+    USER_INSTALL_COMMANDS, handle_user_install_interaction, is_user_install_message,
     resolve_unanswered_interaction,
 )
-from tool_progress import (  # noqa: E402
-    is_hidden_progress_tool,
-    make_progress as _make_tool_progress,
+from tooling.progress import (
+    is_hidden_progress_tool, make_progress as _make_tool_progress,
 )
-from tool_registry import (  # noqa: E402 — reasoning now rides inside tool calls
-    extract_reasoning,
-    record_reasoning,
+from tooling.reasoning import extract_reasoning, record_reasoning
+from maxwell.discord.typing_status import (
+    typing_acquire, typing_release, typing_resume, typing_suspend,
 )
-from typing_status import (  # noqa: E402
-    typing_acquire,
-    typing_release,
-    typing_resume,
-    typing_suspend,
-)
-import site_backend  # noqa: E402
-import site_server  # noqa: E402
-import site_test  # noqa: E402
-from plugin_manager import PluginManager  # noqa: E402
-from tool_schemas import (  # noqa: E402
-    REPLY_BURST_TOOL_NAMES,
-    RESULT_TOOL_NAMES,
-    TURN_ENDING_TOOL_NAMES,
-    returns_result,
-    build_openai_tools,
-    contract_groups,
-    elide_tool_calls_for_history,
-    message_chars,
-    normalize_native_tool_calls,
-    recover_text_tool_calls,
-    result_contract,
+from maxwell.sites import backend as site_backend
+from maxwell.sites import server as site_server
+from maxwell.sites import browser as site_test
+from plugin_manager import PluginManager
+from tooling.schemas import (
+    REPLY_BURST_TOOL_NAMES, RESULT_TOOL_NAMES, TURN_ENDING_TOOL_NAMES, returns_result,
+    build_openai_tools, contract_groups, elide_tool_calls_for_history, message_chars,
+    normalize_native_tool_calls, recover_text_tool_calls, result_contract,
     trim_tool_tail,
 )
-from utils import (  # fd-safe, single source of truth  # noqa: E402
-    FileLock,
-    _atomic_json_write_sync,
-    _coerce_utc_datetime,
-    _compact_attachments_note,
-    _compact_embeds_note,
-    _safe_int,
-    _spawn_background,
-    format_reactions_annotation,
-    is_gif_page_url,
-    iter_message_payloads,
-    iter_message_snapshots,
-    message_combined_content,
-    message_has_visible_payload,
-    message_is_discord_system_event,
-    message_reference_is_forward,
+from utils import (
+    FileLock, _atomic_json_write_sync, _coerce_utc_datetime, _compact_attachments_note,
+    _compact_embeds_note, _safe_int, _spawn_background, format_reactions_annotation,
+    is_gif_page_url, iter_message_payloads, iter_message_snapshots,
+    message_combined_content, message_has_visible_payload,
+    message_is_discord_system_event, message_reference_is_forward,
     render_discord_context_text,
 )
-from context_hydration import (  # noqa: E402
-    hydrate_turn_context,
-    hydration_value,
-    is_pointer_only,
-    message_text_without_mentions,
-    reference_payload_usable,
+from maxwell.discord.context_hydration import (
+    hydrate_turn_context, hydration_value, is_pointer_only,
+    message_text_without_mentions, reference_payload_usable,
 )
-from runtime_lifecycle import (  # noqa: E402
-    begin_inflight,
-    drain_inflight,
-    drain_timeout_seconds,
-    end_inflight,
+from maxwell.runtime_lifecycle import (
+    begin_inflight, drain_inflight, drain_timeout_seconds, end_inflight,
     shard_launch_kwargs,
 )
 
@@ -411,9 +270,6 @@ _current_inbound_effects: ContextVar[Any] = ContextVar(
     "current_inbound_effects", default=None
 )
 _REQUEST_TERMINAL = TERMINAL_STATUSES
-
-# Retained briefly so stale pre-migration confirmation state can expire.
-_CONFIRM_TTL_SECONDS = 120.0
 
 # Message ids remembered as "read untrusted content this turn". One turn's
 # worth is all that is ever consulted; the cap only stops the dict growing
@@ -574,7 +430,7 @@ def render_custom_emoji_aliases(
     text = re.sub(r"<a?:([A-Za-z0-9_]{2,32}):>", r":\1:", text)
     # Prefer a live ID so an app emoji sharing a guild emoji's name stays the
     # selected asset. Fall back to the alias only when the ID is stale.
-    from discord_expressions import custom_emoji_id
+    from maxwell.discord.expressions import custom_emoji_id
     codes = emoji_codes if emoji_codes is not None else {
         eid: code for code in emojis.values() if (eid := custom_emoji_id(code))
     }
@@ -635,7 +491,7 @@ def _inactive_game_tools(message) -> set[str]:
     if not channel_id:
         return hidden
     try:
-        from chess_game import get_manager
+        from tooling.chess_game import get_manager
 
         game = get_manager().active(channel_id)
         if game is not None and not getattr(game, "is_over", True):

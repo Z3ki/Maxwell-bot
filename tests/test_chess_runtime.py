@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import chess
 import pytest
 
-import chess_game
+from tooling import chess_game
 from bot import MaxwellBot, ToolCircuitBreaker
 from plugins.chess import setup
 from plugins.chess import impl
@@ -79,7 +79,7 @@ def runtime(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("bot_side", ["white", "black"])
-def test_native_followups_are_text_only_and_discord_keeps_the_board(
+async def test_native_followups_are_text_only_and_discord_keeps_the_board(
     runtime, monkeypatch, bot_side
 ):
     manager, message, call = runtime
@@ -90,40 +90,37 @@ def test_native_followups_are_text_only_and_discord_keeps_the_board(
         rendered.append(game.fen)
         return render(game)
 
-    monkeypatch.setattr("tooling.helpers._chess_render_safe", track_render)
+    monkeypatch.setattr("tooling.chess._chess_render_safe", track_render)
 
-    async def run():
-        msg = message()
-        result = await call(msg, "chess_start", bot_side=bot_side, native=True)
-        assert "Game started" in result
+    msg = message()
+    result = await call(msg, "chess_start", bot_side=bot_side, native=True)
+    assert "Game started" in result
+    assert f"FEN: {manager.active('10').fen}" in result
+    for san in ("e4", "e5", "Nf3", "Nc6"):
+        result = await call(msg, "chess_move", move=san, native=True)
+        assert f"Played move(s): {san}" in result
         assert f"FEN: {manager.active('10').fen}" in result
-        for san in ("e4", "e5", "Nf3", "Nc6"):
-            result = await call(msg, "chess_move", move=san, native=True)
-            assert f"Played move(s): {san}" in result
-            assert f"FEN: {manager.active('10').fen}" in result
-        assert len(rendered) == 5  # one render per Discord board, not two
-        assert msg.channel.send.await_count == 5
-        for sent in msg.channel.send.await_args_list:
-            file = sent.kwargs["file"]
-            assert file.filename.startswith("chess-")
-            assert file.fp.getvalue().startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(rendered) == 5  # one render per Discord board, not two
+    assert msg.channel.send.await_count == 5
+    for sent in msg.channel.send.await_args_list:
+        file = sent.kwargs["file"]
+        assert file.filename.startswith("chess-")
+        assert file.fp.getvalue().startswith(b"\x89PNG\r\n\x1a\n")
 
-        def no_render(_game):
-            pytest.fail("state/resign/error results must not render a model image")
+    def no_render(_game):
+        pytest.fail("state/resign/error results must not render a model image")
 
-        monkeypatch.setattr("tooling.helpers._chess_render_safe", no_render)
-        monkeypatch.setattr(impl, "_chess_render_safe", no_render)
-        state = await call(msg, "chess_state", native=True)
-        assert f"FEN: {manager.active('10').fen}" in state
-        assert "Last move (SAN): Nc6" in state
-        assert "Move history (SAN):" not in state
-        assert "Error" in await call(msg, "chess_move", move="e9", native=True)
-        ended = await call(msg, "chess_resign", native=True)
-        assert "GAME OVER" in ended
-        assert "FEN:" in ended
-        assert msg.channel.send.await_count == 5
-
-    asyncio.run(run())
+    monkeypatch.setattr("tooling.chess._chess_render_safe", no_render)
+    monkeypatch.setattr(impl, "_chess_render_safe", no_render)
+    state = await call(msg, "chess_state", native=True)
+    assert f"FEN: {manager.active('10').fen}" in state
+    assert "Last move (SAN): Nc6" in state
+    assert "Move history (SAN):" not in state
+    assert "Error" in await call(msg, "chess_move", move="e9", native=True)
+    ended = await call(msg, "chess_resign", native=True)
+    assert "GAME OVER" in ended
+    assert "FEN:" in ended
+    assert msg.channel.send.await_count == 5
 
 
 @pytest.mark.parametrize("failure", ["render", "forbidden"])
@@ -133,7 +130,7 @@ def test_failed_discord_board_still_returns_text_position(runtime, monkeypatch, 
     manager, message, call = runtime
     msg = message()
     if failure == "render":
-        monkeypatch.setattr("tooling.helpers._chess_render_safe", lambda _game: None)
+        monkeypatch.setattr("tooling.chess._chess_render_safe", lambda _game: None)
     else:
         response = SimpleNamespace(status=403, reason="Forbidden")
         msg.channel.send.side_effect = discord.Forbidden(response, "Missing Permissions")
@@ -170,42 +167,39 @@ def test_unknown_opponent_id_is_not_accepted(runtime, opponent):
     assert manager.active("10") is None
 
 
-def test_dispatch_lifecycle_multiple_channels_and_restart(runtime, tmp_path):
+async def test_dispatch_lifecycle_multiple_channels_and_restart(runtime, tmp_path):
     manager, message, call = runtime
 
-    async def run():
-        first = message()
-        second = message(channel_id=11, author_id=2)
-        started = await call(first, "chess_start", bot_side="black")
-        assert "Tool chess_start:" in started
-        assert "NameError" not in started
-        assert "Board image posted" in started
-        assert first.channel.send.await_count == 1
-        assert manager.active("10").fen == chess.Board().fen()
-        assert "already active" in await call(first, "chess_start")
-        assert "depth must be an integer" in await call(second, "chess_start", depth="oops")
-        assert manager.active("11") is None
-        assert "Game started" in await call(second, "chess_start", bot_side="white")
-        assert "belongs to" in await call(message(author_id=3), "chess_move", move="e4")
-        assert "Error:" in await call(first, "chess_move", move="e5")
-        assert manager.active("10").fen == chess.Board().fen()
-        assert "Played move(s): e4" in await call(first, "chess_move", move="e4")
-        assert manager.active("10").history_san == ["e4"]
-        # Second channel remains independent and survives a manager reload.
-        assert manager.active("11").history_san == []
-        reloaded = chess_game.ChessManager(store_path=manager._store)
-        assert reloaded.active("10").history_san == ["e4"]
-        assert "FEN" in (await call(first, "chess_state")).upper()
-        assert "Game ended" in await call(first, "chess_resign")
-        assert manager.active("10") is None
-        assert manager.active("11") is not None
-
-    asyncio.run(run())
+    first = message()
+    second = message(channel_id=11, author_id=2)
+    started = await call(first, "chess_start", bot_side="black")
+    assert "Tool chess_start:" in started
+    assert "NameError" not in started
+    assert "Board image posted" in started
+    assert first.channel.send.await_count == 1
+    assert manager.active("10").fen == chess.Board().fen()
+    assert "already active" in await call(first, "chess_start")
+    assert "depth must be an integer" in await call(second, "chess_start", depth="oops")
+    assert manager.active("11") is None
+    assert "Game started" in await call(second, "chess_start", bot_side="white")
+    assert "belongs to" in await call(message(author_id=3), "chess_move", move="e4")
+    assert "Error:" in await call(first, "chess_move", move="e5")
+    assert manager.active("10").fen == chess.Board().fen()
+    assert "Played move(s): e4" in await call(first, "chess_move", move="e4")
+    assert manager.active("10").history_san == ["e4"]
+    # Second channel remains independent and survives a manager reload.
+    assert manager.active("11").history_san == []
+    reloaded = chess_game.ChessManager(store_path=manager._store)
+    assert reloaded.active("10").history_san == ["e4"]
+    assert "FEN" in (await call(first, "chess_state")).upper()
+    assert "Game ended" in await call(first, "chess_resign")
+    assert manager.active("10") is None
+    assert manager.active("11") is not None
 
 
 def test_missing_optional_dependency_disables_registration(runtime, monkeypatch):
     manager, message, call = runtime
-    monkeypatch.setattr("tooling.helpers.__CHESS_IMPORTED__", False)
+    monkeypatch.setattr("tooling.chess.__CHESS_IMPORTED__", False)
     assert setup(SimpleNamespace(config=None)) == []
     # The existing registered tool also fails usefully if availability changes.
     monkeypatch.setattr(impl, "__CHESS_IMPORTED__", False)
@@ -215,21 +209,18 @@ def test_missing_optional_dependency_disables_registration(runtime, monkeypatch)
     assert manager.active("10") is None
 
 
-def test_completed_game_can_be_restarted(runtime):
+async def test_completed_game_can_be_restarted(runtime):
     manager, message, call = runtime
 
-    async def run():
-        msg = message()
-        assert "Game started" in await call(msg, "chess_start", bot_side="black")
-        for san in ("f3", "e5", "g4", "Qh4#"):
-            result = await call(msg, "chess_move", move=san)
-            assert "Error" not in result
-        assert manager.active("10").is_over
-        assert "Game started" in await call(msg, "chess_start", bot_side="black")
-        assert not manager.active("10").is_over
-        assert manager.active("10").history_san == []
-
-    asyncio.run(run())
+    msg = message()
+    assert "Game started" in await call(msg, "chess_start", bot_side="black")
+    for san in ("f3", "e5", "g4", "Qh4#"):
+        result = await call(msg, "chess_move", move=san)
+        assert "Error" not in result
+    assert manager.active("10").is_over
+    assert "Game started" in await call(msg, "chess_start", bot_side="black")
+    assert not manager.active("10").is_over
+    assert manager.active("10").history_san == []
 
 
 def _stale_activity(seconds: float) -> str:

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from bot import MaxwellBot
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from maxwell_core.prompts.component import PromptComponent
 from maxwell_core.prompts.manager import PromptManager
 from plugins.maxwell_extras import style_freedom
@@ -180,7 +180,7 @@ def test_personality_derives_policy_urls_from_public_base():
 
 
 def test_personality_has_no_unfilled_identity_tokens():
-    from identity import IDENTITY_TOKENS
+    from maxwell.identity import IDENTITY_TOKENS
 
     out = MaxwellBot._get_personality(_bot(BOT_NAME="Testwell"))
     for token in IDENTITY_TOKENS:

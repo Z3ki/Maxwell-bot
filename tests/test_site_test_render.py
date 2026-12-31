@@ -15,7 +15,7 @@ import os
 
 import pytest
 
-import site_test
+from maxwell.sites import browser as site_test
 
 
 # --------------------------------------------------------------------------
@@ -185,11 +185,8 @@ def test_sweep_on_a_missing_root_is_a_noop(tmp_path, monkeypatch):
     assert site_test.sweep_browser_profiles() == 0
 
 
-def test_kill_proc_tolerates_a_dead_process():
-    async def run():
-        await site_test._kill_proc(None)
-
-    asyncio.run(run())
+async def test_kill_proc_tolerates_a_dead_process():
+    await site_test._kill_proc(None)
 
 
 # --------------------------------------------------------------------------

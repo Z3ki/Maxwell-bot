@@ -63,7 +63,7 @@ def room(monkeypatch, tmp_path):
         for name in ("send_message", "list_channels", "list_roles", "shell")
     }
     bot.tools["music_info"] = MusicInfoTool(bot, None)
-    monkeypatch.setattr("tool_schemas._PLUGIN_RESULT_TOOL_NAMES", {"music_info"})
+    monkeypatch.setattr("tooling.schemas._PLUGIN_RESULT_TOOL_NAMES", {"music_info"})
     # The live registry outranks the legacy name set, and an unrelated plugin
     # publication owner being collected can rewrite that set mid-test. Pin the
     # result contract in the canonical registry so the turn decision is stable.
@@ -389,7 +389,7 @@ def test_failures_and_late_changes(room, case, caplog):
     assert "private-provider-message" not in caplog.text and QUESTION not in caplog.text
 
 
-def test_budget_dedup_contention_and_cancellation(room, monkeypatch):
+async def test_budget_dedup_contention_and_cancellation(room, monkeypatch):
     monkeypatch.setenv("MAXWELL_TOOL_HINTS_HOURLY", "2")
     entered = asyncio.Event()
 
@@ -397,26 +397,23 @@ def test_budget_dedup_contention_and_cancellation(room, monkeypatch):
         entered.set()
         await asyncio.Event().wait()
 
-    async def run():
-        Luna.probability.side_effect = stalled
-        pending = asyncio.create_task(direct(room, request(room)))
-        await asyncio.wait_for(entered.wait(), timeout=2)
-        assert "music_info" not in names(await direct(room, request(room, mid=102)))
-        pending.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await pending
-        assert not room._tool_hints.busy
-        Luna.probability.side_effect = None
-        assert "music_info" not in names(await direct(room, request(room)))
-        assert "music_info" in names(await direct(room, request(room, mid=103)))
-        assert "music_info" not in names(await direct(room, request(room, mid=104)))
-        assert Luna.probability.await_count == 2
-        room._tool_hints.calls[0] -= 3601
-        assert "music_info" in names(await direct(room, request(room, mid=105)))
-        assert Luna.probability.await_count == 3
-        assert room.ai_provider.generate_response.await_count == 5
-
-    asyncio.run(run())
+    Luna.probability.side_effect = stalled
+    pending = asyncio.create_task(direct(room, request(room)))
+    await asyncio.wait_for(entered.wait(), timeout=2)
+    assert "music_info" not in names(await direct(room, request(room, mid=102)))
+    pending.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await pending
+    assert not room._tool_hints.busy
+    Luna.probability.side_effect = None
+    assert "music_info" not in names(await direct(room, request(room)))
+    assert "music_info" in names(await direct(room, request(room, mid=103)))
+    assert "music_info" not in names(await direct(room, request(room, mid=104)))
+    assert Luna.probability.await_count == 2
+    room._tool_hints.calls[0] -= 3601
+    assert "music_info" in names(await direct(room, request(room, mid=105)))
+    assert Luna.probability.await_count == 3
+    assert room.ai_provider.generate_response.await_count == 5
 
 
 def test_shadow_cancels_without_waiting_for_optional_result(room, monkeypatch):

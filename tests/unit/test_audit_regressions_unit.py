@@ -59,7 +59,7 @@ def _local_module(rel_path, name):
 
 def test_mismatched_skip_close_does_not_drop_the_rest_of_the_page():
     extract_page_text = _local_module(
-        "web_page_text.py", "audit_web_page_text"
+        "maxwell/web/page_text.py", "audit_web_page_text"
     ).extract_page_text
 
     html = "<body><nav><footer>x</nav><p>REAL</p></body>"
@@ -68,7 +68,7 @@ def test_mismatched_skip_close_does_not_drop_the_rest_of_the_page():
 
 def test_closed_skip_elements_still_remove_boilerplate():
     extract_page_text = _local_module(
-        "web_page_text.py", "audit_web_page_text"
+        "maxwell/web/page_text.py", "audit_web_page_text"
     ).extract_page_text
 
     html = "<body><nav>menu</nav><p>kept</p><script>var x=1;</script></body>"
@@ -166,7 +166,7 @@ def test_response_owners_are_pruned_with_their_request(tmp_path):
 # runtime_lifecycle: shard ids must stay inside shard_count
 # --------------------------------------------------------------------------
 def test_shard_ids_out_of_range_are_dropped(monkeypatch):
-    from runtime_lifecycle import shard_launch_kwargs
+    from maxwell.runtime_lifecycle import shard_launch_kwargs
 
     monkeypatch.setenv("SHARD_COUNT", "2")
     monkeypatch.setenv("SHARD_IDS", "0,2")
@@ -176,7 +176,7 @@ def test_shard_ids_out_of_range_are_dropped(monkeypatch):
 
 
 def test_shard_count_derived_from_ids_still_works(monkeypatch):
-    from runtime_lifecycle import shard_launch_kwargs
+    from maxwell.runtime_lifecycle import shard_launch_kwargs
 
     monkeypatch.delenv("SHARD_COUNT", raising=False)
     monkeypatch.setenv("SHARD_IDS", "0,1,2")
@@ -362,7 +362,10 @@ def test_negated_promise_is_not_treated_as_a_promise():
 # message_quota: premium is never below the configured free default
 # --------------------------------------------------------------------------
 def test_premium_allowance_is_never_below_the_configured_default():
-    from message_quota import PREMIUM_MESSAGE_LIMIT, resolved_message_limit
+    from maxwell.usage.message_quota import (
+        PREMIUM_MESSAGE_LIMIT,
+        resolved_message_limit,
+    )
 
     assert resolved_message_limit(150, None, "premium") == PREMIUM_MESSAGE_LIMIT
     # A default above the premium constant must not cap premium users lower.
@@ -389,7 +392,7 @@ def test_split_response_never_emits_an_empty_chunk():
 def test_empty_inbox_file_is_writable(tmp_path):
     import asyncio
 
-    from inbox import InboxStore
+    from maxwell.discord.inbox import InboxStore
 
     store = InboxStore(str(tmp_path))
     store.path.parent.mkdir(parents=True, exist_ok=True)
@@ -435,7 +438,7 @@ def test_cached_media_keeps_its_source_tag():
 # chess_game: the store honors the bot's DATA_DIR
 # --------------------------------------------------------------------------
 def test_chess_data_dir_honors_data_dir_env(monkeypatch, tmp_path):
-    import chess_game
+    from tooling import chess_game
 
     monkeypatch.delenv("MAXWELL_DATA_DIR", raising=False)
     monkeypatch.setenv("DATA_DIR", str(tmp_path))

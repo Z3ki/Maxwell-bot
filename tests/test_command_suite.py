@@ -429,44 +429,41 @@ def test_owner_scope_denies_a_guild_admin_and_revoked_owner(tmp_path):
     assert asyncio.run(owner_panel.authorized(owner)) is False
 
 
-def test_cancel_only_cancels_requester_task_in_matching_context():
-    async def scenario():
-        owner_task = asyncio.create_task(asyncio.sleep(60))
-        other_task = asyncio.create_task(asyncio.sleep(60))
-        responses = []
+async def test_cancel_only_cancels_requester_task_in_matching_context():
+    owner_task = asyncio.create_task(asyncio.sleep(60))
+    other_task = asyncio.create_task(asyncio.sleep(60))
+    responses = []
 
-        class Response:
-            def is_done(self):
-                return False
+    class Response:
+        def is_done(self):
+            return False
 
-            async def send_message(self, text, *, ephemeral=False, **kwargs):
-                responses.append((text, ephemeral))
+        async def send_message(self, text, *, ephemeral=False, **kwargs):
+            responses.append((text, ephemeral))
 
-        bot = SimpleNamespace(
-            _active_requests={"55": other_task},
-            _active_request_user={"55": "2"},
-        )
-        interaction = SimpleNamespace(
-            data={"name": "cancel"},
-            user=SimpleNamespace(id=1),
-            channel_id=55,
-            channel=SimpleNamespace(id=55),
-            guild=None,
-            response=Response(),
-        )
-        assert await command_suite._handle_cancel(bot, interaction)
-        assert not other_task.cancelled()
-        assert "no running" in responses[0][0]
+    bot = SimpleNamespace(
+        _active_requests={"55": other_task},
+        _active_request_user={"55": "2"},
+    )
+    interaction = SimpleNamespace(
+        data={"name": "cancel"},
+        user=SimpleNamespace(id=1),
+        channel_id=55,
+        channel=SimpleNamespace(id=55),
+        guild=None,
+        response=Response(),
+    )
+    assert await command_suite._handle_cancel(bot, interaction)
+    assert not other_task.cancelled()
+    assert "no running" in responses[0][0]
 
-        private_key = command_suite.ui.private_channel_key(interaction)
-        bot._active_requests[private_key] = owner_task
-        bot._active_request_user[private_key] = "1"
-        await command_suite._handle_cancel(bot, interaction)
-        assert owner_task.cancelling()
-        owner_task.cancel()
-        other_task.cancel()
-
-    asyncio.run(scenario())
+    private_key = command_suite.ui.private_channel_key(interaction)
+    bot._active_requests[private_key] = owner_task
+    bot._active_request_user[private_key] = "1"
+    await command_suite._handle_cancel(bot, interaction)
+    assert owner_task.cancelling()
+    owner_task.cancel()
+    other_task.cancel()
 
 
 def test_config_text_settings_open_a_bounded_modal(tmp_path):
@@ -708,104 +705,98 @@ def test_text_modal_rechecks_identity_and_context_before_saving(tmp_path):
     assert len(denied) == 2
 
 
-def test_config_acknowledges_slow_save_and_rejects_stale_control(tmp_path):
+async def test_config_acknowledges_slow_save_and_rejects_stale_control(tmp_path):
     import threading
 
-    async def run():
-        store = UserPreferenceStore(tmp_path / "prefs.json")
-        acknowledged = asyncio.Event()
-        started = threading.Event()
-        release = threading.Event()
-        edits, notices = [], []
+    store = UserPreferenceStore(tmp_path / "prefs.json")
+    acknowledged = asyncio.Event()
+    started = threading.Event()
+    release = threading.Event()
+    edits, notices = [], []
 
-        class Response:
-            def __init__(self):
-                self.done = False
+    class Response:
+        def __init__(self):
+            self.done = False
 
-            def is_done(self):
-                return self.done
+        def is_done(self):
+            return self.done
 
-            async def defer(self, **kwargs):
-                self.done = True
-                acknowledged.set()
+        async def defer(self, **kwargs):
+            self.done = True
+            acknowledged.set()
 
-        async def edit_original_response(**kwargs):
-            edits.append(kwargs)
+    async def edit_original_response(**kwargs):
+        edits.append(kwargs)
 
-        async def send(text, **kwargs):
-            notices.append(text)
+    async def send(text, **kwargs):
+        notices.append(text)
 
-        def click():
-            return SimpleNamespace(user=SimpleNamespace(id=100), response=Response(),
-                                   edit_original_response=edit_original_response,
-                                   followup=SimpleNamespace(send=send))
+    def click():
+        return SimpleNamespace(user=SimpleNamespace(id=100), response=Response(),
+                               edit_original_response=edit_original_response,
+                               followup=SimpleNamespace(send=send))
 
-        panel = command_suite._ConfigPanel(SimpleNamespace(), store, click())
-        panel.selected_key = "visibility"
-        panel._build()
-        old_control = next(item for item in panel.children if isinstance(item, command_suite._ConfigValueSelect))
-        old_control._values = ["private"]
-        original = store.set_default
+    panel = command_suite._ConfigPanel(SimpleNamespace(), store, click())
+    panel.selected_key = "visibility"
+    panel._build()
+    old_control = next(item for item in panel.children if isinstance(item, command_suite._ConfigValueSelect))
+    old_control._values = ["private"]
+    original = store.set_default
 
-        def slow_save(*args):
-            started.set()
-            assert release.wait(5)
-            original(*args)
+    def slow_save(*args):
+        started.set()
+        assert release.wait(5)
+        original(*args)
 
-        store.set_default = slow_save
-        task = asyncio.create_task(old_control.callback(click()))
-        try:
-            await asyncio.wait_for(acknowledged.wait(), 1)
-            # The event loop can keep serving interactions while disk I/O waits.
-            assert await asyncio.to_thread(started.wait, 1)
-            assert not task.done()
-        finally:
-            release.set()
-            await task
-        assert store.get(100)["defaults"]["visibility"] == "private"
-        assert "Private" in edits[-1]["embed"].description
-        panel.selected_key = "mode"
-        panel._build()
-        await old_control.callback(click())
-        assert store.get(100)["defaults"]["mode"] == "ask"
-        assert "control has changed" in notices[-1]
-
-    asyncio.run(run())
+    store.set_default = slow_save
+    task = asyncio.create_task(old_control.callback(click()))
+    try:
+        await asyncio.wait_for(acknowledged.wait(), 1)
+        # The event loop can keep serving interactions while disk I/O waits.
+        assert await asyncio.to_thread(started.wait, 1)
+        assert not task.done()
+    finally:
+        release.set()
+        await task
+    assert store.get(100)["defaults"]["visibility"] == "private"
+    assert "Private" in edits[-1]["embed"].description
+    panel.selected_key = "mode"
+    panel._build()
+    await old_control.callback(click())
+    assert store.get(100)["defaults"]["mode"] == "ask"
+    assert "control has changed" in notices[-1]
 
 
-def test_config_defers_before_loading_preferences(tmp_path):
-    async def run():
-        store = UserPreferenceStore(tmp_path / "prefs.json")
-        events = []
-        get = store.get
+async def test_config_defers_before_loading_preferences(tmp_path):
+    store = UserPreferenceStore(tmp_path / "prefs.json")
+    events = []
+    get = store.get
 
-        def read(uid):
-            assert events == ["ack"]
-            return get(uid)
+    def read(uid):
+        assert events == ["ack"]
+        return get(uid)
 
-        store.get = read
+    store.get = read
 
-        class Response:
-            done = False
+    class Response:
+        done = False
 
-            def is_done(self):
-                return self.done
+        def is_done(self):
+            return self.done
 
-            async def defer(self, **kwargs):
-                assert kwargs == {"ephemeral": True, "thinking": True}
-                self.done = True
-                events.append("ack")
+        async def defer(self, **kwargs):
+            assert kwargs == {"ephemeral": True, "thinking": True}
+            self.done = True
+            events.append("ack")
 
-        async def edit_original_response(**kwargs):
-            assert kwargs["embed"].title == "Your personal settings"
-            events.append("render")
+    async def edit_original_response(**kwargs):
+        assert kwargs["embed"].title == "Your personal settings"
+        events.append("render")
 
-        interaction = SimpleNamespace(data={"name": "config"}, user=SimpleNamespace(id=100),
-                                      response=Response(), edit_original_response=edit_original_response)
-        assert await command_suite._handle_config(SimpleNamespace(_user_preferences=store), interaction)
-        assert events == ["ack", "render"]
-
-    asyncio.run(run())
+    interaction = SimpleNamespace(data={"name": "config"}, user=SimpleNamespace(id=100),
+                                  response=Response(), edit_original_response=edit_original_response)
+    assert await command_suite._handle_config(SimpleNamespace(_user_preferences=store), interaction)
+    assert events == ["ack", "render"]
 
 
 def test_large_context_can_be_saved_and_reused_by_app_commands(tmp_path, monkeypatch):

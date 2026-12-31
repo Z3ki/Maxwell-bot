@@ -5,8 +5,8 @@ import logging
 import re
 from collections.abc import Iterator
 
-from control_defaults import KNOWN_TOOLS
-from response_guard import break_echo_loop, scrub_repetitions
+from maxwell.control_defaults import KNOWN_TOOLS
+from maxwell.discord.response_guard import break_echo_loop, scrub_repetitions
 
 logger = logging.getLogger(__name__)
 

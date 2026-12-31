@@ -120,7 +120,7 @@ def check_required_settings(cfg) -> None:
     else:
         line("bad", "model endpoint incomplete", "set AI_BASE_URL and AI_MODEL")
         problems.append("set AI_BASE_URL and AI_MODEL in .env")
-    from identity import identity_values
+    from maxwell.identity import identity_values
 
     ident = identity_values(cfg)
     line("ok", "BOT_NAME", ident["bot_name"])

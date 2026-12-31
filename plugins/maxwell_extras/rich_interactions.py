@@ -27,7 +27,7 @@ from typing import Any
 import discord
 
 from plugin_manager import PluginContext
-from user_install import UserInstallMessageAdapter
+from maxwell.discord.user_install import UserInstallMessageAdapter
 
 _PREFIX = "maxwell:rich:"
 _MAX_ACTIONS = 1500
@@ -95,7 +95,7 @@ class RichInteractionStore:
             return self._add_locked(row)
 
     def _add_locked(self, row):
-        from privacy import owned_write_allowed, request_started_at
+        from maxwell.privacy import owned_write_allowed, request_started_at
         uid = str(row.get("owner_id") or "")
         if uid and not owned_write_allowed(self.path.parent.parent.parent, uid, request_started_at()):
             raise ValueError("Request predates a privacy deletion; submit a new request")

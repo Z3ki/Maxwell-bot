@@ -10,56 +10,53 @@ from aiohttp import web
 from api.state import _sanitize_control
 from bot import MaxwellBot
 from config import Config
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from message_pipeline import ReplyQueue
 from providers import OpenAICompatibleProvider
 
 
 @pytest.mark.parametrize("count", [100, 1000])
-def test_independent_channels_all_reach_inference_before_any_call_finishes(count):
-    async def scenario():
-        bot = object.__new__(MaxwellBot)
-        bot._ai_call_kind = {}
-        queue = ReplyQueue()
-        all_started, release = asyncio.Event(), asyncio.Event()
-        started = 0
+async def test_independent_channels_all_reach_inference_before_any_call_finishes(count):
+    bot = object.__new__(MaxwellBot)
+    bot._ai_call_kind = {}
+    queue = ReplyQueue()
+    all_started, release = asyncio.Event(), asyncio.Event()
+    started = 0
 
-        async def handler(message, _content):
-            nonlocal started
-            await bot._acquire_ai_slot(1, priority="user", key=str(message.channel.id))
-            try:
-                started += 1
-                if started == count:
-                    all_started.set()
-                await release.wait()
-            finally:
-                await bot._release_ai_slot()
-
-        queue.bind(handler)
+    async def handler(message, _content):
+        nonlocal started
+        await bot._acquire_ai_slot(1, priority="user", key=str(message.channel.id))
         try:
-            for index in range(count):
-                message = SimpleNamespace(
-                    id=index + 1,
-                    channel=SimpleNamespace(id=index + 1),
-                    guild=SimpleNamespace(id=index + 1),
-                )
-                assert queue.submit(index + 1, message, "question", directed=True) == "started"
-            await asyncio.wait_for(all_started.wait(), timeout=5)
-            assert queue.outstanding == count and not queue.full
-            assert queue.stats()["queued"] == 0
-            assert bot.ai_slot_stats()["active"] == count
-            assert bot.ai_slot_stats()["waiting"] == 0
-            # Cancelling one conversation must not cancel or stall the others.
-            assert queue.cancel_channel("1")
-            await queue._channels["1"].pump
-            assert bot.ai_slot_stats()["active"] == count - 1
+            started += 1
+            if started == count:
+                all_started.set()
+            await release.wait()
         finally:
-            release.set()
-            await queue.close()
-        assert queue.outstanding == 0
-        assert bot.ai_slot_stats()["active"] == 0
+            await bot._release_ai_slot()
 
-    asyncio.run(scenario())
+    queue.bind(handler)
+    try:
+        for index in range(count):
+            message = SimpleNamespace(
+                id=index + 1,
+                channel=SimpleNamespace(id=index + 1),
+                guild=SimpleNamespace(id=index + 1),
+            )
+            assert queue.submit(index + 1, message, "question", directed=True) == "started"
+        await asyncio.wait_for(all_started.wait(), timeout=5)
+        assert queue.outstanding == count and not queue.full
+        assert queue.stats()["queued"] == 0
+        assert bot.ai_slot_stats()["active"] == count
+        assert bot.ai_slot_stats()["waiting"] == 0
+        # Cancelling one conversation must not cancel or stall the others.
+        assert queue.cancel_channel("1")
+        await queue._channels["1"].pump
+        assert bot.ai_slot_stats()["active"] == count - 1
+    finally:
+        release.set()
+        await queue.close()
+    assert queue.outstanding == 0
+    assert bot.ai_slot_stats()["active"] == 0
 
 
 def test_primary_and_fallback_clients_do_not_queue_connections_to_same_host():
@@ -131,30 +128,27 @@ def test_saved_controls_cannot_restore_the_legacy_inference_pool(tmp_path):
     assert bot.ai_slot_stats()["capacity"] == 0
 
 
-def test_one_channel_accepts_a_large_burst_and_delivers_in_order():
-    async def scenario():
-        queue = ReplyQueue()
-        release, first_started = asyncio.Event(), asyncio.Event()
-        delivered = []
+async def test_one_channel_accepts_a_large_burst_and_delivers_in_order():
+    queue = ReplyQueue()
+    release, first_started = asyncio.Event(), asyncio.Event()
+    delivered = []
 
-        async def handler(message, _content):
-            first_started.set()
-            await release.wait()
-            delivered.append(message.id)
+    async def handler(message, _content):
+        first_started.set()
+        await release.wait()
+        delivered.append(message.id)
 
-        queue.bind(handler)
-        try:
-            for index in range(100):
-                result = queue.submit("channel", SimpleNamespace(id=index + 1), "question", directed=True)
-                assert result in {"started", "queued"}
-            await asyncio.wait_for(first_started.wait(), 5)
-            assert queue.outstanding == 100
-            assert queue.depth("channel") == 99
-            release.set()
-            await asyncio.wait_for(queue._channels["channel"].pump, 5)
-            assert delivered == list(range(1, 101))
-            assert queue.outstanding == 0
-        finally:
-            await queue.close()
-
-    asyncio.run(scenario())
+    queue.bind(handler)
+    try:
+        for index in range(100):
+            result = queue.submit("channel", SimpleNamespace(id=index + 1), "question", directed=True)
+            assert result in {"started", "queued"}
+        await asyncio.wait_for(first_started.wait(), 5)
+        assert queue.outstanding == 100
+        assert queue.depth("channel") == 99
+        release.set()
+        await asyncio.wait_for(queue._channels["channel"].pump, 5)
+        assert delivered == list(range(1, 101))
+        assert queue.outstanding == 0
+    finally:
+        await queue.close()

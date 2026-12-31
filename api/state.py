@@ -28,7 +28,7 @@ from api.storage import (
 )
 
 try:
-    from control_defaults import (  # noqa: E402
+    from maxwell.control_defaults import (  # noqa: E402
         DEAD_CONTROL_KEYS,
         DEFAULT_CONTROL,
         GUILD_CAPABILITIES,

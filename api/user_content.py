@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from site_backend import RateLimiter
+from maxwell.sites.backend import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def plan_lookup_for(root: Path):
 
     def lookup(uid: str) -> str:
         nonlocal ledger
-        from message_quota import MessageQuota
+        from maxwell.usage.message_quota import MessageQuota
 
         if ledger is None:
             ledger = MessageQuota(root / "message_quota.sqlite3")

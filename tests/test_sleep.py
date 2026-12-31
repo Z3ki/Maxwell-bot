@@ -275,67 +275,55 @@ def _gate_bot():
     return bot
 
 
-def test_sleep_gate_posts_in_channel_not_dm():
-    async def scenario():
-        bot = _gate_bot()
-        await bot.set_sleep(10)
-        msg = FakeMessage()
-        proceed = await bot._check_sleep_gate(msg)
-        assert proceed is False
-        assert len(msg.channel.sent) == 1
-        assert "sleeping" in msg.channel.sent[0]
-        assert "back in" in msg.channel.sent[0]
-        msg.author.create_dm.assert_not_called()
-        msg.author.dm_channel.send.assert_not_called()
-        proceed2 = await bot._check_sleep_gate(msg)
-        assert proceed2 is False
-        assert len(msg.channel.sent) == 1
-
-    asyncio.run(scenario())
+async def test_sleep_gate_posts_in_channel_not_dm():
+    bot = _gate_bot()
+    await bot.set_sleep(10)
+    msg = FakeMessage()
+    proceed = await bot._check_sleep_gate(msg)
+    assert proceed is False
+    assert len(msg.channel.sent) == 1
+    assert "sleeping" in msg.channel.sent[0]
+    assert "back in" in msg.channel.sent[0]
+    msg.author.create_dm.assert_not_called()
+    msg.author.dm_channel.send.assert_not_called()
+    proceed2 = await bot._check_sleep_gate(msg)
+    assert proceed2 is False
+    assert len(msg.channel.sent) == 1
 
 
-def test_sleep_gate_is_silent_for_lines_nobody_sent_him():
+async def test_sleep_gate_is_silent_for_lines_nobody_sent_him():
     """Typing in a room he was in is not a ping — he stays asleep, and quiet.
 
     An ordinary line in a room he was in is not a ping, so it must not
     reach the gate and get answered with "max is sleeping".
     """
 
-    async def scenario():
-        bot = _gate_bot()
-        await bot.set_sleep(10)
-        ambient = FakeMessage()
-        ambient.mentions = []
-        assert await bot._check_sleep_gate(ambient) is False
-        assert ambient.channel.sent == []
-        # And a real ping still gets the one notice.
-        ping = FakeMessage()
-        assert await bot._check_sleep_gate(ping) is False
-        assert len(ping.channel.sent) == 1
-
-    asyncio.run(scenario())
+    bot = _gate_bot()
+    await bot.set_sleep(10)
+    ambient = FakeMessage()
+    ambient.mentions = []
+    assert await bot._check_sleep_gate(ambient) is False
+    assert ambient.channel.sent == []
+    # And a real ping still gets the one notice.
+    ping = FakeMessage()
+    assert await bot._check_sleep_gate(ping) is False
+    assert len(ping.channel.sent) == 1
 
 
-def test_sleep_gate_allows_when_awake():
-    async def scenario():
-        bot = _gate_bot()
-        msg = FakeMessage()
-        assert await bot._check_sleep_gate(msg) is True
-        assert msg.channel.sent == []
-
-    asyncio.run(scenario())
+async def test_sleep_gate_allows_when_awake():
+    bot = _gate_bot()
+    msg = FakeMessage()
+    assert await bot._check_sleep_gate(msg) is True
+    assert msg.channel.sent == []
 
 
-def test_sleep_gate_disabled_by_control_flag():
-    async def scenario():
-        bot = _gate_bot()
-        await bot.set_sleep(10)
-        bot._control["enable_sleep"] = False
-        msg = FakeMessage()
-        assert await bot._check_sleep_gate(msg) is True
-        assert msg.channel.sent == []
-
-    asyncio.run(scenario())
+async def test_sleep_gate_disabled_by_control_flag():
+    bot = _gate_bot()
+    await bot.set_sleep(10)
+    bot._control["enable_sleep"] = False
+    msg = FakeMessage()
+    assert await bot._check_sleep_gate(msg) is True
+    assert msg.channel.sent == []
 
 
 def _presence_bot():
@@ -371,70 +359,58 @@ def _last_status(bot):
     return bot._push_presence.await_args.kwargs["status"]
 
 
-def test_sleep_sets_idle_and_clear_restores_status():
-    async def scenario():
-        bot = _presence_bot()
-        try:
-            assert await bot.set_sleep(10) == "sleeping for 10m"
-            assert bot._current_status is discord.Status.online
-            assert _last_status(bot) is discord.Status.idle
-            assert await bot.clear_sleep() == "sleep cleared, awake now"
-            assert _last_status(bot) is discord.Status.online
-        finally:
-            bot._cancel_sleep_wake()
-
-    asyncio.run(scenario())
+async def test_sleep_sets_idle_and_clear_restores_status():
+    bot = _presence_bot()
+    try:
+        assert await bot.set_sleep(10) == "sleeping for 10m"
+        assert bot._current_status is discord.Status.online
+        assert _last_status(bot) is discord.Status.idle
+        assert await bot.clear_sleep() == "sleep cleared, awake now"
+        assert _last_status(bot) is discord.Status.online
+    finally:
+        bot._cancel_sleep_wake()
 
 
-def test_sleep_restores_pre_sleep_idle():
-    async def scenario():
-        bot = _presence_bot()
-        bot._current_status = discord.Status.idle
-        try:
-            await bot.set_sleep(5)
-            assert _last_status(bot) is discord.Status.idle
-            await bot.clear_sleep()
-            assert _last_status(bot) is discord.Status.idle
-        finally:
-            bot._cancel_sleep_wake()
-
-    asyncio.run(scenario())
+async def test_sleep_restores_pre_sleep_idle():
+    bot = _presence_bot()
+    bot._current_status = discord.Status.idle
+    try:
+        await bot.set_sleep(5)
+        assert _last_status(bot) is discord.Status.idle
+        await bot.clear_sleep()
+        assert _last_status(bot) is discord.Status.idle
+    finally:
+        bot._cancel_sleep_wake()
 
 
-def test_sleep_idle_wins_but_keeps_presence_change_for_restore():
-    async def scenario():
-        bot = _presence_bot()
-        try:
-            await bot.set_sleep(10)
-            bot._push_presence.reset_mock()
-            await bot.change_presence(status=discord.Status.dnd)
-            assert bot._current_status is discord.Status.dnd
-            assert _last_status(bot) is discord.Status.idle
-            await bot.clear_sleep()
-            assert _last_status(bot) is discord.Status.dnd
-        finally:
-            bot._cancel_sleep_wake()
-
-    asyncio.run(scenario())
+async def test_sleep_idle_wins_but_keeps_presence_change_for_restore():
+    bot = _presence_bot()
+    try:
+        await bot.set_sleep(10)
+        bot._push_presence.reset_mock()
+        await bot.change_presence(status=discord.Status.dnd)
+        assert bot._current_status is discord.Status.dnd
+        assert _last_status(bot) is discord.Status.idle
+        await bot.clear_sleep()
+        assert _last_status(bot) is discord.Status.dnd
+    finally:
+        bot._cancel_sleep_wake()
 
 
-def test_sleep_expiry_restores_presence():
-    async def scenario():
-        bot = _presence_bot()
-        try:
-            await bot.set_sleep(10)
-            bot._sleep_until = asyncio.get_running_loop().time() - 1
-            sleeping, _ = bot._is_sleeping()
-            assert sleeping is False
-            await asyncio.sleep(0)
-            assert _last_status(bot) is discord.Status.online
-        finally:
-            bot._cancel_sleep_wake()
-
-    asyncio.run(scenario())
+async def test_sleep_expiry_restores_presence():
+    bot = _presence_bot()
+    try:
+        await bot.set_sleep(10)
+        bot._sleep_until = asyncio.get_running_loop().time() - 1
+        sleeping, _ = bot._is_sleeping()
+        assert sleeping is False
+        await asyncio.sleep(0)
+        assert _last_status(bot) is discord.Status.online
+    finally:
+        bot._cancel_sleep_wake()
 
 
-def test_sleep_gate_notifies_right_after_boot():
+async def test_sleep_gate_notifies_right_after_boot():
     """``loop.time()`` is monotonic and starts near zero at boot.
 
     The dedup map used ``0.0`` as its "never notified" default, so on a host
@@ -443,25 +419,22 @@ def test_sleep_gate_notifies_right_after_boot():
     systemd/Docker at boot hit this on every restart.
     """
 
-    async def scenario():
-        bot = _gate_bot()
-        loop = asyncio.get_running_loop()
-        real_time = loop.time
-        base = real_time()
-        # Pretend the process is 12 seconds past boot.
-        loop.time = lambda: real_time() - base + 12.0
-        try:
-            await bot.set_sleep(10)
-            msg = FakeMessage()
-            proceed = await bot._check_sleep_gate(msg)
-            assert proceed is False
-            assert len(msg.channel.sent) == 1
-            assert "sleeping" in msg.channel.sent[0]
-            # Second ping inside the window stays deduped.
-            proceed2 = await bot._check_sleep_gate(msg)
-            assert proceed2 is False
-            assert len(msg.channel.sent) == 1
-        finally:
-            loop.time = real_time
-
-    asyncio.run(scenario())
+    bot = _gate_bot()
+    loop = asyncio.get_running_loop()
+    real_time = loop.time
+    base = real_time()
+    # Pretend the process is 12 seconds past boot.
+    loop.time = lambda: real_time() - base + 12.0
+    try:
+        await bot.set_sleep(10)
+        msg = FakeMessage()
+        proceed = await bot._check_sleep_gate(msg)
+        assert proceed is False
+        assert len(msg.channel.sent) == 1
+        assert "sleeping" in msg.channel.sent[0]
+        # Second ping inside the window stays deduped.
+        proceed2 = await bot._check_sleep_gate(msg)
+        assert proceed2 is False
+        assert len(msg.channel.sent) == 1
+    finally:
+        loop.time = real_time

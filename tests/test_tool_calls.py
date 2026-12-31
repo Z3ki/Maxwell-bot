@@ -14,8 +14,8 @@ import json
 from types import SimpleNamespace
 
 from bot import MaxwellBot, strip_tool_payload_leaks
-from tool_registry import extract_reasoning, _sanitize_reasoning, record_reasoning
-from tool_schemas import (
+from tooling.reasoning import extract_reasoning, _sanitize_reasoning, record_reasoning
+from tooling.schemas import (
     REASONING_PARAM,
     build_openai_tools,
     elide_tool_calls_for_history,
@@ -249,7 +249,7 @@ def test_native_json_value_schemas_scope_items_to_array_branches():
     import jsonschema
 
     from maxwell_core.tools.spec import ToolSpec
-    from tool_schemas import TOOL_PARAMETERS
+    from tooling.schemas import TOOL_PARAMETERS
 
     original = copy.deepcopy(TOOL_PARAMETERS)
     native = build_openai_tools({name: _FakeTool() for name in TOOL_PARAMETERS})

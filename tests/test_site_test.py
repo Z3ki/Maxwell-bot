@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import site_test
+from maxwell.sites import browser as site_test
 from bot_tools import CreateSiteTool, SiteTestTool
 
 
@@ -156,7 +156,7 @@ def test_backend_logs_are_only_visible_to_owner_or_admin(
     bot, monkeypatch, requester, admin, can_read_logs,
 ):
     from unittest.mock import AsyncMock
-    import site_server
+    from maxwell.sites import server as site_server
 
     run(CreateSiteTool(bot).execute(_msg(uid=1), name="mine", title="Mine", body=PAGE))
     bot._sites["mine"]["server"] = True

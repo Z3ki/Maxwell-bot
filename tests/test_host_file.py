@@ -105,7 +105,7 @@ def test_host_from_url(tmp_path, monkeypatch):
         assert url == "https://ex.com/page/index.html"
         return url, "text/html; charset=utf-8", PAGE.encode("utf-8")
 
-    monkeypatch.setattr("bot_tools._fetch_public_url", fake_fetch)
+    monkeypatch.setattr("plugins.sites.impl._fetch_public_url", fake_fetch)
     out = run(
         HostFileTool(bot).execute(_msg(), url="https://ex.com/page/index.html", name="curled")
     )
@@ -142,7 +142,7 @@ def test_create_site_from_url(tmp_path, monkeypatch):
     async def fake_fetch(url, *, max_bytes, timeout=30.0):
         return url, "text/html", PAGE.encode("utf-8")
 
-    monkeypatch.setattr("bot_tools._fetch_public_url", fake_fetch)
+    monkeypatch.setattr("plugins.sites.impl._fetch_public_url", fake_fetch)
     out = run(
         CreateSiteTool(bot).execute(
             _msg(), name="fromurl", url="https://ex.com/index.html"
@@ -158,7 +158,7 @@ def test_create_site_url_rejects_non_html(tmp_path, monkeypatch):
     async def fake_fetch(url, *, max_bytes, timeout=30.0):
         return url, "application/pdf", b"%PDF-1.4"
 
-    monkeypatch.setattr("bot_tools._fetch_public_url", fake_fetch)
+    monkeypatch.setattr("plugins.sites.impl._fetch_public_url", fake_fetch)
     out = run(
         CreateSiteTool(bot).execute(
             _msg(), name="pdf", title="pdf", url="https://ex.com/doc.pdf"

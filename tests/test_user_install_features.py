@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+from maxwell.discord.user_install import UserInstallSession
 from plugins.maxwell_extras import user_install_features as mod
 
 
@@ -163,22 +164,9 @@ def test_modern_session_send_preserves_embed_view_and_multiple_files():
             sent_payloads.append(payload)
             return SimpleNamespace(id=1, content=payload.get("content"), edit=lambda **_kwargs: None)
 
-    class Session:
-        def __init__(self):
-            self.interaction = SimpleNamespace(followup=Followup())
-            self._sent = 0
-            self._last = None
-
-        async def ensure_deferred(self):
-            return None
-
-        async def _edit_last(self, text, file=None):
-            raise AssertionError("cap path should not run")
-
     async def run():
-        session = Session()
-        result = await mod._modern_session_send(
-            session,
+        session = UserInstallSession(SimpleNamespace(followup=Followup()))
+        result = await session._send_impl(
             "hello",
             files=["a", "b"],
             embed="embed",
@@ -268,7 +256,7 @@ def test_large_saved_context_fetches_all_selected_messages(tmp_path, monkeypatch
 
 
 def test_ask_maxwell_starts_selected_message_without_a_form(tmp_path, monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     from test_user_install import _interaction as transport_interaction
 
@@ -305,7 +293,7 @@ def test_ask_maxwell_starts_selected_message_without_a_form(tmp_path, monkeypatc
 
 
 def test_rewrite_modal_preserves_request_options_and_prevents_duplicate_submission(tmp_path, monkeypatch):
-    import user_install as ui
+    from maxwell.discord import user_install as ui
     from plugins.maxwell_extras.user_preferences import UserPreferenceStore
     from test_user_install import _interaction as transport_interaction
 

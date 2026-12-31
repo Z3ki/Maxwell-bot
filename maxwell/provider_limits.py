@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 
 LIVE_TURN_TIMEOUT_DEFAULT_SECONDS = DEFAULT_CONTROL["live_turn_timeout_seconds"]
 

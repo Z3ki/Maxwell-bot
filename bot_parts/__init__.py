@@ -1,8 +1,4 @@
-"""MaxwellBot split into single-responsibility mixins.
-
-bot.py composes them back into one class; method order and
-bodies are unchanged.
-"""
+"""Mixins that compose MaxwellBot in the main entry point."""
 
 from bot_parts.core import CoreMixin
 from bot_parts.typing_presence import TypingPresenceMixin
@@ -26,24 +22,9 @@ from bot_parts.tool_calls import ToolCallsMixin
 from bot_parts.prompting import PromptingMixin
 
 __all__ = [
-    "CoreMixin",
-    "TypingPresenceMixin",
-    "AIMixin",
-    "MemoryMixin",
-    "RequestPipelineMixin",
-    "AddressingMixin",
-    "ReactionsMixin",
-    "GatewayEventsMixin",
-    "RecoveryMixin",
-    "GuildEventsMixin",
-    "MessageUpdatesMixin",
-    "MessagesMixin",
-    "SleepMixin",
-    "SettingsMixin",
-    "SitesMixin",
-    "SendingMixin",
-    "MediaMixin",
-    "MediaContextMixin",
-    "ToolCallsMixin",
-    "PromptingMixin",
+    "CoreMixin", "TypingPresenceMixin", "AIMixin", "MemoryMixin",
+    "RequestPipelineMixin", "AddressingMixin", "ReactionsMixin", "GatewayEventsMixin",
+    "RecoveryMixin", "GuildEventsMixin", "MessageUpdatesMixin", "MessagesMixin",
+    "SleepMixin", "SettingsMixin", "SitesMixin", "SendingMixin",
+    "MediaMixin", "MediaContextMixin", "ToolCallsMixin", "PromptingMixin",
 ]

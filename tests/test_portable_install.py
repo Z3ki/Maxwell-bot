@@ -221,19 +221,16 @@ def test_api_bad_numeric_settings_do_not_crash_or_disable_limits(tmp_path):
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "", "bad"])
-def test_invalid_environment_concurrency_does_not_hang_or_crash(monkeypatch, value):
+async def test_invalid_environment_concurrency_does_not_hang_or_crash(monkeypatch, value):
     monkeypatch.setenv("MAXWELL_CONCURRENCY_PROVIDER", value)
 
-    async def run():
-        gates = ToolConcurrency()
-        assert (
-            await asyncio.wait_for(
-                gates.run("provider", asyncio.sleep(0, result=42), timeout=0.1), 1
-            )
-            == 42
+    gates = ToolConcurrency()
+    assert (
+        await asyncio.wait_for(
+            gates.run("provider", asyncio.sleep(0, result=42), timeout=0.1), 1
         )
-
-    asyncio.run(run())
+        == 42
+    )
 
 
 @pytest.mark.parametrize("value", [0, -1])

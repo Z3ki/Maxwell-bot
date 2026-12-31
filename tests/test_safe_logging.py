@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from diagnostics_safety import SafeLogFormatter, log_context, redact_diagnostics
+from maxwell.diagnostics_safety import SafeLogFormatter, log_context, redact_diagnostics
 
 
 def _record(level, message, **extra):

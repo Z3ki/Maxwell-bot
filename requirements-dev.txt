@@ -1,5 +1,6 @@
 # Dev/test dependencies
 pytest>=9.1.1
+pytest-asyncio>=1.2,<2
 pytest-cov>=7.1.0,<8
 ruff>=0.17.1,<0.18
 # CI quality gates: type check, dependency audit, static security scan.

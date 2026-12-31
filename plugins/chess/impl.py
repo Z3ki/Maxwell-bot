@@ -1,28 +1,26 @@
-"""Tool implementations for the chess plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the chess plugin."""
 from __future__ import annotations
 
-from tooling import helpers as _helpers
-from tooling.helpers import __CHESS_IMPORTED__
-from tools import Tool
+import logging
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+from discord import Message
+
+from tooling.chess import (
+    _CHESS_MAX_MISSES, __CHESS_IMPORTED__, _chess, _chess_bot_name,
+    _chess_choose_bot_move, _chess_clear_misses, _chess_color_name, _chess_game_result,
+    _chess_get_manager, _chess_is_bot_resign, _chess_miss_count, _chess_note_miss,
+    _chess_post_board, _chess_record, _chess_render_safe as _chess_render_safe,
+    _chess_resolve_player, _chess_state_text,
+)
+from tools import ResultTool, Tool
+
+logger = logging.getLogger(__name__)
+
 
 class ChessStartTool(Tool):
     """Start a new chess game in this channel against a chosen player."""
     tool_name = 'chess_start'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
@@ -144,8 +142,6 @@ class ChessMoveTool(Tool):
     """Play a chess move: the player's move or this bot's own move."""
     tool_name = 'chess_move'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
@@ -292,20 +288,15 @@ class ChessMoveTool(Tool):
             )
         return result + tail
 
-class ChessStateTool(Tool):
+class ChessStateTool(ResultTool):
     """Show the current chess board, FEN, and legal moves (no board change)."""
     tool_name = 'chess_state'
-    returns_result = True
-    ends_turn = False
-
-
-    def get_description(self):
-        return (
-            "Get the current chess position (FEN, legal moves, last move, "
-            "whose move it is) for the active game in this channel. Does NOT "
-            "change the board or post an image; use it to re-sync when you lose "
-            "track of the position. Only the chosen opponent may call it."
-        )
+    description = (
+        "Get the current chess position (FEN, legal moves, last move, whose move it "
+        "is) for the active game in this channel. Does NOT change the board or post an "
+        "image; use it to re-sync when you lose track of the position. Only the chosen "
+        "opponent may call it."
+    )
 
     async def execute(self, message: Message, **kwargs) -> str:
         if not __CHESS_IMPORTED__:
@@ -327,8 +318,6 @@ class ChessResignTool(Tool):
     """End the current chess game."""
     tool_name = 'chess_resign'
     returns_result = True
-    ends_turn = False
-
 
     def get_description(self):
         name = _chess_bot_name(self.bot)
@@ -382,7 +371,7 @@ async def cancel_idle_games(bot) -> None:
     turn) frees its channel slot even when nobody touches chess tools
     again. Games live across restarts; this is what ends them.
     """
-    from chess_game import IDLE_TIMEOUT_SECONDS
+    from tooling.chess_game import IDLE_TIMEOUT_SECONDS
 
     manager = _chess_get_manager()
     if manager is None:

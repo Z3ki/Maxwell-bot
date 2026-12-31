@@ -1,6 +1,6 @@
 """Per-channel state dicts evict their oldest keys past their cap."""
 
-from bot_common import BoundedStateDict, _PER_CHANNEL_STATE_CAPS
+from bot_parts.common import BoundedStateDict, _PER_CHANNEL_STATE_CAPS
 
 
 def test_bounded_state_dict_evicts_oldest_past_cap():

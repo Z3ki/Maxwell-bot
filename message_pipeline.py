@@ -49,7 +49,7 @@ from functools import partial
 from typing import Any
 
 from concurrency_safety import cancel_once
-from request_phase import (
+from maxwell_core.request_phase import (
     PENDING_STATUSES,
     TERMINAL_STATUSES,
     can_begin,

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 import api.api_server as api
-import site_backend
+from maxwell.sites import backend as site_backend
 from api.auth import _needs_auth
 
 

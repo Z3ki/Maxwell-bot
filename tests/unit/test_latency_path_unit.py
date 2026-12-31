@@ -4,14 +4,13 @@ a bounded transcript window, and a journal that fsyncs only the checkpoint.
 
 from __future__ import annotations
 
-import asyncio
 import sqlite3
 from types import SimpleNamespace
 
 import pytest
 
-from context_hydration import requester_can_read_history
-from conversation_memory import ConversationMemoryManager, aligned_history_keep
+from maxwell.discord.context_hydration import requester_can_read_history
+from maxwell.conversation_memory import ConversationMemoryManager, aligned_history_keep
 from maxwell_core.memory.scope import MemoryRequester
 from message_pipeline import RequestJournal
 
@@ -77,81 +76,78 @@ def test_wrapped_interaction_adapters_still_use_interaction_permissions():
     assert requester_can_read_history(message) is True
 
 
-def test_prompt_history_keeps_a_stable_oldest_row_and_pins(tmp_path):
-    async def scenario():
-        memory = ConversationMemoryManager(str(tmp_path), max_messages=200)
-        memory.preferences.set_default("100", "tracking", "on")
-        memory.tracks_message_content = lambda _uid, _started=None: True
-        requester = MemoryRequester("100", "c1", "g1", is_admin=True)
-        try:
+async def test_prompt_history_keeps_a_stable_oldest_row_and_pins(tmp_path):
+    memory = ConversationMemoryManager(str(tmp_path), max_messages=200)
+    memory.preferences.set_default("100", "tracking", "on")
+    memory.tracks_message_content = lambda _uid, _started=None: True
+    requester = MemoryRequester("100", "c1", "g1", is_admin=True)
+    try:
+        await memory.add_to_channel_memory(
+            "c1",
+            {
+                "message_id": "tool-old",
+                "guild_id": "g1",
+                "author_id": "100",
+                "content": "Called web_search",
+                "is_tool": True,
+                "timestamp": "2026-10-11T00:00:00+00:00",
+            },
+        )
+        for i in range(55):
             await memory.add_to_channel_memory(
                 "c1",
                 {
-                    "message_id": "tool-old",
+                    "message_id": f"m{i:03d}",
                     "guild_id": "g1",
                     "author_id": "100",
-                    "content": "Called web_search",
-                    "is_tool": True,
-                    "timestamp": "2026-10-11T00:00:00+00:00",
+                    "content": f"line {i}",
+                    "timestamp": f"2026-10-12T00:00:{i:02d}+00:00",
                 },
             )
-            for i in range(55):
-                await memory.add_to_channel_memory(
-                    "c1",
-                    {
-                        "message_id": f"m{i:03d}",
-                        "guild_id": "g1",
-                        "author_id": "100",
-                        "content": f"line {i}",
-                        "timestamp": f"2026-10-12T00:00:{i:02d}+00:00",
-                    },
-                )
-            first = await memory.get_prompt_history(
-                "c1",
-                requester=requester,
-                chat_limit=50,
-                tool_limit=8,
-                block=10,
-                pin_ids=("m000",),
-            )
-            chats = [row["message_id"] for row in first if not row.get("is_tool")]
-            tools = [row["message_id"] for row in first if row.get("is_tool")]
-            assert chats[0] == "m000"  # pin outside the window
-            assert "m010" in chats
-            assert chats[-1] == "m054"
-            assert "m009" not in chats
-            assert tools == ["tool-old"]
-            await memory.add_to_channel_memory(
-                "c1",
-                {
-                    "message_id": "m055",
-                    "guild_id": "g1",
-                    "author_id": "100",
-                    "content": "line 55",
-                    "timestamp": "2026-10-12T00:00:55+00:00",
-                },
-            )
-            second = await memory.get_prompt_history(
-                "c1",
-                requester=requester,
-                chat_limit=50,
-                tool_limit=8,
-                block=10,
-                pin_ids=("m000",),
-            )
-            chats = [row["message_id"] for row in second if not row.get("is_tool")]
-            assert chats[0] == "m000"
-            assert "m010" in chats
-            assert chats[-1] == "m055"
-            assert "m009" not in chats
-            full = await memory.get_channel_memory("c1", requester=requester)
-            assert len(full) == 57  # 55 chats + 1 new + 1 tool
-            newest = await memory.get_channel_memory("c1", requester=requester, limit=3)
-            assert [row["message_id"] for row in newest] == ["m053", "m054", "m055"]
-        finally:
-            memory._executor.shutdown(wait=True)
-
-    asyncio.run(scenario())
+        first = await memory.get_prompt_history(
+            "c1",
+            requester=requester,
+            chat_limit=50,
+            tool_limit=8,
+            block=10,
+            pin_ids=("m000",),
+        )
+        chats = [row["message_id"] for row in first if not row.get("is_tool")]
+        tools = [row["message_id"] for row in first if row.get("is_tool")]
+        assert chats[0] == "m000"  # pin outside the window
+        assert "m010" in chats
+        assert chats[-1] == "m054"
+        assert "m009" not in chats
+        assert tools == ["tool-old"]
+        await memory.add_to_channel_memory(
+            "c1",
+            {
+                "message_id": "m055",
+                "guild_id": "g1",
+                "author_id": "100",
+                "content": "line 55",
+                "timestamp": "2026-10-12T00:00:55+00:00",
+            },
+        )
+        second = await memory.get_prompt_history(
+            "c1",
+            requester=requester,
+            chat_limit=50,
+            tool_limit=8,
+            block=10,
+            pin_ids=("m000",),
+        )
+        chats = [row["message_id"] for row in second if not row.get("is_tool")]
+        assert chats[0] == "m000"
+        assert "m010" in chats
+        assert chats[-1] == "m055"
+        assert "m009" not in chats
+        full = await memory.get_channel_memory("c1", requester=requester)
+        assert len(full) == 57  # 55 chats + 1 new + 1 tool
+        newest = await memory.get_channel_memory("c1", requester=requester, limit=3)
+        assert [row["message_id"] for row in newest] == ["m053", "m054", "m055"]
+    finally:
+        memory._executor.shutdown(wait=True)
 
 
 def test_journal_status_writes_skip_full_fsync(tmp_path, monkeypatch):

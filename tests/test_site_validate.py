@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import site_validate
+from maxwell.sites import validate as site_validate
 from bot_tools import CreateSiteTool, EditSiteTool, SiteGuideTool
 from plugins.sites.impl import SiteGuideTool as RegisteredGuide
 

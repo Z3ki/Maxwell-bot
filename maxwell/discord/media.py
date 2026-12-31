@@ -11,7 +11,7 @@ import asyncio
 import re
 from urllib.parse import unquote, urlparse
 
-from context_hydration import requester_can_read_history
+from maxwell.discord.context_hydration import requester_can_read_history
 
 _CDN_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
 _MESSAGE_HOSTS = {

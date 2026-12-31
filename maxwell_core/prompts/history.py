@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from media_payloads import strip_media_payloads
+from maxwell.discord.media_payloads import strip_media_payloads
 from .app_defaults import LEGACY_APP_INSTRUCTIONS
 
 _STAMP = re.compile(r"^\[at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC\]\s*")

@@ -4,7 +4,7 @@ from maxwell_core.plugins.bundled import build_tools
 
 
 def setup(bot, ctx=None):
-    from tooling.helpers import __CHESS_IMPORTED__
+    from tooling.chess import __CHESS_IMPORTED__
 
     if not __CHESS_IMPORTED__:
         return []

@@ -58,41 +58,35 @@ def _router(primary_port, fallback_port, first_byte_timeout):
     return router
 
 
-def test_stalled_primary_fails_over_after_first_byte_bound():
-    async def run():
-        primary, primary_port = await _server(_sse(request_body_delay=5))
-        fallback, fallback_port = await _server(_sse())
-        router = _router(primary_port, fallback_port, 0.3)
-        try:
-            started = time.monotonic()
-            result = await router.generate_response([{"role": "user", "content": "hi"}])
-            elapsed = time.monotonic() - started
-        finally:
-            await router.close()
-            await primary.cleanup()
-            await fallback.cleanup()
-        assert result == "ok" and result.provider == "fallback"
-        # One bounded primary attempt, no same-upstream retry, then fallback.
-        assert elapsed < 3
-        assert router._cooldowns.get("primary", 0) > time.monotonic()
-
-    asyncio.run(run())
+async def test_stalled_primary_fails_over_after_first_byte_bound():
+    primary, primary_port = await _server(_sse(request_body_delay=5))
+    fallback, fallback_port = await _server(_sse())
+    router = _router(primary_port, fallback_port, 0.3)
+    try:
+        started = time.monotonic()
+        result = await router.generate_response([{"role": "user", "content": "hi"}])
+        elapsed = time.monotonic() - started
+    finally:
+        await router.close()
+        await primary.cleanup()
+        await fallback.cleanup()
+    assert result == "ok" and result.provider == "fallback"
+    # One bounded primary attempt, no same-upstream retry, then fallback.
+    assert elapsed < 3
+    assert router._cooldowns.get("primary", 0) > time.monotonic()
 
 
-def test_started_stream_is_not_cut_by_first_byte_bound():
-    async def run():
-        primary, primary_port = await _server(_sse(chunk_delay=0.6))
-        fallback, fallback_port = await _server(_sse())
-        router = _router(primary_port, fallback_port, 0.3)
-        try:
-            result = await router.generate_response([{"role": "user", "content": "hi"}])
-        finally:
-            await router.close()
-            await primary.cleanup()
-            await fallback.cleanup()
-        assert result == "ok" and result.provider == "primary"
-
-    asyncio.run(run())
+async def test_started_stream_is_not_cut_by_first_byte_bound():
+    primary, primary_port = await _server(_sse(chunk_delay=0.6))
+    fallback, fallback_port = await _server(_sse())
+    router = _router(primary_port, fallback_port, 0.3)
+    try:
+        result = await router.generate_response([{"role": "user", "content": "hi"}])
+    finally:
+        await router.close()
+        await primary.cleanup()
+        await fallback.cleanup()
+    assert result == "ok" and result.provider == "primary"
 
 
 class _Recorder:

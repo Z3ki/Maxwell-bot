@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 import time
 
-from privacy import owned_write_allowed, retention_days
+from maxwell.privacy import owned_write_allowed, retention_days
 
 from .job_phase import LIVE_STATES, delivery_transition, job_transition  # noqa: F401 - LIVE_STATES re-exported
 

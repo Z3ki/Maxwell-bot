@@ -1,33 +1,35 @@
-"""Tool implementations for the shell plugin.
-
-Moved out of the historical bot_tools.py monolith. Shared helpers live in
-``tooling.helpers``.
-"""
+"""Tool implementations for the shell plugin."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import re
+import shlex
 import tempfile
+import time
+import uuid
+from io import BytesIO
 from typing import ClassVar
 
-from tooling import helpers as _helpers
-from tools import Tool
+from discord import File, Message
+
+from maxwell.process_utils import communicate_process
 from plugins.shell.isolation import (
-    SANDBOX_LIMITS,
-    ShellTenant,
-    docker_run_args,
-    egress_policy_ready,
-    resource_pool_ready,
-    shell_tenant,
-    validate_runsc_runtime,
+    SANDBOX_LIMITS, ShellTenant, docker_run_args, egress_policy_ready,
+    resource_pool_ready, shell_tenant, validate_runsc_runtime,
 )
+from tooling.files import _safe_attachment_filename
+from tooling.shell import (
+    _ensure_sandbox_image, _run_docker_cmd, _strip_heredoc_blocks,
+    _unterminated_heredoc_error,
+)
+from tools import Tool
 from utils import controller_id
 
-# Mechanical split: the original classes used the bot_tools module globals.
-# Bind every helper/name here so execute() bodies keep working unchanged.
-for _name in dir(_helpers):
-    if _name.startswith("__"):
-        continue
-    globals().setdefault(_name, getattr(_helpers, _name))
-del _name
+logger = logging.getLogger(__name__)
 
 
 def _bounded_env_int(name: str, default: int, low: int, high: int) -> int:
@@ -42,7 +44,6 @@ class ShellTool(Tool):
     """Execute commands in a tenant-scoped gVisor sandbox."""
     tool_name = 'shell'
     returns_result = True
-    ends_turn = False
     # The sandbox is a tenant capability. Guild administrators gain no host or
     # application-owner authority from using it.
     requires_admin = False

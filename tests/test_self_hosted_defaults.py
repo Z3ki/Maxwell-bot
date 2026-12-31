@@ -11,11 +11,11 @@ import pytest
 from env_helpers import clean_env
 
 from bot import MaxwellBot
-from control_defaults import DEFAULT_CONTROL
+from maxwell.control_defaults import DEFAULT_CONTROL
 from maxwell_core.plugins.bundled import build_tools
 from maxwell_core.plugins.manifest import ManifestError, validate_manifest
 from plugin_manager import PluginManager
-from usage_commands import install_usage_commands, usage_text_for
+from maxwell.usage.commands import install_usage_commands, usage_text_for
 
 
 def test_self_hosted_defaults_have_no_hosted_allowance():
@@ -28,9 +28,9 @@ def test_self_hosted_defaults_have_no_hosted_allowance():
 
 def test_only_help_and_usage_are_registered_and_premium_is_removed(monkeypatch):
     registered, removed = [], []
-    monkeypatch.setattr("user_install.register_command", lambda c: registered.append(c["name"]))
-    monkeypatch.setattr("user_install.unregister_command", removed.append)
-    monkeypatch.setattr("user_install.register_interaction_handler", lambda *a, **kw: None)
+    monkeypatch.setattr("maxwell.discord.user_install.register_command", lambda c: registered.append(c["name"]))
+    monkeypatch.setattr("maxwell.discord.user_install.unregister_command", removed.append)
+    monkeypatch.setattr("maxwell.discord.user_install.register_interaction_handler", lambda *a, **kw: None)
     install_usage_commands(SimpleNamespace(_control={}))
     assert registered == ["help", "usage"]
     assert removed == ["premium"]
@@ -47,7 +47,7 @@ def test_fresh_bot_startup_preserves_extension_commands_and_hides_optional_tools
     ) + f"\nDATA_DIR={tmp_path}/data\n")
     code = """
 import asyncio
-import user_install as ui
+from maxwell.discord import user_install as ui
 from bot import MaxwellBot
 ui.register_command({'name': 'extension-command', 'type': 1})
 bot = MaxwellBot()

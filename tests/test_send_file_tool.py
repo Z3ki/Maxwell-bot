@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
-import bot_tools
 from bot_tools import SendFileTool
 from bot_tools import SendMediaTool
 from bot_tools import SendMemeTool
@@ -190,36 +189,30 @@ def test_send_file_snapshot_without_reply_uses_channel_send():
     assert posted and posted[0].filename == "note.txt"
 
 
-def test_send_file_tool_sends_text_file():
+async def test_send_file_tool_sends_text_file():
     tool = SendFileTool(bot=None)
     message = FakeMessage()
 
-    async def run():
-        result = await tool.execute(message, filename="hello.py", content="print('hi')\n")
-        assert result == "__FILE_SENT__ Sent file: hello.py (12 bytes)"
-        assert len(message.files) == 1
-        sent = message.files[0]
-        assert sent.filename == "hello.py"
-        sent.fp.seek(0)
-        assert sent.fp.read() == b"print('hi')\n"
-
-    asyncio.run(run())
+    result = await tool.execute(message, filename="hello.py", content="print('hi')\n")
+    assert result == "__FILE_SENT__ Sent file: hello.py (12 bytes)"
+    assert len(message.files) == 1
+    sent = message.files[0]
+    assert sent.filename == "hello.py"
+    sent.fp.seek(0)
+    assert sent.fp.read() == b"print('hi')\n"
 
 
-def test_send_file_tool_sends_base64_and_strips_path():
+async def test_send_file_tool_sends_base64_and_strips_path():
     tool = SendFileTool(bot=None)
     message = FakeMessage()
     payload = base64.b64encode(b"\x00\x01binary").decode("ascii")
 
-    async def run():
-        result = await tool.execute(message, filename="../data.bin", content=payload, encoding="base64")
-        assert result == "__FILE_SENT__ Sent file: data.bin (8 bytes)"
-        sent = message.files[0]
-        assert sent.filename == "data.bin"
-        sent.fp.seek(0)
-        assert sent.fp.read() == b"\x00\x01binary"
-
-    asyncio.run(run())
+    result = await tool.execute(message, filename="../data.bin", content=payload, encoding="base64")
+    assert result == "__FILE_SENT__ Sent file: data.bin (8 bytes)"
+    sent = message.files[0]
+    assert sent.filename == "data.bin"
+    sent.fp.seek(0)
+    assert sent.fp.read() == b"\x00\x01binary"
 
 
 def test_file_delivery_records_the_confirmed_message():
@@ -254,8 +247,8 @@ def test_media_delivery_only_records_confirmed_sends(monkeypatch, tool_class, fo
     async def read(*_args):
         return b"image"
 
-    monkeypatch.setattr(bot_tools, "_get_shared_session", session)
-    monkeypatch.setattr(bot_tools, "_read_response_limited", read)
+    monkeypatch.setattr("plugins.media.impl._get_shared_session", session)
+    monkeypatch.setattr("plugins.media.impl._read_response_limited", read)
     message = FakeMessage()
     if forbidden:
         async def denied(**_kwargs):
@@ -351,42 +344,38 @@ def test_attachment_reply_denials_do_not_resend(status, code):
         stream.close()
 
 
-def test_shell_tool_runs_without_posting_progress():
+async def test_shell_tool_runs_without_posting_progress():
     tool = ShellTool(bot=SimpleNamespace())
     message = FakeMessage()
 
-    async def run():
-        async def fake_run_shell(command, tenant, on_progress=None):
-            assert message.channel.sent == []
-            return b"hi", b"", 0
-
-        tool._run_shell_command = fake_run_shell
-        result = await tool.execute(message, command="printf hi")
-        assert result == "hi"
-        assert message.files == []
+    async def fake_run_shell(command, tenant, on_progress=None):
         assert message.channel.sent == []
-    asyncio.run(run())
+        return b"hi", b"", 0
+
+    tool._run_shell_command = fake_run_shell
+    result = await tool.execute(message, command="printf hi")
+    assert result == "hi"
+    assert message.files == []
+    assert message.channel.sent == []
 
 
-def test_shell_tool_keeps_output_despite_retired_limit(monkeypatch):
+async def test_shell_tool_keeps_output_despite_retired_limit(monkeypatch):
     monkeypatch.setenv("MAXWELL_SHELL_MAX_OUTPUT", "100")
     tool = ShellTool(bot=SimpleNamespace())
     message = FakeMessage()
     blob = ("line of shell output\n" * 80_000).encode()
 
-    async def run():
-        async def fake_run_shell(command, tenant, on_progress=None):
-            return blob, b"", 0
+    async def fake_run_shell(command, tenant, on_progress=None):
+        return blob, b"", 0
 
-        tool._run_shell_command = fake_run_shell
-        result = await tool.execute(message, command="cat huge.log")
-        assert result == blob.decode().strip()
-        assert message.channel.sent == []
-    asyncio.run(run())
+    tool._run_shell_command = fake_run_shell
+    result = await tool.execute(message, command="cat huge.log")
+    assert result == blob.decode().strip()
+    assert message.channel.sent == []
 
 
 @pytest.mark.parametrize("progress_enabled", [True, False])
-def test_repeated_shell_calls_never_leave_working_placeholders(progress_enabled):
+async def test_repeated_shell_calls_never_leave_working_placeholders(progress_enabled):
     tool = ShellTool(bot=SimpleNamespace(_progress_enabled=lambda _: progress_enabled))
     first = FakeMessage()
     first.guild = SimpleNamespace(id=99)
@@ -394,49 +383,43 @@ def test_repeated_shell_calls_never_leave_working_placeholders(progress_enabled)
     second.channel = first.channel
     second.guild = first.guild
 
-    async def run():
-        async def fake_run_shell(command, tenant, on_progress=None):
-            assert on_progress is None
-            return command.encode(), b"", 0
+    async def fake_run_shell(command, tenant, on_progress=None):
+        assert on_progress is None
+        return command.encode(), b"", 0
 
-        tool._run_shell_command = fake_run_shell
-        for message in [first, first, first, second]:
-            assert await tool.execute(message, command="date") == "date"
-        assert first.channel.sent == []
-    asyncio.run(run())
+    tool._run_shell_command = fake_run_shell
+    for message in [first, first, first, second]:
+        assert await tool.execute(message, command="date") == "date"
+    assert first.channel.sent == []
 
 
 @pytest.mark.parametrize("failure", [asyncio.TimeoutError, RuntimeError])
-def test_shell_errors_return_to_model_without_posting_status(failure):
+async def test_shell_errors_return_to_model_without_posting_status(failure):
     tool = ShellTool(bot=SimpleNamespace())
     message = FakeMessage()
 
-    async def run():
-        async def fake_run_shell(command, tenant, on_progress=None):
-            raise failure()
+    async def fake_run_shell(command, tenant, on_progress=None):
+        raise failure()
 
-        tool._run_shell_command = fake_run_shell
-        assert (await tool.execute(message, command="date")).startswith("Error:")
-        assert message.channel.sent == []
-    asyncio.run(run())
+    tool._run_shell_command = fake_run_shell
+    assert (await tool.execute(message, command="date")).startswith("Error:")
+    assert message.channel.sent == []
 
 
-def test_send_message_after_shell_posts_only_the_answer():
+async def test_send_message_after_shell_posts_only_the_answer():
     bot = SimpleNamespace()
     shell = ShellTool(bot=bot)
     send = SendMessageTool(bot=bot)
     message = FakeMessage()
 
-    async def run():
-        async def fake_run_shell(command, tenant, on_progress=None):
-            return b"ok", b"", 0
+    async def fake_run_shell(command, tenant, on_progress=None):
+        return b"ok", b"", 0
 
-        shell._run_shell_command = fake_run_shell
-        await shell.execute(message, command="pwd")
-        result = await send.execute(message, content="done")
-        assert result.startswith("__MESSAGE_SENT__")
-        assert [posted.content for posted in message.channel.sent] == ["done"]
-    asyncio.run(run())
+    shell._run_shell_command = fake_run_shell
+    await shell.execute(message, command="pwd")
+    result = await send.execute(message, content="done")
+    assert result.startswith("__MESSAGE_SENT__")
+    assert [posted.content for posted in message.channel.sent] == ["done"]
 
 
 def test_reasoning_log_tool_records_verbose_payload():
@@ -559,7 +542,7 @@ def test_reasoning_log_clamps_long_fields():
     assert len(trace["intent"]) <= 500
 
 
-def test_send_file_works_for_non_admin_user():
+async def test_send_file_works_for_non_admin_user():
     """Regression: send_file used to require MAXWELL_OWNER_IDS, which blocked
     any non-admin user from receiving a file back. The tool is an output
     channel, not a privileged action — it must work for everyone."""
@@ -571,34 +554,28 @@ def test_send_file_works_for_non_admin_user():
     tool = SendFileTool(bot=NonAdminBot())
     message = FakeMessage()
 
-    async def run():
-        result = await tool.execute(
-            message, filename="hello.txt", content="hi from a non-admin"
-        )
-        assert result == "__FILE_SENT__ Sent file: hello.txt (19 bytes)"
-        assert len(message.files) == 1
-        sent = message.files[0]
-        assert sent.filename == "hello.txt"
-        sent.fp.seek(0)
-        assert sent.fp.read() == b"hi from a non-admin"
-
-    asyncio.run(run())
+    result = await tool.execute(
+        message, filename="hello.txt", content="hi from a non-admin"
+    )
+    assert result == "__FILE_SENT__ Sent file: hello.txt (19 bytes)"
+    assert len(message.files) == 1
+    sent = message.files[0]
+    assert sent.filename == "hello.txt"
+    sent.fp.seek(0)
+    assert sent.fp.read() == b"hi from a non-admin"
 
 
-def test_send_file_accepts_line_wrapped_base64():
+async def test_send_file_accepts_line_wrapped_base64():
     import textwrap
 
     tool = SendFileTool(bot=None)
     message = FakeMessage()
     payload = textwrap.fill(base64.b64encode(b"wrapped payload").decode("ascii"), 16)
 
-    async def run():
-        result = await tool.execute(
-            message, filename="wrapped.txt", content=payload, encoding="base64"
-        )
-        assert result.startswith("__FILE_SENT__")
-        sent = message.files[0]
-        sent.fp.seek(0)
-        assert sent.fp.read() == b"wrapped payload"
-
-    asyncio.run(run())
+    result = await tool.execute(
+        message, filename="wrapped.txt", content=payload, encoding="base64"
+    )
+    assert result.startswith("__FILE_SENT__")
+    sent = message.files[0]
+    sent.fp.seek(0)
+    assert sent.fp.read() == b"wrapped payload"

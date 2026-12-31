@@ -20,6 +20,7 @@ import random
 import threading
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import chess
@@ -950,7 +951,7 @@ def _data_dir() -> str:
     ).strip()
     if env:
         return env
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    return str(Path(__file__).resolve().parents[1] / "data")
 
 
 def _store_path() -> str:

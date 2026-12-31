@@ -16,7 +16,7 @@ from api.user_content import (
     open_user_storage,
     register_user_content,
 )
-from message_quota import MessageQuota
+from maxwell.usage.message_quota import MessageQuota
 
 UID = "111111111111111111"
 FREE = "222222222222222222"
