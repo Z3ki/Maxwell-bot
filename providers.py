@@ -275,8 +275,9 @@ def _bounded_provider_request(method):
     return bounded
 
 
-def _luna_chat(endpoint: ProviderEndpoint, model: str) -> bool:
-    return model == "gpt-6-luna" and endpoint.base_url == "https://api.openai.com/v1"
+def _openai_chat(endpoint: ProviderEndpoint, model: str) -> bool:
+    """OpenAI official Chat Completions: gpt-6 family takes reasoning via reasoning_effort only."""
+    return endpoint.base_url.rstrip("/") == "https://api.openai.com/v1"
 
 
 class OpenAICompatibleProvider(ChatProvider):
@@ -833,7 +834,7 @@ class OpenAICompatibleProvider(ChatProvider):
             # OpenAI/OpenRouter omit streaming usage unless asked. Without it
             # completion_tokens is 0 and TPS is guessed or missing.
             data["stream_options"] = {"include_usage": True}
-        if _luna_chat(endpoint, effective_model):
+        if _openai_chat(endpoint, effective_model):
             # Chat Completions only supports Luna functions at effort none.
             data.pop("thinking", None)
             data.pop("reasoning", None)
@@ -1749,7 +1750,7 @@ class OpenAICompatibleProvider(ChatProvider):
                             and data.get("reasoning_effort") == "none"
                             # Luna forces none for functions. Retrying as off
                             # would send the identical rejected payload.
-                            and not _luna_chat(endpoint, data["model"])
+                            and not _openai_chat(endpoint, data["model"])
                         ):
                             if self._learn_reasoning_off(endpoint, data["model"]):
                                 logger.warning(
@@ -1767,7 +1768,7 @@ class OpenAICompatibleProvider(ChatProvider):
                             name
                             for name in forbidden_body_fields(resp.status, raw_error_text)
                             if name in data and not (
-                                _luna_chat(endpoint, data["model"])
+                                _openai_chat(endpoint, data["model"])
                                 and name in {"reasoning_effort", "max_completion_tokens"}
                             )
                         ]
