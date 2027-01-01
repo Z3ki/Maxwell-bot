@@ -1375,7 +1375,7 @@ finally:
                 "in the background with nohup and poll." + (f"\n{note}" if note else "")
             )
         except Exception as e:
-            logger.warning("shell execution failed (%s)", type(e).__name__)
+            logger.warning("shell execution failed (%s): %s", type(e).__name__, e)
             return (
                 "Error: isolated shell is unavailable. Check that Docker has "
                 "gVisor runsc, the filtered egress policy, and bounded storage configured."

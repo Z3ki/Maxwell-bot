@@ -26,6 +26,7 @@ import tempfile
 import time
 import traceback
 import wave
+import zipfile
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
@@ -4424,6 +4425,74 @@ async def _fetch_public_url(
         if "blocked unsafe" in msg.lower():
             raise ValueError("Cannot fetch from private/internal URLs") from e
         raise ValueError(msg) from e
+
+
+_ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+
+
+def _looks_like_zip_payload(raw: bytes, content_type: str = "", url: str = "") -> bool:
+    mime = (content_type or "").split(";", 1)[0].strip().lower()
+    if mime in {"application/zip", "application/x-zip-compressed", "application/x-zip"}:
+        return True
+    if (raw or b"")[:4] in _ZIP_MAGIC:
+        return True
+    path = unquote(urlparse(url or "").path or "").lower()
+    return path.endswith(".zip")
+
+
+def _zip_archive_summary(raw: bytes, *, name: str = "", max_chars: int = 24000) -> str:
+    """Readable listing + small UTF-8 text previews for a fetched ZIP payload."""
+    try:
+        archive = zipfile.ZipFile(BytesIO(raw))
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ValueError(f"damaged ZIP archive: {exc}") from exc
+    with archive:
+        entries = archive.infolist()
+        total = sum(info.file_size for info in entries)
+        lines = [
+            f"ZIP archive {name or '(unnamed)'} — {len(entries)} entries, "
+            f"{total} bytes uncompressed:"
+        ]
+        for info in entries[:200]:
+            suffix = "/" if info.is_dir() else f" ({info.file_size} bytes)"
+            lines.append(f"- {info.filename}{suffix}")
+        if len(entries) > 200:
+            lines.append(f"... ({len(entries) - 200} more entries)")
+        text = "\n".join(lines)
+        budget = max_chars - len(text)
+        previews: list[str] = []
+        for info in entries:
+            if budget <= 400 or info.is_dir() or info.file_size > 256 * 1024:
+                continue
+            try:
+                with archive.open(info) as handle:
+                    data = handle.read(64 * 1024)
+            except (RuntimeError, OSError, zipfile.BadZipFile):
+                continue
+            if b"\x00" in data[:4096]:
+                continue
+            try:
+                body = data.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                try:
+                    body = data[:-3].decode("utf-8").strip()
+                except UnicodeDecodeError:
+                    continue
+            if not body:
+                continue
+            snippet = body[: min(4000, budget)]
+            if len(body) > len(snippet):
+                snippet += "\n... (truncated)"
+            block = f"\n--- {info.filename} ---\n{snippet}"
+            previews.append(block)
+            budget -= len(block)
+        if previews:
+            text += "\n" + "\n".join(previews)
+        elif len(entries) <= 200:
+            text += "\n(No readable UTF-8 text entries; use the shell tool to extract it.)"
+        if budget <= 0:
+            text += "\n... (archive text truncated)"
+        return text
 
 
 # class FetchUrlTool(Tool):  — moved to a plugin

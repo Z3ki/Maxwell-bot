@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1
 # Shell-tool sandbox (image name: maxwell-shell).
+# Kept compatible with Docker's legacy builder: the bot container ships the
+# plain docker CLI with no buildx plugin, so `docker build` there cannot use
+# BuildKit-only cache mounts. A plain RUN also keeps the image rebuildable
+# after `docker image prune` without host-side help.
 # The bot itself is docker/maxwell.Dockerfile, started via docker-compose.yml.
 #
 # Public shell runs only under the configured gVisor (runsc) Docker runtime.
@@ -13,8 +17,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+RUN \
     apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         python3-pip \
