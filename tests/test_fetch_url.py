@@ -1,7 +1,9 @@
 """fetch_url: SSRF-safe redirects, private URL refusal, usable page text."""
 
 import asyncio
+import io
 import json
+import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -426,3 +428,53 @@ def test_fetch_url_authorizes_content_type_detected_image(monkeypatch):
     msg = SimpleNamespace(id=1, channel=SimpleNamespace(id=2), guild=None)
     result = _run(FetchUrlTool(bot).execute(msg, url="https://ex.com/pic"))
     assert result.startswith("refused: image tools disabled")
+
+
+def _zip_bytes(entries):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in entries.items():
+            archive.writestr(name, payload)
+    return buffer.getvalue()
+
+
+def test_fetch_url_extracts_zip_attachment_preview(monkeypatch):
+    page = "https://cdn.discordapp.com/attachments/1/2/codex-tray.zip"
+    payload = _zip_bytes(
+        {
+            "codex-tray/main.py": "print('review me')\n",
+            "codex-tray/README.md": "tray notes",
+            "codex-tray/icon.bin": b"\x00\x01\x02\x03",
+        }
+    )
+    fetch = AsyncMock(return_value=(page, "application/zip", payload))
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
+    result = _run(FetchUrlTool(None).execute(None, url=page))
+    assert "codex-tray.zip" in result
+    assert "codex-tray/main.py" in result
+    assert "print('review me')" in result
+    assert "tray notes" in result
+    assert "codex-tray/icon.bin (4 bytes)" in result
+    assert "PK\x03\x04" not in result
+
+
+def test_fetch_url_refuses_binary_body_instead_of_mojibake(monkeypatch):
+    page = "https://example.org/data.bin"
+    body = b"\x00\x01\x02\xff" * 64
+    fetch = AsyncMock(return_value=(page, "application/octet-stream", body))
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
+    result = _run(FetchUrlTool(None).execute(None, url=page))
+    assert result.startswith("Error:")
+    assert "binary content" in result
+    assert "application/octet-stream" in result
+
+
+def test_fetch_url_reports_damaged_zip_without_raw_bytes(monkeypatch):
+    page = "https://example.org/broken.zip"
+    body = b"PK\x03\x04this is not a zip archive"
+    fetch = AsyncMock(return_value=(page, "application/zip", body))
+    monkeypatch.setattr("plugins.web.impl._fetch_public_url", fetch)
+    result = _run(FetchUrlTool(None).execute(None, url=page))
+    assert result.startswith("Error:")
+    assert "ZIP archive" in result
+    assert "not a zip archive" not in result

@@ -50,11 +50,14 @@ def test_shell_sandbox_image_has_no_sudo():
     text = _must_contain(
         ROOT / "docker" / "Dockerfile",
         "debian:bookworm-slim",
-        "--mount=type=cache,target=/var/cache/apt",
+        "apt-get install -y --no-install-recommends",
     )
     install = "\n".join(
         line for line in text.splitlines() if not line.lstrip().startswith("#")
     )
+    # The bot container ships a bare docker CLI (no buildx), so this image
+    # must remain buildable by Docker's legacy builder.
+    assert "--mount=" not in install
     assert "sudo" not in install.lower()
     assert "NOPASSWD" not in text
 

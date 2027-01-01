@@ -327,25 +327,37 @@ class FetchUrlTool(Tool):
                 f"Attach or post the audio URL so {process_name(self.bot) or 'the bot'} can hear it."
             )
 
-        try:
-            if "json" in content_type or url.endswith(".json"):
-                text = raw.decode(errors="replace")
-                with contextlib.suppress(Exception):
-                    # Leave more room for source data under the caller's text cap.
-                    text = json.dumps(
-                        json.loads(text), separators=(",", ":"), ensure_ascii=False
+        if _looks_like_zip_payload(raw, content_type, url):
+            archive_name = Path(urlparse(url).path).name
+            try:
+                text = _zip_archive_summary(raw, name=archive_name)
+            except ValueError as e:
+                return f"Error: {e}"
+        elif b"\x00" in raw[:4096]:
+            return (
+                f"Error: URL returned binary content ({mime or 'unknown type'}, "
+                f"{len(raw)} bytes), not readable text."
+            )
+        else:
+            try:
+                if "json" in content_type or url.endswith(".json"):
+                    text = raw.decode(errors="replace")
+                    with contextlib.suppress(Exception):
+                        # Leave more room for source data under the caller's text cap.
+                        text = json.dumps(
+                            json.loads(text), separators=(",", ":"), ensure_ascii=False
+                        )
+                elif (
+                    "html" in content_type
+                    or "<html" in raw[:500].decode(errors="replace").lower()
+                ):
+                    text = await asyncio.to_thread(
+                        extract_page_text, raw.decode(errors="replace"), fragment
                     )
-            elif (
-                "html" in content_type
-                or "<html" in raw[:500].decode(errors="replace").lower()
-            ):
-                text = await asyncio.to_thread(
-                    extract_page_text, raw.decode(errors="replace"), fragment
-                )
-            else:
-                text = raw.decode(errors="replace")
-        except Exception as e:
-            return f"Error parsing content: {e}"
+                else:
+                    text = raw.decode(errors="replace")
+            except Exception as e:
+                return f"Error parsing content: {e}"
 
         text = text.strip()
         if max_len and len(text) > max_len:
