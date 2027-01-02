@@ -1286,9 +1286,16 @@ class ToolCallsMixin:
         self, platform: str, message=None, content: str | None = None
     ) -> set[str]:
         """The tool names this specific turn is allowed to see."""
+        detected_platform = str(getattr(message, "tool_platform", "") or "").strip()
+        if detected_platform:
+            platform = detected_platform
         compatible = MaxwellBot._compatible_tool_names(self, platform)
         disabled = set(self._control.get("disabled_tools", []) or [])
         names = {n for n in compatible if n not in disabled}
+        # App interactions (/maxwell, message actions) are one-shot replies;
+        # background subagents stay available only in normal chat and DMs.
+        if str(platform or "discord").strip() != "discord":
+            names.discard("delegate_task")
 
         # Plugin-owned tools in self.tools are globally enabled copies.
         # Drop any the current user is not allowed to use, then add

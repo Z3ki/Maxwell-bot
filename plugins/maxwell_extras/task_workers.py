@@ -302,6 +302,13 @@ class DelegateTaskTool(Tool):
     async def _eligible(self, message):
         from premium_access import subagents_require_premium
 
+        # App interactions (/maxwell, message actions) never delegate; only
+        # normal server chat and DMs can start subagents.
+        if (
+            str(getattr(message, "tool_platform", "discord") or "discord").strip()
+            != "discord"
+        ):
+            return False
         uid = str(getattr(getattr(message, "author", None), "id", ""))
         if not uid.isdecimal():
             return False
@@ -347,6 +354,11 @@ class DelegateTaskTool(Tool):
         control = getattr(self.bot, "_control", {}) or {}
         if not control.get("premium_task_workers_enabled", True):
             return "refused: task workers are disabled"
+        if (
+            str(getattr(message, "tool_platform", "discord") or "discord").strip()
+            != "discord"
+        ):
+            return "refused: subagents are not available from app commands"
         try:
             eligible = await self._eligible(message)
         except Exception as exc:

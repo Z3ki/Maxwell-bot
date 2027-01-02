@@ -305,6 +305,12 @@ class RequestPipelineMixin:
         disabled = set(control.get("disabled_tools", []) or [])
         if canonical in disabled or identifier in disabled:
             return "refused: this tool is disabled"
+        if (
+            canonical == "delegate_task"
+            and str(MaxwellBot._message_tool_platform(self, message)).strip()
+            != "discord"
+        ):
+            return "refused: subagents are only available in normal chat and DMs"
         if (getattr(getattr(self, "config", None), "MAXWELL_RESTRICT_PUBLIC_RUNTIME", False)
                 and canonical in PUBLIC_RUNTIME_BLOCKED_TOOLS):
             return "refused: this tool is retired from the public runtime"
